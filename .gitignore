@@ -1,0 +1,62 @@
+# ==============================================================================
+# Kairos: AI-Optimized Class Scheduling System
+# Git Ignore Configuration for C++, Python, Nix, and CMake
+# ==============================================================================
+
+# --- Python & Virtual Environments ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.python-version
+*.egg-info/
+.eggs/
+dist/
+build/
+eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+.cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- C++ & CMake Compilation Artifacts ---
+/build/
+/src/kairos/scheduler_core*.so
+/src/kairos/scheduler_core*.pyd
+CMakeCache.txt
+CMakeFiles/
+Makefile
+cmake_install.cmake
+install_manifest.txt
+*.so
+*.pyd
+*.dll
+*.dylib
+*.a
+*.lib
+*.o
+*.obj
+*.out
+*.app
+
+# --- Nix & Direnv ---
+.direnv/
+result
+result-*
+
+# --- IDEs & System Garbage ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store

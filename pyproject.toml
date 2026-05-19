@@ -1,0 +1,18 @@
+[build-system]
+requires = ["scikit-build-core", "pybind11"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "kairos"
+version = "0.1.0"
+description = "AI-Optimized Class Scheduling System with C++ Core"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.100.0",
+    "uvicorn>=0.20.0",
+]
+
+[tool.scikit-build]
+cmake.minimum-version = "3.15"
+# Build only the python package within the src/ directory
+wheel.packages = ["src/kairos"]
