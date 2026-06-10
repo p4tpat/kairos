@@ -50,6 +50,8 @@ install_manifest.txt
 
 # --- Nix & Direnv ---
 .direnv/
+.envrc
+.env
 result
 result-*
 
