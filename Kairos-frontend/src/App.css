@@ -1,0 +1,527 @@
+/* ==========================================================================
+   1. GLOBAL SYSTEM VARIABLES & RESETS
+   ========================================================================== */
+:root {
+  --sidebar-bg: #0f172a;       /* Dark slate background for sidebar */
+  --sidebar-hover: #1e293b;    /* Highlight slate for item hover states */
+  --primary-blue: #2563eb;     /* Kairos signature vibrant blue */
+  --bg-light: #f8fafc;         /* Crisp, soft backdrop for view windows */
+  --text-dark: #0f172a;        /* Highly readable near-black text */
+  --text-light: #ffffff;       /* Pure white text */
+  --text-muted: #64748b;       /* Soft slate gray for subtext/descriptions */
+  --border-color: #e2e8f0;     /* Thin borders for layout partitioning */
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--text-dark);
+  background-color: var(--bg-light);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Master Layout Grid */
+.app-container {
+  display: flex;
+  min-height: 100vh;
+  width: 100vw;
+  overflow-x: hidden;
+}
+
+/* ==========================================================================
+   2. APP SIDEBAR COMPONENTS
+   ========================================================================== */
+.sidebar-container {
+  width: 260px;
+  min-width: 260px;   
+  background-color: var(--sidebar-bg);
+  color: var(--text-light);
+  display: flex;
+  flex-direction: column;
+  padding: 24px 16px;
+  height: 100vh;      
+  position: sticky;  
+  top: 0;
+  left: 0;
+}
+
+.logo-area {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  margin-bottom: 32px;
+  padding-left: 12px;
+  color: var(--text-light); 
+}
+
+.logo-accent {
+  color: var(--primary-blue); 
+}
+
+.nav-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nav-item {
+  padding: 12px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.nav-item:hover {
+  background-color: var(--sidebar-hover);
+}
+
+.nav-item.active {
+  background-color: var(--primary-blue);
+}
+
+/* ==========================================================================
+   3. GLOBAL CORE SHELL WORKSPACE
+   ========================================================================== */
+.content-window {
+  flex: 1;           
+  padding: 40px;
+  background-color: var(--bg-light);
+  overflow-y: auto;   
+}
+
+.view-header {
+  margin-bottom: 24px;
+}
+
+.view-title {
+  font-size: 1.8rem;
+  font-weight: 700;
+}
+
+.view-subtitle {
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+/* View Specific Global Overrides */
+.view-title.brand-blue-header {
+  color: var(--primary-blue) !important;
+  font-weight: 700;
+}
+
+/* Button UI Archetypes */
+.btn-action.slate-gray-btn {
+  background-color: #f1f5f9; 
+  color: #334155;            
+  border: 1px solid var(--border-color);
+  font-size: 0.85rem;        
+  font-weight: 600;
+  padding: 8px 14px;         
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-action.slate-gray-btn:hover {
+  background-color: #e2e8f0; 
+  border-color: #cbd5e1;
+}
+
+/* ==========================================================================
+   4. CLASSROOM MANAGEMENT / SECTIONS MODULE
+   ========================================================================== */
+.sections-workspace-layout {
+  display: grid;
+  grid-template-columns: 320px 1fr; 
+  gap: 24px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+/* Filters & Search Control Hub Box */
+.control-hub-card {
+  background-color: white;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.search-bar-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.search-input-field {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  outline: none;
+  background-color: var(--bg-light);
+}
+
+.search-input-field:focus {
+  border-color: var(--primary-blue);
+  background-color: white;
+}
+
+.filter-selectors-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Left Stack Navigation Roster List */
+.sections-vertical-scrollway {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100vh - 280px);
+  overflow-y: auto;
+}
+
+.section-interactive-card {
+  background-color: white;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.section-interactive-card:hover {
+  border-color: #cbd5e1;
+  background-color: #f8fafc;
+}
+
+.section-interactive-card.focused-active {
+  border-color: var(--primary-blue);
+  background-color: #eff6ff;
+  box-shadow: 0 0 0 1px var(--primary-blue);
+}
+
+/* Metadata Micro Tags */
+.meta-tag-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: #e2e8f0;
+  color: #334155;
+  margin-right: 4px;
+  text-transform: uppercase;
+}
+
+.meta-tag-badge.blue { 
+  background-color: #dbeafe; 
+  color: #1e40af; 
+}
+
+/* ==========================================================================
+   5. RIGHT PANEL STUDENT DIRECTORY DRAWER
+   ========================================================================== */
+.students-canvas-drawer {
+  background-color: white;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  min-height: 500px;
+}
+
+.students-header-ribbon {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid var(--bg-light);
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+}
+
+.student-directory-gray-header {
+  color: #64748b !important;
+  font-weight: 700;
+}
+
+.student-list-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.student-list-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background-color: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  transition: background-color 0.15s;
+}
+
+.student-list-row:hover {
+  background-color: #f1f5f9;
+}
+
+/* Inline Action Links Group */
+.row-action-buttons-group {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-inline-icon {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.btn-inline-icon.edit { 
+  color: var(--primary-blue); 
+  background-color: #eff6ff; 
+}
+
+.btn-inline-icon.edit:hover { 
+  background-color: #dbeafe; 
+}
+
+.btn-inline-icon.delete { 
+  color: #ef4444; 
+  background-color: #fef2f2; 
+}
+
+.btn-inline-icon.delete:hover { 
+  background-color: #fee2e2; 
+}
+
+.empty-state-notice {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  border: 2px dashed var(--border-color);
+  border-radius: 8px;
+}
+
+/* ==========================================================================
+   6. MODALS OVERLAYS & FORMS DESIGNS
+   ========================================================================== */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(15, 23, 42, 0.6); 
+  backdrop-filter: blur(4px);               
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-card {
+  background: white;
+  width: 500px;
+  max-width: 90%;
+  border-radius: 12px;
+  padding: 28px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.form-group {
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.form-input {
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  font-size: 1rem;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.form-input:focus {
+  border-color: var(--primary-blue);
+}
+
+/* Inline Add Mechanics inside Form Rows */
+.form-input-row-with-btn {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn-form-inline-add {
+  background-color: #f1f5f9;
+  color: #334155;
+  border: 1px solid var(--border-color);
+  padding: 0 16px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  border-radius: 8px;
+  cursor: pointer;
+  height: 40px; 
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.btn-form-inline-add:hover {
+  background-color: #e2e8f0;
+  border-color: #cbd5e1;
+}
+
+/* --- Left Sidebar Section Selection Tabs --- */
+.section-tab-item {
+  border: 1px solid #e5e7eb;
+  background-color: #ffffff;
+  transition: all 0.2s ease-in-out;
+  cursor: pointer;
+}
+
+/* Hover effect matching Sections layout */
+.section-tab-item:hover {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+/* Selected/Active state matching your primary blue aesthetic */
+.section-tab-item.active-section-blue {
+  border-color: #2563eb; /* Primary theme color */
+  background-color: #eff6ff; /* Soft blue highlight fill */
+  box-shadow: 0 0 0 1px #2563eb;
+}
+
+/* Chevron/indicator within selected items */
+.section-tab-item.active-section-blue .chevron-icon {
+  color: #2563eb;
+}
+
+/* --- Primary Dynamic Buttons & Modal Styling --- */
+.btn-primary-blue {
+  background-color: #2563eb;
+  color: #ffffff;
+  font-weight: 500;
+  border-radius: 0.375rem;
+  padding: 0.5rem 1rem;
+  border: none;
+  transition: background-color 0.15s ease;
+}
+
+.btn-primary-blue:hover {
+  background-color: #1d4ed8; /* Darker blue shade on mouse interaction */
+}
+
+/* Subject row numerical indicator sequence pills */
+.subject-number-badge {
+  background-color: #f1f5f9;
+  color: #475569;
+  font-weight: 600;
+  border-radius: 0.25rem;
+}
+
+/* --- Extra Layout Supports for Subjects Views --- */
+.form-checkbox-large {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  accent-color: var(--primary-blue);
+}
+
+/* --- Faculty Grid & Checkbox Supplement Additions --- */
+.form-checkbox-large {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: var(--primary-blue, #2563eb);
+}
+
+.meta-tag-badge.blue {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #dbeafe;
+}
+
+/* --- Email & Metadata Label Configurations --- */
+.meta-tag-badge.label-tag {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+  font-family: monospace;
+  font-size: 12px;
+}
+
+.meta-tag-badge.course-badge {
+  background-color: #faf5ff;
+  color: #6b21a8;
+  border: 1px solid #f3e8ff;
+}
+
+.meta-tag-badge.gray {
+  background-color: #f8fafc;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.form-checkbox-large {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: var(--primary-blue, #2563eb);
+}
+
+/* --- Action Menu Lists Configurations --- */
+.dropdown-action-menu-popup button {
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.dropdown-action-menu-popup button:hover {
+  background-color: #f8fafc !important;
+}
+
+/* --- Schedule Matrix Block Hover Targets --- */
+.students-canvas-drawer div[onClick]:hover {
+  border-color: #2563eb !important;
+  background-color: #f0f7ff !important;
+}
