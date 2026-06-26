@@ -1,18 +1,230 @@
 #include <pybind11/pybind11.h>
-#include <string>
+#include <pybind11/stl.h>
+#include "data-model.hpp"
+#include "solver-io.hpp"
+#include "solver.hpp"
+#include "thread-pool.hpp"
 
 namespace py = pybind11;
+using namespace kairos;
 
-// Example C++ algorithm function to verify Python FFI binding compilation
-std::string solve_timetable_sample(int generations) {
-    return "Optimizing timetable over " + std::to_string(generations) + " generations using C++ engine...";
+// Helper to register zero-overhead strong ID wrappers
+template <IdType Type>
+void register_strong_id(py::module_ &m, const char *name) {
+  using Id = StrongId<Type>;
+  py::class_<Id>(m, name)
+    .def(py::init<uint32_t>())
+    .def(py::init<>())
+    .def_readwrite("value", &Id::value)
+    .def("__repr__", [name](const Id &id) {
+      return std::string(name) + "(" + std::to_string(id.value) + ")";
+    })
+    .def("__eq__", [](const Id &self, const Id &other) {
+      return self.value == other.value;
+    })
+    .def("__hash__", [](const Id &id) {
+      return std::hash<uint32_t>{}(id.value);
+    });
+
+  // Enable implicit conversion from Python integers to C++ strong IDs
+  py::implicitly_convertible<uint32_t, Id>();
 }
 
-// pybind11 module declaration
-// The name "scheduler_core" must match the add_module target in CMakeLists.txt
 PYBIND11_MODULE(scheduler_core, m) {
-    m.doc() = "C++ Algorithmic Core bindings for Kairos";
-    m.def("solve_timetable_sample", &solve_timetable_sample, 
-          "A sample optimization function to verify C++ integration", 
-          py::arg("generations"));
+  m.doc() = "C++ Algorithmic Core bindings for Kairos";
+
+  // 1. Register Strong ID wrappers
+  register_strong_id<IdType::Event>(m, "EventId");
+  register_strong_id<IdType::Section>(m, "SectionId");
+  register_strong_id<IdType::Subject>(m, "SubjectId");
+  register_strong_id<IdType::Timeslot>(m, "TimeslotId");
+  register_strong_id<IdType::Room>(m, "RoomId");
+  register_strong_id<IdType::Faculty>(m, "FacultyId");
+  register_strong_id<IdType::Category>(m, "CategoryId");
+
+  // 2. Register Domain Models
+  py::class_<ClassEvent>(m, "ClassEvent")
+    .def(py::init<EventId, SectionId, SubjectId>(), py::arg("event_id"), py::arg("section_id"), py::arg("subject_id"))
+    .def(py::init<>())
+    .def_readwrite("event_id", &ClassEvent::event_id)
+    .def_readwrite("section_id", &ClassEvent::section_id)
+    .def_readwrite("subject_id", &ClassEvent::subject_id)
+    .def("__repr__", [](const ClassEvent &e) {
+      return "ClassEvent(event=" + std::to_string(e.event_id.value) +
+             ", section=" + std::to_string(e.section_id.value) +
+             ", subject=" + std::to_string(e.subject_id.value) + ")";
+    });
+
+  py::class_<StateCoord>(m, "StateCoord")
+    .def(py::init<TimeslotId, RoomId, FacultyId>(), py::arg("timeslot_id"), py::arg("room_id"), py::arg("faculty_id"))
+    .def(py::init<>())
+    .def_readwrite("timeslot_id", &StateCoord::timeslot_id)
+    .def_readwrite("room_id", &StateCoord::room_id)
+    .def_readwrite("faculty_id", &StateCoord::faculty_id)
+    .def("__repr__", [](const StateCoord &c) {
+      return "StateCoord(timeslot=" + std::to_string(c.timeslot_id.value) +
+             ", room=" + std::to_string(c.room_id.value) +
+             ", faculty=" + std::to_string(c.faculty_id.value) + ")";
+    })
+    .def("__eq__", [](const StateCoord &self, const StateCoord &other) {
+      return self == other;
+    });
+
+  py::class_<Gene>(m, "Gene")
+    .def(py::init<>())
+    .def_readwrite("event", &Gene::event)
+    .def_readwrite("state", &Gene::state)
+    .def_readwrite("hard_penalty", &Gene::hard_penalty)
+    .def_readwrite("soft_penalty", &Gene::soft_penalty)
+    .def_readwrite("gene_penalty", &Gene::gene_penalty)
+    .def("__repr__", [](const Gene &g) {
+      return "Gene(event=" + std::to_string(g.event.event_id.value) +
+             ", energy=" + std::to_string(g.gene_penalty) + ")";
+    });
+
+  py::class_<Chromosome>(m, "Chromosome")
+    .def(py::init<>())
+    .def_readwrite("genes", &Chromosome::genes)
+    .def_readwrite("energy", &Chromosome::energy)
+    .def_readwrite("adjusted_energy", &Chromosome::adjusted_energy)
+    .def_readwrite("hard_total", &Chromosome::hard_total)
+    .def_readwrite("soft_total", &Chromosome::soft_total)
+    .def_readwrite("zobrist_hash", &Chromosome::zobrist_hash)
+    .def("__repr__", [](const Chromosome &c) {
+      return "Chromosome(energy=" + std::to_string(c.energy) +
+             ", hard_violations=" + std::to_string(c.hard_total) +
+             ", soft_violations=" + std::to_string(c.soft_total) + ")";
+    });
+
+  py::class_<FacultyPersonnel>(m, "FacultyPersonnel")
+    .def(py::init<>())
+    .def_readwrite("id", &FacultyPersonnel::id)
+    .def_readwrite("subjects", &FacultyPersonnel::subjects)
+    .def_readwrite("availabilities", &FacultyPersonnel::availabilities)
+    .def("is_qualified", py::overload_cast<SubjectId>(&FacultyPersonnel::is_qualified, py::const_))
+    .def("is_available", &FacultyPersonnel::is_available)
+    .def("add_subject", &FacultyPersonnel::add_subject)
+    .def("rem_subject", &FacultyPersonnel::rem_subject)
+    .def("add_availability", &FacultyPersonnel::add_availability)
+    .def("rem_availability", &FacultyPersonnel::rem_availability)
+    .def("__repr__", [](const FacultyPersonnel &f) {
+      return "FacultyPersonnel(id=" + std::to_string(f.id.value) + ")";
+    });
+
+  py::class_<Room>(m, "Room")
+    .def(py::init<>())
+    .def_readwrite("id", &Room::id)
+    .def_readwrite("category_id", &Room::category_id)
+    .def_readwrite("availabilities", &Room::availabilities)
+    .def("is_available", &Room::is_available)
+    .def("is_compatible", &Room::is_compatible)
+    .def("add_availability", &Room::add_availability)
+    .def("rem_availability", &Room::rem_availability)
+    .def("__repr__", [](const Room &r) {
+      return "Room(id=" + std::to_string(r.id.value) +
+             ", category=" + std::to_string(r.category_id.value) + ")";
+    });
+
+  py::class_<SchedulePreferences>(m, "SchedulePreferences")
+    .def(py::init<>())
+    .def_readwrite("entity_id", &SchedulePreferences::entity_id)
+    .def_readwrite("entity_type", &SchedulePreferences::entity_type)
+    .def_readwrite("day_preferences", &SchedulePreferences::day_preferences)
+    .def_readwrite("slot_preferences", &SchedulePreferences::slot_preferences)
+    .def_readwrite("gap_minimization_desire", &SchedulePreferences::gap_minimization_desire)
+    .def_readwrite("day_weight", &SchedulePreferences::day_weight)
+    .def_readwrite("slot_weight", &SchedulePreferences::slot_weight)
+    .def_readwrite("gap_weight", &SchedulePreferences::gap_weight)
+    .def("__repr__", [](const SchedulePreferences &p) {
+      return "SchedulePreferences(owner=" + p.entity_type + ", id=" + std::to_string(p.entity_id) + ")";
+    });
+
+  // 3. Register IO structures
+  py::class_<SolverInput>(m, "SolverInput")
+    .def(py::init<>())
+    .def_readwrite("timeslots", &SolverInput::timeslots)
+    .def_readwrite("events", &SolverInput::events)
+    .def_readwrite("faculty", &SolverInput::faculty)
+    .def_readwrite("rooms", &SolverInput::rooms)
+    .def_readwrite("subject_categories", &SolverInput::subject_categories)
+    .def_readwrite("faculty_preferences", &SolverInput::faculty_preferences)
+    .def_readwrite("section_preferences", &SolverInput::section_preferences)
+    .def("validate", &SolverInput::validate)
+    .def("__repr__", [](const SolverInput &i) {
+      return "SolverInput(events=" + std::to_string(i.events.size()) +
+             ", faculty=" + std::to_string(i.faculty.size()) +
+             ", rooms=" + std::to_string(i.rooms.size()) + ")";
+    });
+
+  py::enum_<ValidationCode>(m, "ValidationCode")
+    .value("Ok", ValidationCode::Ok)
+    .value("EmptyEvents", ValidationCode::EmptyEvents)
+    .value("EmptyRooms", ValidationCode::EmptyRooms)
+    .value("EmptyFaculty", ValidationCode::EmptyFaculty)
+    .value("MissingSubjectCategory", ValidationCode::MissingSubjectCategory)
+    .value("InvalidPreferenceOwner", ValidationCode::InvalidPreferenceOwner)
+    .value("PreferenceDayOutOfBounds", ValidationCode::PreferenceDayOutOfBounds)
+    .value("PreferenceSlotOutOfBounds", ValidationCode::PreferenceSlotOutOfBounds)
+    .value("PreferenceRatingOutOfBounds", ValidationCode::PreferenceRatingOutOfBounds)
+    .value("InvalidTimeslotReference", ValidationCode::InvalidTimeslotReference)
+    .export_values();
+
+  py::class_<ValidationResult>(m, "ValidationResult")
+    .def_readonly("code", &ValidationResult::code)
+    .def_readonly("message", &ValidationResult::message)
+    .def("is_valid", &ValidationResult::is_valid)
+    .def("__repr__", [](const ValidationResult &r) {
+      return r.is_valid() ? "ValidationResult(Valid)" : "ValidationResult(Failed: " + r.message + ")";
+    });
+
+  py::class_<SolverOutput>(m, "SolverOutput")
+    .def_readonly("schedule", &SolverOutput::schedule)
+    .def_readonly("status", &SolverOutput::status)
+    .def_readonly("error_message", &SolverOutput::error_message)
+    .def("__repr__", [](const SolverOutput &o) {
+      return "SolverOutput(status=" + o.status + ")";
+    });
+
+  py::enum_<SolverStatus>(m, "SolverStatus")
+    .value("Uninitialized", SolverStatus::Uninitialized)
+    .value("Ready", SolverStatus::Ready)
+    .value("Running", SolverStatus::Running)
+    .value("Paused", SolverStatus::Paused)
+    .value("Completed", SolverStatus::Completed)
+    .value("Failed", SolverStatus::Failed)
+    .export_values();
+
+  py::class_<SolverProgress>(m, "SolverProgress")
+    .def_readonly("status", &SolverProgress::status)
+    .def_readonly("current_generation", &SolverProgress::current_generation)
+    .def_readonly("best_energy", &SolverProgress::best_energy)
+    .def_readonly("hard_violations", &SolverProgress::hard_violations)
+    .def_readonly("best_schedule", &SolverProgress::best_schedule)
+    .def_readonly("error_message", &SolverProgress::error_message)
+    .def("__repr__", [](const SolverProgress &p) {
+      return "SolverProgress(status=" + std::to_string(static_cast<int>(p.status)) +
+             ", gen=" + std::to_string(p.current_generation) +
+             ", energy=" + std::to_string(p.best_energy) +
+             ", hard_violations=" + std::to_string(p.hard_violations) + ")";
+    });
+
+  // 4. Register ThreadPool and Solver Core
+  py::class_<ThreadPool, std::shared_ptr<ThreadPool>>(m, "ThreadPool")
+    .def(py::init<size_t>(), py::arg("num_threads") = std::thread::hardware_concurrency())
+    .def("__repr__", [](const ThreadPool &) {
+      return "ThreadPool()";
+    });
+
+  py::class_<Solver, std::shared_ptr<Solver>>(m, "Solver")
+    .def(py::init<ThreadPool &>(), py::keep_alive<1, 2>())
+    .def("init", &Solver::init, py::arg("input"))
+    .def("step", &Solver::step)
+    .def("start", &Solver::start)
+    .def("pause", &Solver::pause)
+    .def("resume", &Solver::resume)
+    .def("cancel", &Solver::cancel)
+    .def("get_progress", &Solver::get_progress)
+    .def("__repr__", [](const Solver &) {
+      return "Solver()";
+    });
 }

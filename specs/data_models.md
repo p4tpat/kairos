@@ -371,12 +371,12 @@ Derived from enrollment mapping: `P = { p_i | s_j ∈ E(c_j) }`
 
 ---
 
-### 3.2 StateCoordinate (State x_i = ⟨t_i, r_i, f_i⟩)
+### 3.2 StateCoord (State x_i = ⟨t_i, r_i, f_i⟩)
 
 The assignment target for a class event — when, where, and by whom.
 
 ```
-StateCoordinate {
+StateCoord {
     timeslot_id : uint32          // t_i ∈ T
     room_id     : uint32          // r_i ∈ R
     faculty_id  : uint32          // f_i ∈ F
@@ -394,7 +394,7 @@ A single solidified schedule entry: a class event bound to a state coordinate.
 ```
 Gene {
     event       : ClassEvent
-    state       : StateCoordinate
+    state       : StateCoord
     hard_penalty: float64         // h(a_i, ω)  — per-gene hard penalty
     soft_penalty: float64         // s(a_i, ω)  — per-gene soft penalty
     gene_penalty: float64         // P_gene(a_i, ω) ∈ [0, 2]
@@ -430,12 +430,12 @@ The precomputed domain from Phase 1 (CP). Two levels per the formal spec:
 
 ```
 FeasibleDomain {
-    global  : vector<HashSet<StateCoordinate>>
+    global  : vector<HashSet<StateCoord>>
     // global[event_id] = D_global(p_i)
     // Computed once. Membership check O(1).
     // Enforces H_int(p_i, x_i) = 0
 
-    contextual : vector<HashSet<StateCoordinate>>
+    contextual : vector<HashSet<StateCoord>>
     // contextual[event_id] = D_ω(p_i)
     // Cloned from global per offspring assembly.
     // Mutated by Ψ (reduction operator) during repair.

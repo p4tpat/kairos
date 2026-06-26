@@ -41,23 +41,19 @@ struct ClassEvent {
 };
 
 // 2.2 State Coordinate (x_i = <t_i, r_i, f_i> in mathematical model)
-struct StateCoordinate {
+struct StateCoord {
     uint32_t timeslot_id; // t_i (discrete weekly slot index, 0 to T_N-1)
     uint32_t room_id;     // r_i (classroom/laboratory identifier)
     uint32_t faculty_id;  // f_i (assigned instructor identifier)
 
-    // Overload comparison operator for set matching
-    bool operator==(const StateCoordinate& other) const {
-        return timeslot_id == other.timeslot_id &&
-               room_id == other.room_id &&
-               faculty_id == other.faculty_id;
-    }
+    // Modern C++20 default member-wise comparison
+    bool operator==(const StateCoord& other) const = default;
 };
 
 // 2.3 Gene (a_i = <p_i, x_i> in mathematical model)
 struct Gene {
     ClassEvent event;          // The demand unit
-    StateCoordinate state;     // Assigned time, room, and faculty
+    StateCoord state;          // Assigned time, room, and faculty
     double hard_penalty = 0.0; // Individual collision score h(a_i, w)
     double soft_penalty = 0.0; // Individual preference score s(a_i, w)
     double gene_penalty = 0.0; // Aggregated score in range [0.0, 2.0]
@@ -148,7 +144,7 @@ These functions implement **Phase 1 (Constraint Programming)**. They filter out 
 * **C++ Signature:**
   ```cpp
   bool has_intrinsic_collision(
-      const StateCoordinate& state,
+      const StateCoord& state,
       const std::unordered_map<uint32_t, std::unordered_set<uint32_t>>& faculty_blocked_slots,
       const std::unordered_map<uint32_t, std::unordered_set<uint32_t>>& room_blocked_slots
   );
@@ -171,13 +167,13 @@ These functions implement **Phase 1 (Constraint Programming)**. They filter out 
   ```cpp
   void filter_viable_domain(
       const ClassEvent& event,
-      const std::vector<StateCoordinate>& all_possible_coordinates,
+      const std::vector<StateCoord>& all_possible_coordinates,
       const std::unordered_map<uint32_t, std::unordered_set<uint32_t>>& qualification_map,
       const std::unordered_map<uint32_t, uint32_t>& subject_categories,
       const std::unordered_map<uint32_t, uint32_t>& room_categories,
       const std::unordered_map<uint32_t, std::unordered_set<uint32_t>>& faculty_blocked_slots,
       const std::unordered_map<uint32_t, std::unordered_set<uint32_t>>& room_blocked_slots,
-      std::vector<StateCoordinate>& viable_domain_output
+      std::vector<StateCoord>& viable_domain_output
   );
   ```
 * **Inputs:**
@@ -188,7 +184,7 @@ These functions implement **Phase 1 (Constraint Programming)**. They filter out 
 * **Returns:** `void` (modifies `viable_domain_output` in-place).
 * **Beginner Logic Guide:**
   1. Clear the `viable_domain_output` using `.clear()`.
-  2. Loop through every `StateCoordinate` inside the `all_possible_coordinates` vector.
+  2. Loop through every `StateCoord` inside the `all_possible_coordinates` vector.
   3. For each coordinate, run your helper functions:
      * Check if instructor is qualified: `is_instructor_qualified(event, coordinate.faculty_id, qualification_map)`
      * Check if room is compatible: `is_room_type_compatible(subject_categories.at(event.subject_id), room_categories.at(coordinate.room_id))`
@@ -335,7 +331,7 @@ These functions evaluate active, complete timetables, computing penalties and en
   ```cpp
   void mutate_problematic_gene(
       Chromosome& timetable,
-      const std::unordered_map<uint32_t, std::vector<StateCoordinate>>& global_viable_domains,
+      const std::unordered_map<uint32_t, std::vector<StateCoord>>& global_viable_domains,
       const double temperature,
       const double mutation_threshold
   );

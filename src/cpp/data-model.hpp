@@ -1,0 +1,192 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <ostream>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace kairos {
+
+/**
+ * @brief Identifiers for the distinct domain models to prevent type mixing.
+ */
+enum class IdType {
+  Event,
+  Section,
+  Subject,
+  Timeslot,
+  Room,
+  Faculty,
+  Category
+};
+
+/**
+ * @brief A zero-overhead type wrapper to enforce compile-time safety for
+ * various IDs.
+ */
+template <IdType Type, typename T = uint32_t> struct StrongId {
+  T value;
+
+  explicit constexpr StrongId(T val) noexcept : value(val) {}
+  constexpr StrongId() noexcept : value(0) {}
+
+  // Comparison Operators
+  constexpr bool operator==(const StrongId &other) const noexcept {
+    return value == other.value;
+  }
+  constexpr bool operator!=(const StrongId &other) const noexcept {
+    return value != other.value;
+  }
+  constexpr bool operator<(const StrongId &other) const noexcept {
+    return value < other.value;
+  }
+  constexpr bool operator>(const StrongId &other) const noexcept {
+    return value > other.value;
+  }
+  constexpr bool operator<=(const StrongId &other) const noexcept {
+    return value <= other.value;
+  }
+  constexpr bool operator>=(const StrongId &other) const noexcept {
+    return value >= other.value;
+  }
+
+  friend std::ostream &operator<<(std::ostream &os, const StrongId &id) {
+    return os << id.value;
+  }
+};
+
+// Typedefs for the strong ID types using enum parameters
+using EventId = StrongId<IdType::Event>;
+using SectionId = StrongId<IdType::Section>;
+using SubjectId = StrongId<IdType::Subject>;
+using TimeslotId = StrongId<IdType::Timeslot>;
+using RoomId = StrongId<IdType::Room>;
+using FacultyId = StrongId<IdType::Faculty>;
+using CategoryId = StrongId<IdType::Category>;
+
+// 2.1 Class Event (p_i in mathematical model)
+struct ClassEvent {
+  EventId event_id;     // Unique index i of the event demand
+  SectionId section_id; // Unique cohort identifier (e.g., BSCS-3A)
+  SubjectId subject_id; // Academic course code (e.g., CS101)
+
+  // C++20 direct ID comparison operator
+  bool operator==(EventId id) const noexcept { return event_id == id; }
+  bool operator==(SectionId id) const noexcept { return section_id == id; }
+  bool operator==(SubjectId id) const noexcept { return subject_id == id; }
+};
+
+// 2.2 State Coordinate (x_i = <t_i, r_i, f_i> in mathematical model)
+struct StateCoord {
+  TimeslotId timeslot_id; // t_i (discrete weekly slot index, 0 to T_N-1)
+  RoomId room_id;         // r_i (classroom/laboratory identifier)
+  FacultyId faculty_id;   // f_i (assigned instructor identifier)
+
+  // Modern C++20 default member-wise comparison
+  bool operator==(const StateCoord &other) const = default;
+
+  // C++20 direct ID comparison operators
+  bool operator==(TimeslotId id) const noexcept { return timeslot_id == id; }
+  bool operator==(RoomId id) const noexcept { return room_id == id; }
+  bool operator==(FacultyId id) const noexcept { return faculty_id == id; }
+};
+
+// 2.3 Gene (a_i = <p_i, x_i> in mathematical model)
+struct Gene {
+  ClassEvent event;          // The demand unit
+  StateCoord state;          // Assigned time, room, and faculty
+  double hard_penalty = 0.0; // Individual collision score h(a_i, w)
+  double soft_penalty = 0.0; // Individual preference score s(a_i, w)
+  double gene_penalty = 0.0; // Aggregated score in range [0.0, 2.0]
+};
+
+// 2.4 Chromosome (Timetable w: P -> X in mathematical model)
+struct Chromosome {
+  std::vector<Gene> genes;        // Size matches total class events |P|
+  double energy = 0.0;            // Unified system energy U(w, g)
+  double adjusted_energy = 0.0;   // Energy after niche sharing calculations
+  double hard_total = 0.0;        // Sum of all hard violations H(w)
+  double soft_total = 0.0;        // Sum of all soft violations S(w)
+  uint64_t zobrist_hash = 0;      // Unique digest for structural clone detection
+};
+
+} // namespace kairos
+
+// Inject std::hash specializations to allow these strong IDs to be keys in
+// std::unordered_map / std::unordered_set. CRITICAL: This MUST be declared
+// before any structs (like FacultyPersonnel) that instantiate unordered
+// containers using these IDs.
+namespace std {
+template <kairos::IdType Type, typename T>
+struct hash<kairos::StrongId<Type, T>> {
+  size_t operator()(const kairos::StrongId<Type, T> &id) const noexcept {
+    return std::hash<T>{}(id.value);
+  }
+};
+} // namespace std
+
+namespace kairos {
+
+struct FacultyPersonnel {
+  FacultyId id;
+
+  std::unordered_set<SubjectId> subjects;
+  std::unordered_set<TimeslotId> availabilities;
+
+  // C++20 direct ID comparison operator
+  bool operator==(FacultyId other_id) const noexcept { return id == other_id; }
+
+  // Helper methods for domain logic
+  bool is_qualified(SubjectId subject_id) const noexcept;
+  bool is_qualified(const ClassEvent &event) const noexcept;
+  bool is_available(TimeslotId timeslot_id) const noexcept;
+
+  void add_subject(SubjectId subject_id);
+  void rem_subject(SubjectId subject_id);
+
+  void add_availability(TimeslotId timeslot_id);
+  void rem_availability(TimeslotId timeslot_id);
+};
+
+struct Room {
+  RoomId id;
+  CategoryId category_id;
+  std::unordered_set<TimeslotId> availabilities;
+
+  // C++20 direct ID comparison operator
+  bool operator==(RoomId other_id) const noexcept { return id == other_id; }
+  bool operator==(CategoryId subject_cat) const noexcept {
+    return is_compatible(subject_cat);
+  }
+
+  // Helper methods for domain logic
+  bool is_available(TimeslotId timeslot_id) const noexcept;
+  bool is_compatible(CategoryId subject_cat) const noexcept;
+
+  void add_availability(TimeslotId timeslot_id);
+  void rem_availability(TimeslotId timeslot_id);
+};
+
+// 2.5 Schedule Preferences (Entity-level preferences)
+struct SchedulePreferences {
+  uint32_t entity_id;
+  std::string entity_type; // "faculty" or "student"
+
+  // Day rating mapping: day_index (0-4) -> weight rating (0-10)
+  std::unordered_map<uint32_t, uint32_t> day_preferences;
+
+  // Slot rating mapping: slot_index (0-2) -> weight rating (0-10)
+  std::unordered_map<uint32_t, uint32_t> slot_preferences;
+
+  uint32_t gap_minimization_desire; // Rating (0-10)
+
+  // Coefficients for soft calculations
+  double day_weight = 0.0;
+  double slot_weight = 0.0;
+  double gap_weight = 0.0;
+};
+
+} // namespace kairos

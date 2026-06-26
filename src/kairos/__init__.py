@@ -1,13 +1,57 @@
-# Try to import the compiled C++ extension
+# Expose the compiled C++ core extension classes directly at the package level
 try:
-    from .scheduler_core import solve_timetable_sample
+    from .scheduler_core import (
+        EventId,
+        SectionId,
+        SubjectId,
+        TimeslotId,
+        RoomId,
+        FacultyId,
+        CategoryId,
+        ClassEvent,
+        StateCoord,
+        Gene,
+        Chromosome,
+        FacultyPersonnel,
+        Room,
+        SchedulePreferences,
+        SolverInput,
+        ValidationCode,
+        ValidationResult,
+        SolverOutput,
+        SolverStatus,
+        SolverProgress,
+        ThreadPool,
+        Solver,
+    )
 except ImportError as e:
-    # Helpful fallback error message instructing how to compile the C++ extension
-    def solve_timetable_sample(generations: int) -> str:
-        raise ImportError(
-            "C++ scheduler_core extension is not compiled. "
-            "Please compile and install the package locally by running:\n"
-            "  uv pip install -e ."
-        ) from e
+    raise ImportError(
+        "C++ scheduler_core extension is not compiled or could not be loaded. "
+        "Please compile and install the package locally by running:\n"
+        "  uv pip install -e ."
+    ) from e
 
-__all__ = ["solve_timetable_sample"]
+__all__ = [
+    "EventId",
+    "SectionId",
+    "SubjectId",
+    "TimeslotId",
+    "RoomId",
+    "FacultyId",
+    "CategoryId",
+    "ClassEvent",
+    "StateCoord",
+    "Gene",
+    "Chromosome",
+    "FacultyPersonnel",
+    "Room",
+    "SchedulePreferences",
+    "SolverInput",
+    "ValidationCode",
+    "ValidationResult",
+    "SolverOutput",
+    "SolverStatus",
+    "SolverProgress",
+    "ThreadPool",
+    "Solver",
+]
