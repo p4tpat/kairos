@@ -1,0 +1,5 @@
+# Devenv Configuration
+# For detailed options, see https://devenv.sh/reference/devenv-yaml/
+inputs:
+  nixpkgs:
+    url: github:NixOS/nixpkgs/nixos-unstable

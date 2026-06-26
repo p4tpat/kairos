@@ -7,8 +7,8 @@
 __pycache__/
 *.py[cod]
 *$py.class
-.venv/
-venv/
+.venv
+venv
 ENV/
 env/
 .python-version
@@ -48,12 +48,10 @@ install_manifest.txt
 *.out
 *.app
 
-# --- Nix & Direnv ---
-.direnv/
-.envrc
+# --- devenv ---
 .env
-result
-result-*
+.devenv/
+devenv.local.nix
 
 # --- IDEs & System Garbage ---
 .vscode/
