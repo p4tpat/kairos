@@ -40,7 +40,7 @@
   # Helper scripts for manual developer workflows
   scripts = {
     compile-core.exec = "uv pip install -e .";
-    run-backend.exec = "uv run uvicorn src.kairos.main:app --reload";
+    run-backend.exec = "uv run uvicorn kairos.main:app --reload";
     run-frontend.exec = "cd Kairos-frontend && npm run dev";
   };
 
@@ -60,7 +60,7 @@
 
   # Long-running background processes (orchestrated via 'devenv up')
   processes = {
-    backend.exec = "uv run uvicorn src.kairos.main:app --reload";
+    backend.exec = "uv run uvicorn kairos.main:app --reload";
     frontend.exec = "cd Kairos-frontend && npm run dev";
   };
 

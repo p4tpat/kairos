@@ -5,6 +5,7 @@ import Sections from './pages/Sections';
 import Faculty from './pages/Faculty';
 import Subjects from './pages/Subjects';
 import Rooms from './pages/Rooms'; // Import our new Rooms component layout
+import Dashboard from './pages/Dashboard'; // Import our new Dashboard optimizer component
 import { DataProvider } from './DataContext'; 
 
 export default function App() {
@@ -14,9 +15,8 @@ export default function App() {
     switch (activeView) {
       case 'Dashboard':
         return (
-          <div>
-            <h1 className="view-title">Pipeline Optimizer</h1>
-            <p className="view-subtitle">Execute optimization workflows and monitor scheduling phases.</p>
+          <div style={{ width: '100%' }}>
+            <Dashboard />
           </div>
         );
       case 'Sections':

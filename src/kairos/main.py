@@ -4,6 +4,7 @@ import multiprocessing
 from contextlib import asynccontextmanager
 from typing import List, Dict, Optional
 from fastapi import FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 # Import the exposed C++ bindings
@@ -44,6 +45,15 @@ app = FastAPI(
     description="High-performance, stateful C++ scheduling solver backed by pybind11 and FastAPI.",
     version="1.0.0",
     lifespan=lifespan
+)
+
+# Configure CORS Middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # ---------------------------------------------------------

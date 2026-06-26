@@ -99,11 +99,11 @@ export const DataProvider = ({ children }) => {
         name: 'Room 801', 
         type: 'Classroom', 
         availability: { 
-          Tuesday: [false, false, false], 
-          Wednesday: [false, false, false], 
-          Thursday: [false, false, false], 
-          Friday: [false, false, false], 
-          Saturday: [false, false, false] 
+          Tuesday: [true, true, true], 
+          Wednesday: [true, true, true], 
+          Thursday: [true, true, true], 
+          Friday: [true, true, true], 
+          Saturday: [true, true, true] 
         } 
       },
       { 
@@ -111,11 +111,11 @@ export const DataProvider = ({ children }) => {
         name: 'Lab 1004', 
         type: 'Laboratory', 
         availability: { 
-          Tuesday: [false, false, false], 
-          Wednesday: [false, false, false], 
-          Thursday: [false, false, false], 
-          Friday: [false, false, false], 
-          Saturday: [false, false, false] 
+          Tuesday: [true, true, true], 
+          Wednesday: [true, true, true], 
+          Thursday: [true, true, true], 
+          Friday: [true, true, true], 
+          Saturday: [true, true, true] 
         } 
       }
     ];
