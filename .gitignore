@@ -29,9 +29,9 @@ var/
 htmlcov/
 
 # --- C++ & CMake Compilation Artifacts ---
-/build/
-/src/kairos/scheduler_core*.so
-/src/kairos/scheduler_core*.pyd
+/backend/build/
+/backend/src/kairos/scheduler_core*.so
+/backend/src/kairos/scheduler_core*.pyd
 CMakeCache.txt
 CMakeFiles/
 Makefile

@@ -1,4 +1,4 @@
-# Kairos: AI-Optimized Class Scheduling System
+# 🗓️ Kairos: AI-Optimized Class Scheduling System
 
 Kairos is a high-performance, hybrid-polyglot class scheduling system designed to solve NP-hard timetabling optimization problems. It features a rapid-development **Python (FastAPI) web layer** married to a bare-metal **C++ optimization core** leveraging OR-Tools via a memory-safe, non-blocking pybind11 Foreign Function Interface (FFI) bridge.
 
@@ -14,99 +14,121 @@ Kairos splits responsibilities across language boundaries to achieve maximum per
 
 For detailed architectural justifications, refer to [ADR 001: Backend Architecture](specs/ADR_001_Backend_Architecture.md).
 
+```mermaid
+graph LR
+    subgraph Frontend [Vite + React UI]
+        UI[Dashboard / Gantt View]
+    end
+
+    subgraph Backend [FastAPI + C++ Core]
+        API[FastAPI Web API]
+        FFI[pybind11 FFI Bridge]
+        Core[C++ Optimization Engine]
+        ThreadPool[C++ Thread Pool]
+        
+        API -->|SolverInput| FFI
+        FFI -->|Task Dispatch| ThreadPool
+        ThreadPool -->|Google OR-Tools / GA / SA| Core
+        Core -->|SolverOutput| FFI
+        FFI -->|Serialize JSON| API
+    end
+    
+    UI <-->|HTTP / REST| API
+```
+
+---
+
+## 📂 Monorepo Structure
+
+The repository is structured as a clean, composable monorepo separating concerns across frontend, backend, and specifications:
+
+```text
+├── backend/                  # Python/C++ Backend Application
+│   ├── CMakeLists.txt        # CMake build configuration for native C++ FFI core
+│   ├── pyproject.toml        # PEP 621 Python package configuration (scikit-build-core)
+│   ├── uv.lock               # Lockfile for Python dependencies
+│   └── src/                  # Source files
+│       ├── cpp/              # Algorithmic C++ Core (Google OR-Tools, Genetic Algos)
+│       └── kairos/           # Python Web Package (FastAPI application & bindings importer)
+├── frontend/                 # Vite + React Frontend Application
+│   ├── package.json          # Node dependencies & running scripts
+│   ├── src/                  # React dashboard, charts, context
+│   └── vite.config.js        # Vite bundler config
+├── specs/                    # Architectural Specifications & Formal Verification
+│   ├── ADR_001_Backend_Architecture.md
+│   ├── cpp_function_specs.md
+│   ├── data_models.md
+│   └── formal/               # Typst-based formal specification
+├── devenv.yaml               # Composable devenv root (imports ./backend and ./frontend)
+├── devenv.lock               # Nix dependencies lockfile
+└── README.md                 # Project instructions
+```
+
 ---
 
 ## 🚀 Quick Start & Development Setup
 
-We recommend using **Nix** to manage the development environment. It guarantees reproducible builds with all C++ and Python dependencies pre-configured.
+We use **devenv** to manage the development environment. It guarantees reproducible builds with all C++, Python, and Node dependencies pre-configured and sandboxed.
 
 ### 1. Environment Setup
 
-#### Option A: Using Nix (Recommended)
-If you have [Nix](https://nixos.org/) installed with flake support, simply run:
+If you have [devenv](https://devenv.sh/) installed, simply run:
 ```bash
-nix develop
+devenv shell
 ```
-This automatically pulls and configures:
+This automatically activates the unified shell containing:
 - **C++ Tools:** CMake, Ninja, G++, `pkg-config`
 - **C++ Libraries:** Google OR-Tools, Eigen, GLPK, CBC, CLP, RE2
 - **Python:** Python 3.11+ preloaded with `uv`
-- **FFI & Web Tools:** `pybind11`, `scikit-build-core`, `fastapi`, `uvicorn`
+- **Frontend Tools:** Node.js (Node 20+)
 
-A local `.venv` will be automatically generated and activated via the `shellHook`.
+> [!TIP]
+> The environment automatically generates and maintains symlinks for `.venv` at both the repository root and the `backend/` folder to ensure VS Code/PyCharm syntax highlighting works out-of-the-box.
 
-#### Option B: Manual Setup (Non-Nix)
-Ensure you have the following system dependencies installed:
-- CMake (>= 3.15)
-- C++ compiler supporting C++23 (e.g., GCC >= 13 or Clang >= 16)
-- Python (>= 3.10) and the [`uv` package manager](https://docs.astral.sh/uv/getting-started/installation/#__tabbed_1_2)
-- Google OR-Tools C++ library installed globally or discoverable by CMake
-
-Create and activate a virtual environment (refer to the [`uv` installation guide](https://docs.astral.sh/uv/getting-started/installation/#__tabbed_1_2) if you do not have it installed), then install Python requirements:
-```bash
-uv venv
-source .venv/bin/activate
-uv pip install -r pyproject.toml
-```
+---
 
 ### 2. Compiling the C++ Extension Module
 
-To build and compile the native C++ FFI module (`scheduler_core`) and register it in editable mode inside your virtual environment, run:
+To build and compile the native C++ FFI module (`scheduler_core`) and register it in editable mode inside your virtual environment, run the devenv script shortcut inside the shell:
 ```bash
-uv pip install -e .
+compile-core
 ```
-This uses `scikit-build-core` behind the scenes to invoke CMake, compile `src/cpp/bindings.cpp`, and place the resulting shared object library (`.so` or `.pyd`) directly in `src/kairos/`.
+*(Under the hood, this executes `cd backend && uv pip install -e .`)*
 
-### 3. Running the FastAPI Web Server
+---
 
-Once the extension is compiled, start the local development server:
+### 3. Running the Development Servers
+
+You can start both frontend and backend development servers concurrently with:
 ```bash
-uvicorn src.kairos.main:app --reload
+devenv up
 ```
 
-The server will be available at [http://127.0.0.1:8000](http://127.0.0.1:8000).
+Alternatively, you can run them manually in the foreground inside your devenv shell:
+*   **Run Backend:** `run-backend` (executes `uvicorn kairos.main:app` out of `backend/`)
+*   **Run Frontend:** `run-frontend` (executes `npm run dev` out of `frontend/`)
+
+The web UI will be available at [http://localhost:5173](http://localhost:5173) and the backend API at [http://127.0.0.1:8000](http://127.0.0.1:8000).
+
+---
 
 ### 4. Verifying the Installation
 
 Verify the API and the FFI C++ engine connection by making a quick POST request:
 ```bash
-curl -X POST "http://127.0.0.1:8000/solve?generations=250"
-```
-**Expected Response:**
-```json
-{
-  "status": "completed",
-  "engine": "C++ Algorithmic Core",
-  "result": "Optimizing timetable over 250 generations using C++ engine..."
-}
-```
-
----
-
-## 📂 Project Structure
-
-```alignment
-├── CMakeLists.txt        # CMake build configuration for native C++ extensions
-├── flake.nix             # Declarative Nix flake environment (dependencies, shell hook)
-├── flake.lock            # Lockfile for reproducible Nix inputs
-├── pyproject.toml        # PEP 621 Python package configuration (build-backend, dependencies)
-├── specs/                # Documentation & Architecture Specifications
-│   ├── ADR_001_Backend_Architecture.md
-│   ├── cpp_function_specs.md
-│   ├── data_models.md
-│   └── endpoints.md
-└── src/                  # Source files
-    ├── cpp/              # Algorithmic C++ Core
-    │   └── bindings.cpp  # pybind11 FFI module definition and implementation
-    └── kairos/           # Python Web Package (FastAPI)
-        ├── __init__.py   # Packaged imports and fallback gracefully handling FFI compilation
-        └── main.py       # FastAPI application entry points and endpoint routing
+curl -X POST "http://127.0.0.1:8000/solvers" -H "Content-Type: application/json" -d '{
+  "timeslots": [1, 2, 3],
+  "events": [],
+  "faculty": [],
+  "rooms": [],
+  "subject_categories": {}
+}'
 ```
 
 ---
 
 ## 📘 API Documentation
 
-Once the server is running, you can explore the interactive API documentation at:
+Once the backend is running, you can explore the interactive API documentation at:
 - **Swagger UI:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 - **ReDoc:** [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
