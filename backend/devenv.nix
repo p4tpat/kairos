@@ -45,12 +45,31 @@
   scripts = {
     compile-core.exec = "cd ${config.git.root}/backend && uv pip install -e .";
     run-backend.exec = "cd ${config.git.root}/backend && uv run uvicorn kairos.main:app --reload";
+
+    clean-backend = {
+      exec = ''
+        echo "🧹 Cleaning backend build artifacts..."
+        rm -rf "${config.git.root}/backend/build"
+        rm -f ${config.git.root}/backend/src/kairos/scheduler_core*.so
+        rm -f ${config.git.root}/backend/src/kairos/scheduler_core*.pyd
+        find "${config.git.root}/backend/src" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+        echo "✅ Backend clean complete!"
+      '';
+      description = "Clean compiled backend FFI binaries, python cache directories, and build targets";
+    };
   };
 
   # Automated tasks (DAG) for setting up the backend environment
   tasks = {
     "backend:compile" = {
       exec = "cd ${config.git.root}/backend && uv pip install -e .";
+    };
+    "backend:clean" = {
+      exec = ''
+        rm -rf "${config.git.root}/backend/build"
+        rm -f ${config.git.root}/backend/src/kairos/scheduler_core*.so
+        rm -f ${config.git.root}/backend/src/kairos/scheduler_core*.pyd
+      '';
     };
   };
 

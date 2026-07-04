@@ -17,6 +17,20 @@
   # Helper scripts for frontend
   scripts = {
     run-frontend.exec = "cd ${config.git.root}/frontend && npm run dev";
+
+    init-frontend = {
+      exec = "cd ${config.git.root}/frontend && npm install";
+      description = "Install frontend dependencies";
+    };
+
+    clean-frontend = {
+      exec = ''
+        echo "🧹 Cleaning frontend build artifacts..."
+        rm -rf "${config.git.root}/frontend/dist"
+        echo "✅ Frontend clean complete!"
+      '';
+      description = "Clean compiled frontend production build outputs";
+    };
   };
 
   # Automated tasks (DAG) for setting up the frontend environment
@@ -24,6 +38,9 @@
     "frontend:install" = {
       exec = "cd ${config.git.root}/frontend && npm install";
       status = "test -d ${config.git.root}/frontend/node_modules";
+    };
+    "frontend:clean" = {
+      exec = "rm -rf ${config.git.root}/frontend/dist";
     };
   };
 
