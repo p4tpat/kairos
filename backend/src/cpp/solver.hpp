@@ -45,6 +45,30 @@ struct SolverState {
 };
 
 /**
+ * @brief Tunable hyperparameters for the scheduling optimizer.
+ * All fields have sensible defaults matching the original hardcoded values.
+ */
+struct SolverConfig {
+  size_t population_size = 50;
+  uint32_t max_generations = 1000;
+
+  // Penalty escalation: lambda(g) = lambda_initial + (lambda_max - lambda_initial) * (g/G_max)^lambda_exponent
+  double lambda_initial = 100.0;
+  double lambda_max = 10000.0;
+  double lambda_exponent = 2.0;
+
+  // Simulated Annealing: T(g) = temperature_initial * cooling_rate^g
+  double temperature_initial = 100.0;
+  double cooling_rate = 0.95;
+  uint32_t sa_micro_iterations = 5;
+
+  // GA operators
+  uint32_t tournament_size = 3;
+  double mutation_threshold = 0.1;
+  double crossover_probability = 0.5;
+};
+
+/**
  * @brief The stateful scheduling optimizer. Multiple instances can run
  * concurrently sharing the same ThreadPool.
  */
@@ -55,7 +79,7 @@ public:
   }
 
   // Ingests raw input, validates, and runs Phase 1 CP precomputations
-  void init(const SolverInput &input);
+  void init(const SolverInput &input, const SolverConfig &config = SolverConfig{});
 
   // Runs a single generation step synchronously
   SolverOutput step();
@@ -81,7 +105,8 @@ private:
 
   ThreadPool &pool_;
   SolverState state_; // The active internal runtime state
-  SolverInput input_; // Local copy of problem definition
+  SolverInput input_; // Local copy of problem definition (immutable after init)
+  SolverConfig config_; // Algorithm tuning parameters (immutable after init)
   std::vector<Chromosome> population_; // Active evolutionary population
   mutable std::mt19937 rng_; // Local random number generator
 

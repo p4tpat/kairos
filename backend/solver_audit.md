@@ -11,11 +11,11 @@
 | [ ]    | `SOLVE_001` | O(n²) hard penalty rebuilt every call            | 🔴 Critical | Medium | 10–50× inner loop speedup           |
 | [ ]    | `SOLVE_002` | Thread pool built but never used for parallelism | 🔴 Critical | Low    | Near-linear speedup with core count |
 | [ ]    | `SOLVE_003` | No population diversity mechanism                | 🟠 High     | Medium | Prevents premature convergence      |
-| [ ]    | `SOLVE_004` | `step()` holds mutex for entire generation       | 🟠 High     | Medium | Unblocks live progress API          |
+| [x]    | `SOLVE_004` | `step()` holds mutex for entire generation       | 🟠 High     | Medium | Unblocks live progress API          |
 | [ ]    | `SOLVE_005` | Single-gene mutation too narrow                  | 🟡 Medium   | Low    | Faster escape from local optima     |
 | [ ]    | `SOLVE_006` | Gap penalty scans full chromosome per section    | 🟡 Medium   | Low    | Reduces energy evaluation cost      |
 | [ ]    | `SOLVE_007` | Crossover ignores constraint feasibility         | 🟡 Medium   | Medium | Fewer wasted generations            |
-| [ ]    | `SOLVE_008` | All hyperparameters hardcoded                    | 🟢 Low      | Low    | Enables tuning without recompile    |
+| [x]    | `SOLVE_008` | All hyperparameters hardcoded                    | 🟢 Low      | Low    | Enables tuning without recompile    |
 
 ---
 

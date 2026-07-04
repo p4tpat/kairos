@@ -208,7 +208,27 @@ PYBIND11_MODULE(scheduler_core, m) {
              ", hard_violations=" + std::to_string(p.hard_violations) + ")";
     });
 
-  // 4. Register ThreadPool and Solver Core
+  // 4. Register SolverConfig, ThreadPool, and Solver Core
+  py::class_<SolverConfig>(m, "SolverConfig")
+    .def(py::init<>())
+    .def_readwrite("population_size", &SolverConfig::population_size)
+    .def_readwrite("max_generations", &SolverConfig::max_generations)
+    .def_readwrite("lambda_initial", &SolverConfig::lambda_initial)
+    .def_readwrite("lambda_max", &SolverConfig::lambda_max)
+    .def_readwrite("lambda_exponent", &SolverConfig::lambda_exponent)
+    .def_readwrite("temperature_initial", &SolverConfig::temperature_initial)
+    .def_readwrite("cooling_rate", &SolverConfig::cooling_rate)
+    .def_readwrite("sa_micro_iterations", &SolverConfig::sa_micro_iterations)
+    .def_readwrite("tournament_size", &SolverConfig::tournament_size)
+    .def_readwrite("mutation_threshold", &SolverConfig::mutation_threshold)
+    .def_readwrite("crossover_probability", &SolverConfig::crossover_probability)
+    .def("__repr__", [](const SolverConfig &c) {
+      return "SolverConfig(pop=" + std::to_string(c.population_size) +
+             ", max_gen=" + std::to_string(c.max_generations) +
+             ", T0=" + std::to_string(c.temperature_initial) +
+             ", gamma=" + std::to_string(c.cooling_rate) + ")";
+    });
+
   py::class_<ThreadPool, std::shared_ptr<ThreadPool>>(m, "ThreadPool")
     .def(py::init<size_t>(), py::arg("num_threads") = std::thread::hardware_concurrency())
     .def("__repr__", [](const ThreadPool &) {
@@ -217,7 +237,7 @@ PYBIND11_MODULE(scheduler_core, m) {
 
   py::class_<Solver, std::shared_ptr<Solver>>(m, "Solver")
     .def(py::init<ThreadPool &>(), py::keep_alive<1, 2>())
-    .def("init", &Solver::init, py::arg("input"))
+    .def("init", &Solver::init, py::arg("input"), py::arg("config") = SolverConfig{})
     .def("step", &Solver::step)
     .def("start", &Solver::start)
     .def("pause", &Solver::pause)

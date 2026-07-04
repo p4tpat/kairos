@@ -21,6 +21,7 @@ try:
         SolverOutput,
         SolverStatus,
         SolverProgress,
+        SolverConfig,
         ThreadPool,
         Solver,
     )
@@ -52,6 +53,7 @@ __all__ = [
     "SolverOutput",
     "SolverStatus",
     "SolverProgress",
+    "SolverConfig",
     "ThreadPool",
     "Solver",
 ]

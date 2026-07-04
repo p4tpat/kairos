@@ -271,12 +271,20 @@ static bool metropolis_acceptance(
 // 2. Solver Lifecycle Member Implementations
 // -----------------------------------------------------------------------------
 
-void Solver::init(const SolverInput &input) {
+void Solver::init(const SolverInput &input, const SolverConfig &config) {
   std::lock_guard<std::mutex> lock(state_mutex_);
+
+  // Guard: Reject re-initialization while actively running to prevent
+  // data races with the narrowed mutex in step()
+  if (state_.status == SolverStatus::Running) {
+    state_.error_message = "Cannot re-initialize while solver is running. Cancel first.";
+    return;
+  }
 
   // 1. Reset state completely to guarantee reusability
   state_ = SolverState{};
   input_ = input;
+  config_ = config;
 
   // 2. Perform FFI input validation
   ValidationResult val = input.validate();
@@ -294,9 +302,9 @@ void Solver::init(const SolverInput &input) {
     return;
   }
 
-  // 5. Initialize evolutionary population (Population Size = 50)
+  // 5. Initialize evolutionary population
   population_.clear();
-  population_.resize(50);
+  population_.resize(config_.population_size);
 
   for (auto& chrom : population_) {
     chrom.genes.clear();
@@ -312,8 +320,8 @@ void Solver::init(const SolverInput &input) {
       
       chrom.genes.push_back(std::move(gene));
     }
-    // Calculate initial energy with starting lambda = 100.0
-    calculate_unified_energy(chrom, 100.0, input_.faculty_preferences, input_.section_preferences);
+    // Calculate initial energy with starting lambda
+    calculate_unified_energy(chrom, config_.lambda_initial, input_.faculty_preferences, input_.section_preferences);
   }
 
   // Set initial best schedule
@@ -386,72 +394,78 @@ void Solver::generate_viable_domains(const SolverInput &input) {
 }
 
 SolverOutput Solver::step() {
-  // Acquire mutex for the full duration of the generation step.
-  // This serializes access to population_, input_, and state_, preventing
-  // data races when the background loop and external callers overlap.
-  std::lock_guard<std::mutex> lock(state_mutex_);
-
   SolverOutput output;
 
-  // Status validation under lock — no TOCTOU
-  if (state_.status == SolverStatus::Uninitialized) {
-    output.status = "failed";
-    output.error_message = "API usage error: Solver is uninitialized. Please "
-                           "call init() before step().";
-    return output;
-  }
+  // ---------------------------------------------------------------------------
+  // Phase 1: Snapshot state under lock (minimal critical section)
+  // ---------------------------------------------------------------------------
+  std::vector<Chromosome> local_pop;
+  uint32_t gen;
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
 
-  if (state_.status == SolverStatus::Failed) {
-    output.status = "failed";
-    output.error_message = state_.error_message;
-    return output;
-  }
+    // Status validation under lock — no TOCTOU
+    if (state_.status == SolverStatus::Uninitialized) {
+      output.status = "failed";
+      output.error_message = "API usage error: Solver is uninitialized. Please "
+                             "call init() before step().";
+      return output;
+    }
 
-  if (state_.status == SolverStatus::Completed) {
-    output.status = "completed";
-    output.schedule = state_.best_schedule;
-    return output;
+    if (state_.status == SolverStatus::Failed) {
+      output.status = "failed";
+      output.error_message = state_.error_message;
+      return output;
+    }
+
+    if (state_.status == SolverStatus::Completed) {
+      output.status = "completed";
+      output.schedule = state_.best_schedule;
+      return output;
+    }
+
+    gen = state_.current_generation;
+    local_pop = std::move(population_);
   }
+  // state_mutex_ is now RELEASED — get_progress() can respond immediately
 
   // ---------------------------------------------------------------------------
-  // Phase 2: Evolutionary Population Search (GA Step)
+  // Phase 2: Evolutionary Population Search (GA Step) — no lock held
   // ---------------------------------------------------------------------------
-  
-  // 1. Dynamic Parameter Computation
-  double g = static_cast<double>(state_.current_generation);
-  double G_max = 1000.0;
-  double M_0 = 100.0;
-  double M_max = 10000.0;
-  double theta = 2.0;
-  
+  // SAFETY: input_ and state_.global_viable_domains are immutable after init().
+  // init() rejects calls while status == Running, preventing concurrent mutation.
+
+  // 1. Dynamic Parameter Computation (from SolverConfig)
+  double g = static_cast<double>(gen);
+  double G_max = static_cast<double>(config_.max_generations);
+
   // Escalating hard violations penalty
-  double lambda = M_0 + (M_max - M_0) * std::pow(g / G_max, theta);
+  double lambda = config_.lambda_initial +
+      (config_.lambda_max - config_.lambda_initial) *
+      std::pow(g / G_max, config_.lambda_exponent);
 
   // Geometric cooling temperature
-  double T_0 = 100.0;
-  double gamma = 0.95;
-  double T = T_0 * std::pow(gamma, g);
+  double T = config_.temperature_initial * std::pow(config_.cooling_rate, g);
 
-  // 2. Tournament Selection (Size = 3)
+  // 2. Tournament Selection (configurable size)
   std::vector<Chromosome> parents;
-  parents.reserve(population_.size());
-  
-  std::uniform_int_distribution<size_t> pop_dist(0, population_.size() - 1);
-  for (size_t i = 0; i < population_.size(); ++i) {
-    size_t c1 = pop_dist(rng_);
-    size_t c2 = pop_dist(rng_);
-    size_t c3 = pop_dist(rng_);
-    
-    size_t best = c1;
-    if (population_[c2].energy < population_[best].energy) best = c2;
-    if (population_[c3].energy < population_[best].energy) best = c3;
-    
-    parents.push_back(population_[best]);
+  parents.reserve(local_pop.size());
+
+  std::uniform_int_distribution<size_t> pop_dist(0, local_pop.size() - 1);
+  for (size_t i = 0; i < local_pop.size(); ++i) {
+    size_t best = pop_dist(rng_);
+    for (uint32_t t = 1; t < config_.tournament_size; ++t) {
+      size_t candidate = pop_dist(rng_);
+      if (local_pop[candidate].energy < local_pop[best].energy) {
+        best = candidate;
+      }
+    }
+    parents.push_back(local_pop[best]);
   }
 
   // 3. Uniform Crossover
   std::vector<Chromosome> offspring;
-  offspring.reserve(population_.size());
+  offspring.reserve(local_pop.size());
   std::uniform_real_distribution<double> coin(0.0, 1.0);
 
   for (size_t i = 0; i < parents.size(); i += 2) {
@@ -465,7 +479,7 @@ SolverOutput Solver::step() {
     Chromosome child2 = p2;
     
     for (size_t j = 0; j < p1.genes.size(); ++j) {
-      if (coin(rng_) < 0.5) {
+      if (coin(rng_) < config_.crossover_probability) {
         child1.genes[j].state = p2.genes[j].state;
         child2.genes[j].state = p1.genes[j].state;
       }
@@ -483,10 +497,10 @@ SolverOutput Solver::step() {
     calculate_unified_energy(child, lambda, input_.faculty_preferences, input_.section_preferences);
     
     // 4.2 Targeted Mutation
-    mutate_problematic_gene(child, state_.global_viable_domains, T, 0.1, rng_);
+    mutate_problematic_gene(child, state_.global_viable_domains, T, config_.mutation_threshold, rng_);
     
     // 4.3 Simulated Annealing micro-iterations (Phase 3)
-    for (int sa_iter = 0; sa_iter < 5; ++sa_iter) {
+    for (uint32_t sa_iter = 0; sa_iter < config_.sa_micro_iterations; ++sa_iter) {
       Chromosome proposed = child;
       mutate_problematic_gene(proposed, state_.global_viable_domains, T, 0.0, rng_);
       
@@ -500,14 +514,14 @@ SolverOutput Solver::step() {
 
   // 5. Elitism Survivor Selection
   size_t best_old_idx = 0;
-  for (size_t i = 1; i < population_.size(); ++i) {
-    if (population_[i].energy < population_[best_old_idx].energy) {
+  for (size_t i = 1; i < local_pop.size(); ++i) {
+    if (local_pop[i].energy < local_pop[best_old_idx].energy) {
       best_old_idx = i;
     }
   }
-  Chromosome best_overall = population_[best_old_idx];
+  Chromosome best_overall = local_pop[best_old_idx];
 
-  // Replace worst offspring with best parent
+  // Replace worst offspring with best parent (elitism)
   size_t worst_offspring_idx = 0;
   for (size_t i = 1; i < offspring.size(); ++i) {
     if (offspring[i].energy > offspring[worst_offspring_idx].energy) {
@@ -515,35 +529,45 @@ SolverOutput Solver::step() {
     }
   }
   offspring[worst_offspring_idx] = std::move(best_overall);
-  population_ = std::move(offspring);
 
-  // Find the new best schedule
+  // Find the new best schedule index (before moving offspring)
   size_t best_new_idx = 0;
-  for (size_t i = 1; i < population_.size(); ++i) {
-    if (population_[i].energy < population_[best_new_idx].energy) {
+  for (size_t i = 1; i < offspring.size(); ++i) {
+    if (offspring[i].energy < offspring[best_new_idx].energy) {
       best_new_idx = i;
     }
   }
-  const Chromosome& local_best = population_[best_new_idx];
 
-  // Commit results (already under lock)
-  if (state_.status == SolverStatus::Running ||
-      state_.status == SolverStatus::Ready) {
-    state_.current_generation++;
-    state_.best_schedule = local_best;
-    state_.best_energy = local_best.energy;
-    state_.hard_violations = static_cast<uint32_t>(local_best.hard_total);
+  // ---------------------------------------------------------------------------
+  // Phase 3: Commit results under lock (minimal critical section)
+  // ---------------------------------------------------------------------------
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
 
-    output.schedule = local_best;
-    output.status = "completed";
+    // Restore population regardless of status (prevents permanent loss)
+    population_ = std::move(offspring);
 
-    // Evaluate stopping criteria
-    if (state_.current_generation >= 1000) {
-      state_.status = SolverStatus::Completed;
+    if (state_.status == SolverStatus::Running ||
+        state_.status == SolverStatus::Ready) {
+      state_.current_generation = gen + 1;
+
+      // population_[best_new_idx] is valid — offspring was moved into population_
+      const Chromosome& local_best = population_[best_new_idx];
+      state_.best_schedule = local_best;
+      state_.best_energy = local_best.energy;
+      state_.hard_violations = static_cast<uint32_t>(local_best.hard_total);
+
+      output.schedule = local_best;
+      output.status = "completed";
+
+      // Evaluate stopping criteria
+      if (state_.current_generation >= config_.max_generations) {
+        state_.status = SolverStatus::Completed;
+      }
+    } else {
+      output.status = "failed";
+      output.error_message = "Solver status changed during execution step.";
     }
-  } else {
-    output.status = "failed";
-    output.error_message = "Solver status changed during execution step.";
   }
 
   return output;

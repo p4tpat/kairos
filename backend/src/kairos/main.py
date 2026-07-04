@@ -12,6 +12,7 @@ from kairos import (
     ThreadPool,
     Solver,
     SolverInput,
+    SolverConfig,
     ClassEvent,
     FacultyPersonnel,
     Room,
@@ -84,6 +85,19 @@ class SchedulePreferencesSchema(BaseModel):
     slot_weight: float = 0.0
     gap_weight: float = 0.0
 
+class SolverConfigSchema(BaseModel):
+    population_size: int = Field(50, ge=2, le=500, description="GA population size")
+    max_generations: int = Field(1000, ge=1, le=100000, description="Maximum generation count")
+    lambda_initial: float = Field(100.0, ge=0.0, description="Initial hard penalty weight")
+    lambda_max: float = Field(10000.0, ge=0.0, description="Maximum hard penalty weight")
+    lambda_exponent: float = Field(2.0, ge=0.1, description="Penalty escalation exponent")
+    temperature_initial: float = Field(100.0, ge=0.0, description="SA initial temperature")
+    cooling_rate: float = Field(0.95, gt=0.0, lt=1.0, description="SA geometric cooling rate")
+    sa_micro_iterations: int = Field(5, ge=0, le=100, description="SA iterations per offspring")
+    tournament_size: int = Field(3, ge=2, le=20, description="Tournament selection size")
+    mutation_threshold: float = Field(0.1, ge=0.0, description="Minimum penalty to trigger mutation")
+    crossover_probability: float = Field(0.5, ge=0.0, le=1.0, description="Per-gene crossover probability")
+
 class ScheduleRequestSchema(BaseModel):
     timeslots: List[int] = Field(..., description="Master list of all valid Timeslot IDs")
     events: List[ClassEventSchema]
@@ -92,6 +106,7 @@ class ScheduleRequestSchema(BaseModel):
     subject_categories: Dict[int, int] = Field(..., description="Subject ID -> Category ID mapping")
     faculty_preferences: Optional[List[SchedulePreferencesSchema]] = None
     section_preferences: Optional[List[SchedulePreferencesSchema]] = None
+    config: Optional[SolverConfigSchema] = None
 
 # Helper to serialize C++ SolverStatus to Python strings
 def status_to_str(cpp_status: SolverStatus) -> str:
@@ -228,7 +243,23 @@ def create_solver(payload: ScheduleRequestSchema):
     
     # 2. Instantiate stateful C++ Solver task bound to the global thread pool
     solver = Solver(global_pool)
-    solver.init(cpp_input)
+
+    # 3. Build optional SolverConfig from payload
+    cpp_config = SolverConfig()
+    if payload.config:
+        cpp_config.population_size = payload.config.population_size
+        cpp_config.max_generations = payload.config.max_generations
+        cpp_config.lambda_initial = payload.config.lambda_initial
+        cpp_config.lambda_max = payload.config.lambda_max
+        cpp_config.lambda_exponent = payload.config.lambda_exponent
+        cpp_config.temperature_initial = payload.config.temperature_initial
+        cpp_config.cooling_rate = payload.config.cooling_rate
+        cpp_config.sa_micro_iterations = payload.config.sa_micro_iterations
+        cpp_config.tournament_size = payload.config.tournament_size
+        cpp_config.mutation_threshold = payload.config.mutation_threshold
+        cpp_config.crossover_probability = payload.config.crossover_probability
+
+    solver.init(cpp_input, cpp_config)
     
     # 3. Check for immediate fail-fast CP solvability conflicts
     progress = solver.get_progress()
