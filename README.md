@@ -87,9 +87,17 @@ This automatically activates the unified shell containing:
 
 ---
 
-### 2. Compiling the C++ Extension Module
+### 2. Initialization & Cleanup (Shell Shortcuts)
 
-To build and compile the native C++ FFI module (`scheduler_core`) and register it in editable mode inside your virtual environment, run the devenv script shortcut inside the shell:
+Inside your devenv shell, you can use these shortcuts to manage your environment:
+*   **Initialize environment:** `init` (installs frontend `node_modules` and builds backend C++ module).
+*   **Clean build artifacts:** `clean` (removes backend C++ build directory, python caches, and frontend build outputs).
+
+---
+
+### 3. Compiling the C++ Extension Module
+
+To build and compile the native C++ FFI module (`scheduler_core`) manually and register it in editable mode inside your virtual environment, run the devenv script shortcut:
 ```bash
 compile-core
 ```
@@ -97,7 +105,7 @@ compile-core
 
 ---
 
-### 3. Running the Development Servers
+### 4. Running the Development Servers
 
 You can start both frontend and backend development servers concurrently with:
 ```bash
