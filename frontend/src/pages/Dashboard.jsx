@@ -35,7 +35,7 @@ export default function Dashboard() {
   useEffect(() => {
     const checkBackend = async () => {
       try {
-        const res = await fetch("http://localhost:8000/");
+        const res = await fetch("/api/");
         if (res.ok) {
           const data = await res.json();
           setConnectionStatus(`Connected (${data.engine})`);
@@ -224,7 +224,7 @@ export default function Dashboard() {
       };
 
       // 1. Create Solver Job
-      const createRes = await fetch("http://localhost:8000/solvers", {
+      const createRes = await fetch("/api/solvers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestPayload),
@@ -244,12 +244,9 @@ export default function Dashboard() {
       setSolverId(newSolverId);
 
       // 2. Start Solver Job Asynchronously
-      const startRes = await fetch(
-        `http://localhost:8000/solvers/${newSolverId}/start`,
-        {
-          method: "POST",
-        },
-      );
+      const startRes = await fetch(`/api/solvers/${newSolverId}/start`, {
+        method: "POST",
+      });
 
       if (!startRes.ok) {
         throw new Error("Failed to dispatch background solver thread.");
@@ -276,7 +273,7 @@ export default function Dashboard() {
 
     pollIntervalRef.current = setInterval(async () => {
       try {
-        const res = await fetch(`http://localhost:8000/solvers/${id}/progress`);
+        const res = await fetch(`/api/solvers/${id}/progress`);
         if (!res.ok) throw new Error("Failed to poll progress.");
         const data = await res.json();
 
@@ -307,9 +304,7 @@ export default function Dashboard() {
   const handlePause = async () => {
     if (!solverId) return;
     try {
-      await fetch(`http://localhost:8000/solvers/${solverId}/pause`, {
-        method: "POST",
-      });
+      await fetch(`/api/solvers/${solverId}/pause`, { method: "POST" });
       setSolverState((prev) => ({ ...prev, status: "paused" }));
     } catch (err) {
       console.error(err);
@@ -319,9 +314,7 @@ export default function Dashboard() {
   const handleResume = async () => {
     if (!solverId) return;
     try {
-      await fetch(`http://localhost:8000/solvers/${solverId}/resume`, {
-        method: "POST",
-      });
+      await fetch(`/api/solvers/${solverId}/resume`, { method: "POST" });
       setSolverState((prev) => ({ ...prev, status: "running" }));
       startPolling(solverId);
     } catch (err) {
@@ -334,9 +327,7 @@ export default function Dashboard() {
     if (!confirm("Are you sure you want to cancel the current scheduling job?"))
       return;
     try {
-      await fetch(`http://localhost:8000/solvers/${solverId}/cancel`, {
-        method: "POST",
-      });
+      await fetch(`/api/solvers/${solverId}/cancel`, { method: "POST" });
       if (pollIntervalRef.current) {
         clearInterval(pollIntervalRef.current);
         pollIntervalRef.current = null;

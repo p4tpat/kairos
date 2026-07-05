@@ -1,0 +1,90 @@
+from typing import List, Dict, Optional
+from pydantic import BaseModel, Field
+
+
+class ClassEventSchema(BaseModel):
+    event_id: int
+    section_id: int
+    subject_id: int
+
+
+class FacultyPersonnelSchema(BaseModel):
+    id: int
+    subjects: List[int]
+    availabilities: List[int]
+
+
+class RoomSchema(BaseModel):
+    id: int
+    category_id: int
+    availabilities: List[int]
+
+
+class SchedulePreferencesSchema(BaseModel):
+    entity_id: int
+    entity_type: str = Field(..., description="Must be either 'faculty' or 'student'")
+    day_preferences: Dict[int, int] = Field(
+        default_factory=dict, description="Day index (0-4) -> rating (0-10)"
+    )
+    slot_preferences: Dict[int, int] = Field(
+        default_factory=dict, description="Slot index (0-2) -> rating (0-10)"
+    )
+    gap_minimization_desire: int = Field(0, ge=0, le=10)
+    day_weight: float = 0.0
+    slot_weight: float = 0.0
+    gap_weight: float = 0.0
+
+
+class SolverConfigSchema(BaseModel):
+    population_size: int = Field(50, ge=2, le=500, description="GA population size")
+    max_generations: int = Field(
+        1000, ge=1, le=100000, description="Maximum generation count"
+    )
+    lambda_initial: float = Field(
+        100.0, ge=0.0, description="Initial hard penalty weight"
+    )
+    lambda_max: float = Field(
+        10000.0, ge=0.0, description="Maximum hard penalty weight"
+    )
+    lambda_exponent: float = Field(
+        2.0, ge=0.1, description="Penalty escalation exponent"
+    )
+    temperature_initial: float = Field(
+        100.0, ge=0.0, description="SA initial temperature"
+    )
+    cooling_rate: float = Field(
+        0.95, gt=0.0, lt=1.0, description="SA geometric cooling rate"
+    )
+    sa_micro_iterations: int = Field(
+        5, ge=0, le=100, description="SA iterations per offspring"
+    )
+    tournament_size: int = Field(
+        3, ge=2, le=20, description="Tournament selection size"
+    )
+    mutation_threshold: float = Field(
+        0.1, ge=0.0, description="Minimum penalty to trigger mutation"
+    )
+    mutation_rate: float = Field(
+        0.05, ge=0.0, le=1.0, description="Base mutation rate for GA"
+    )
+    crossover_probability: float = Field(
+        0.5, ge=0.0, le=1.0, description="Per-gene crossover probability"
+    )
+    diversity_sharing_radius: float = Field(
+        0.1, ge=0.0, le=1.0, description="Niche sharing similarity radius fraction"
+    )
+
+
+class ScheduleRequestSchema(BaseModel):
+    timeslots: List[int] = Field(
+        ..., description="Master list of all valid Timeslot IDs"
+    )
+    events: List[ClassEventSchema]
+    faculty: List[FacultyPersonnelSchema]
+    rooms: List[RoomSchema]
+    subject_categories: Dict[int, int] = Field(
+        ..., description="Subject ID -> Category ID mapping"
+    )
+    faculty_preferences: Optional[List[SchedulePreferencesSchema]] = None
+    section_preferences: Optional[List[SchedulePreferencesSchema]] = None
+    config: Optional[SolverConfigSchema] = None

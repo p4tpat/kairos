@@ -14,8 +14,7 @@ void register_strong_id(py::module_ &m, const char *name) {
   using Id = StrongId<Type>;
   py::class_<Id>(m, name)
       .def(py::init<uint32_t>())
-      .def(py::init<>())
-      .def_readwrite("value", &Id::value)
+      .def("__int__", [](const Id &id) { return id.value; })
       .def("__repr__",
            [name](const Id &id) {
              return std::string(name) + "(" + std::to_string(id.value) + ")";
@@ -24,9 +23,6 @@ void register_strong_id(py::module_ &m, const char *name) {
                         const Id &other) { return self.value == other.value; })
       .def("__hash__",
            [](const Id &id) { return std::hash<uint32_t>{}(id.value); });
-
-  // Enable implicit conversion from Python integers to C++ strong IDs
-  py::implicitly_convertible<uint32_t, Id>();
 }
 
 PYBIND11_MODULE(scheduler_core, m) {
@@ -45,7 +41,6 @@ PYBIND11_MODULE(scheduler_core, m) {
   py::class_<ClassEvent>(m, "ClassEvent")
       .def(py::init<EventId, SectionId, SubjectId>(), py::arg("event_id"),
            py::arg("section_id"), py::arg("subject_id"))
-      .def(py::init<>())
       .def_readwrite("event_id", &ClassEvent::event_id)
       .def_readwrite("section_id", &ClassEvent::section_id)
       .def_readwrite("subject_id", &ClassEvent::subject_id)
@@ -58,7 +53,6 @@ PYBIND11_MODULE(scheduler_core, m) {
   py::class_<StateCoord>(m, "StateCoord")
       .def(py::init<TimeslotId, RoomId, FacultyId>(), py::arg("timeslot_id"),
            py::arg("room_id"), py::arg("faculty_id"))
-      .def(py::init<>())
       .def_readwrite("timeslot_id", &StateCoord::timeslot_id)
       .def_readwrite("room_id", &StateCoord::room_id)
       .def_readwrite("faculty_id", &StateCoord::faculty_id)
@@ -74,7 +68,6 @@ PYBIND11_MODULE(scheduler_core, m) {
       });
 
   py::class_<Gene>(m, "Gene")
-      .def(py::init<>())
       .def_readwrite("event", &Gene::event)
       .def_readwrite("state", &Gene::state)
       .def_readwrite("hard_penalty", &Gene::hard_penalty)
@@ -100,7 +93,12 @@ PYBIND11_MODULE(scheduler_core, m) {
       });
 
   py::class_<FacultyPersonnel>(m, "FacultyPersonnel")
-      .def(py::init<>())
+      .def(py::init([](FacultyId id) {
+             FacultyPersonnel f;
+             f.id = id;
+             return f;
+           }),
+           py::arg("id"))
       .def_readwrite("id", &FacultyPersonnel::id)
       .def_readwrite("subjects", &FacultyPersonnel::subjects)
       .def_readwrite("availabilities", &FacultyPersonnel::availabilities)
@@ -116,7 +114,13 @@ PYBIND11_MODULE(scheduler_core, m) {
       });
 
   py::class_<Room>(m, "Room")
-      .def(py::init<>())
+      .def(py::init([](RoomId id, CategoryId category_id) {
+             Room r;
+             r.id = id;
+             r.category_id = category_id;
+             return r;
+           }),
+           py::arg("id"), py::arg("category_id"))
       .def_readwrite("id", &Room::id)
       .def_readwrite("category_id", &Room::category_id)
       .def_readwrite("availabilities", &Room::availabilities)

@@ -40,18 +40,6 @@ template <IdType Type, typename T = uint32_t> struct StrongId {
   constexpr bool operator!=(const StrongId &other) const noexcept {
     return value != other.value;
   }
-  constexpr bool operator<(const StrongId &other) const noexcept {
-    return value < other.value;
-  }
-  constexpr bool operator>(const StrongId &other) const noexcept {
-    return value > other.value;
-  }
-  constexpr bool operator<=(const StrongId &other) const noexcept {
-    return value <= other.value;
-  }
-  constexpr bool operator>=(const StrongId &other) const noexcept {
-    return value >= other.value;
-  }
 
   friend std::ostream &operator<<(std::ostream &os, const StrongId &id) {
     return os << id.value;
