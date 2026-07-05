@@ -223,12 +223,14 @@ PYBIND11_MODULE(scheduler_core, m) {
     .def_readwrite("mutation_threshold", &SolverConfig::mutation_threshold)
     .def_readwrite("mutation_rate", &SolverConfig::mutation_rate)
     .def_readwrite("crossover_probability", &SolverConfig::crossover_probability)
+    .def_readwrite("diversity_sharing_radius", &SolverConfig::diversity_sharing_radius)
     .def("__repr__", [](const SolverConfig &c) {
       return "SolverConfig(pop=" + std::to_string(c.population_size) +
              ", max_gen=" + std::to_string(c.max_generations) +
              ", T0=" + std::to_string(c.temperature_initial) +
              ", gamma=" + std::to_string(c.cooling_rate) +
-             ", mut_rate=" + std::to_string(c.mutation_rate) + ")";
+             ", mut_rate=" + std::to_string(c.mutation_rate) +
+             ", share_rad=" + std::to_string(c.diversity_sharing_radius) + ")";
     });
 
   py::class_<ThreadPool, std::shared_ptr<ThreadPool>>(m, "ThreadPool")

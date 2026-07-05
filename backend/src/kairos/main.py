@@ -98,6 +98,7 @@ class SolverConfigSchema(BaseModel):
     mutation_threshold: float = Field(0.1, ge=0.0, description="Minimum penalty to trigger mutation")
     mutation_rate: float = Field(0.05, ge=0.0, le=1.0, description="Base mutation rate for GA")
     crossover_probability: float = Field(0.5, ge=0.0, le=1.0, description="Per-gene crossover probability")
+    diversity_sharing_radius: float = Field(0.1, ge=0.0, le=1.0, description="Niche sharing similarity radius fraction")
 
 class ScheduleRequestSchema(BaseModel):
     timeslots: List[int] = Field(..., description="Master list of all valid Timeslot IDs")
@@ -260,6 +261,7 @@ def create_solver(payload: ScheduleRequestSchema):
         cpp_config.mutation_threshold = payload.config.mutation_threshold
         cpp_config.mutation_rate = payload.config.mutation_rate
         cpp_config.crossover_probability = payload.config.crossover_probability
+        cpp_config.diversity_sharing_radius = payload.config.diversity_sharing_radius
 
     solver.init(cpp_input, cpp_config)
     

@@ -271,6 +271,135 @@ static bool metropolis_acceptance(
   return dist(rng) < probability;
 }
 
+/**
+ * @brief Computes the Zobrist hash of a chromosome for structural clone detection.
+ */
+static uint64_t compute_zobrist_hash(
+    const Chromosome& chrom,
+    const std::unordered_map<EventId, std::vector<StateCoord>>& viable_domains,
+    const std::vector<std::vector<uint64_t>>& zobrist_table,
+    const std::unordered_map<EventId, size_t>& event_to_idx
+) {
+  uint64_t hash = 0;
+  for (size_t i = 0; i < chrom.genes.size(); ++i) {
+    const auto& gene = chrom.genes[i];
+    auto it_idx = event_to_idx.find(gene.event.event_id);
+    if (it_idx == event_to_idx.end()) continue;
+    size_t event_idx = it_idx->second;
+
+    auto it_domain = viable_domains.find(gene.event.event_id);
+    if (it_domain == viable_domains.end()) continue;
+    const auto& domain = it_domain->second;
+
+    size_t state_idx = 0;
+    for (size_t d = 0; d < domain.size(); ++d) {
+      if (domain[d] == gene.state) {
+        state_idx = d;
+        break;
+      }
+    }
+    if (event_idx < zobrist_table.size() && state_idx < zobrist_table[event_idx].size()) {
+      hash ^= zobrist_table[event_idx][state_idx];
+    }
+  }
+  return hash;
+}
+
+/**
+ * @brief Computes Hamming distance (number of structural mismatches) between two chromosomes.
+ */
+static double hamming_distance(const Chromosome& a, const Chromosome& b) {
+  double dist = 0.0;
+  for (size_t i = 0; i < a.genes.size() && i < b.genes.size(); ++i) {
+    if (a.genes[i].state != b.genes[i].state) {
+      dist += 1.0;
+    }
+  }
+  return dist;
+}
+
+/**
+ * @brief Applies niche-sharing penalty to compress fitness scores of similar chromosomes.
+ */
+static void apply_fitness_sharing(
+    std::vector<Chromosome>& population,
+    const double sigma_share
+) {
+  if (sigma_share <= 0.0) return;
+  for (size_t i = 0; i < population.size(); ++i) {
+    double niche_count = 1.0; // Self sharing
+    for (size_t j = 0; j < population.size(); ++j) {
+      if (i == j) continue;
+      double dist = hamming_distance(population[i], population[j]);
+      if (dist < sigma_share) {
+        niche_count += 1.0 - (dist / sigma_share);
+      }
+    }
+    population[i].adjusted_energy = population[i].energy * niche_count;
+  }
+}
+
+/**
+ * @brief Context-aware constraint solver/repairer for crossover children.
+ * SOLVE_007: Checks genes with hard violations and samples alternative domain choices to reduce/eliminate collisions.
+ */
+static void repair_conflicts(
+    Chromosome& child,
+    const std::unordered_map<EventId, std::vector<StateCoord>>& viable_domains,
+    const std::unordered_map<TimeslotId, size_t>& timeslot_to_idx,
+    std::mt19937& rng
+) {
+  // 1. Calculate initial hard penalties for the child
+  calculate_hard_penalties_in_place(child, timeslot_to_idx);
+
+  // 2. Iterate and resolve genes with hard violations
+  for (auto& gene : child.genes) {
+    if (gene.hard_penalty > 0.0) {
+      auto it_domain = viable_domains.find(gene.event.event_id);
+      if (it_domain == viable_domains.end() || it_domain->second.empty()) continue;
+      const auto& domain = it_domain->second;
+
+      // Sample up to 5 alternative candidate states randomly from the domain
+      size_t attempts = std::min<size_t>(5, domain.size());
+      std::uniform_int_distribution<size_t> dist(0, domain.size() - 1);
+
+      StateCoord best_state = gene.state;
+      double best_penalty = gene.hard_penalty;
+
+      for (size_t a = 0; a < attempts; ++a) {
+        StateCoord candidate = domain[dist(rng)];
+        if (candidate == gene.state) continue;
+
+        // Calculate potential collisions for this candidate state
+        double collisions = 0.0;
+        for (const auto& other : child.genes) {
+          if (other.event.event_id == gene.event.event_id) continue;
+          if (other.state.timeslot_id == candidate.timeslot_id) {
+            bool clash = (other.state.room_id == candidate.room_id) ||
+                         (other.state.faculty_id == candidate.faculty_id) ||
+                         (other.event.section_id == gene.event.section_id);
+            if (clash) {
+              collisions += 1.0;
+            }
+          }
+        }
+
+        if (collisions < best_penalty) {
+          best_penalty = collisions;
+          best_state = candidate;
+          if (best_penalty == 0.0) break; // Perfect resolve
+        }
+      }
+
+      if (best_state != gene.state) {
+        gene.state = best_state;
+        // Recalculate hard penalties in-place for subsequent checks
+        calculate_hard_penalties_in_place(child, timeslot_to_idx);
+      }
+    }
+  }
+}
+
 // -----------------------------------------------------------------------------
 // 2. Solver Lifecycle Member Implementations
 // -----------------------------------------------------------------------------
@@ -307,6 +436,22 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
     state_.timeslot_to_idx[input.timeslots[i]] = i;
   }
 
+  // Precompute Zobrist table and event_to_idx mapping for clone detection
+  state_.zobrist_table.clear();
+  state_.event_to_idx.clear();
+  std::mt19937_64 rng_64(std::random_device{}());
+  for (size_t i = 0; i < input.events.size(); ++i) {
+    const auto& event = input.events[i];
+    state_.event_to_idx[event.event_id] = i;
+
+    const auto& domain = state_.global_viable_domains.at(event.event_id);
+    std::vector<uint64_t> event_states(domain.size());
+    for (size_t d = 0; d < domain.size(); ++d) {
+      event_states[d] = rng_64();
+    }
+    state_.zobrist_table.push_back(std::move(event_states));
+  }
+
   // 4. If Phase 1 failed, exit immediately
   if (state_.status == SolverStatus::Failed) {
     return;
@@ -332,9 +477,15 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
     }
     // Calculate initial energy with starting lambda
     calculate_unified_energy(chrom, config_.lambda_initial, input_.faculty_preferences, input_.section_preferences, state_.timeslot_to_idx);
+    // Compute initial Zobrist hash
+    chrom.zobrist_hash = compute_zobrist_hash(chrom, state_.global_viable_domains, state_.zobrist_table, state_.event_to_idx);
   }
 
-  // Set initial best schedule
+  // Apply initial fitness sharing
+  double sigma_share = static_cast<double>(input_.events.size()) * config_.diversity_sharing_radius;
+  apply_fitness_sharing(population_, sigma_share);
+
+  // Set initial best schedule (using sharing-adjusted energy for selection bias)
   size_t best_idx = 0;
   double min_energy = population_[0].energy;
   for (size_t i = 1; i < population_.size(); ++i) {
@@ -457,7 +608,7 @@ SolverOutput Solver::step() {
   // Geometric cooling temperature
   double T = config_.temperature_initial * std::pow(config_.cooling_rate, g);
 
-  // 2. Tournament Selection (configurable size)
+  // 2. Tournament Selection (configurable size, using sharing-adjusted energy)
   std::vector<Chromosome> parents;
   parents.reserve(local_pop.size());
 
@@ -466,7 +617,7 @@ SolverOutput Solver::step() {
     size_t best = pop_dist(rng_);
     for (uint32_t t = 1; t < config_.tournament_size; ++t) {
       size_t candidate = pop_dist(rng_);
-      if (local_pop[candidate].energy < local_pop[best].energy) {
+      if (local_pop[candidate].adjusted_energy < local_pop[best].adjusted_energy) {
         best = candidate;
       }
     }
@@ -518,6 +669,8 @@ SolverOutput Solver::step() {
   const auto& sec_prefs = input_.section_preferences;
   const auto& viable_domains = state_.global_viable_domains;
   const auto& timeslot_to_idx = state_.timeslot_to_idx;
+  const auto& zobrist_table = state_.zobrist_table;
+  const auto& event_to_idx = state_.event_to_idx;
   const double mut_threshold = config_.mutation_threshold;
   const double mut_rate = config_.mutation_rate;
   const uint32_t sa_iters = config_.sa_micro_iterations;
@@ -525,6 +678,9 @@ SolverOutput Solver::step() {
   pool_.parallel_for<size_t>(0, offspring.size(), [&](size_t i) {
     auto& child = offspring[i];
     auto& rng = thread_rngs[i];
+
+    // SOLVE_007: Crossover conflict repair pass before SA refinement
+    repair_conflicts(child, viable_domains, timeslot_to_idx, rng);
 
     // 4.1 Initial energy evaluation
     calculate_unified_energy(child, lambda, fac_prefs, sec_prefs, timeslot_to_idx);
@@ -543,12 +699,15 @@ SolverOutput Solver::step() {
         child = std::move(proposed);
       }
     }
+
+    // SOLVE_003: Compute final Zobrist hash for clone detection
+    child.zobrist_hash = compute_zobrist_hash(child, viable_domains, zobrist_table, event_to_idx);
   });
 
-  // 5. Elitism Survivor Selection
+  // 5. Elitism Survivor Selection (using sharing-adjusted energy)
   size_t best_old_idx = 0;
   for (size_t i = 1; i < local_pop.size(); ++i) {
-    if (local_pop[i].energy < local_pop[best_old_idx].energy) {
+    if (local_pop[i].adjusted_energy < local_pop[best_old_idx].adjusted_energy) {
       best_old_idx = i;
     }
   }
@@ -557,19 +716,11 @@ SolverOutput Solver::step() {
   // Replace worst offspring with best parent (elitism)
   size_t worst_offspring_idx = 0;
   for (size_t i = 1; i < offspring.size(); ++i) {
-    if (offspring[i].energy > offspring[worst_offspring_idx].energy) {
+    if (offspring[i].adjusted_energy > offspring[worst_offspring_idx].adjusted_energy) {
       worst_offspring_idx = i;
     }
   }
   offspring[worst_offspring_idx] = std::move(best_overall);
-
-  // Find the new best schedule index (before moving offspring)
-  size_t best_new_idx = 0;
-  for (size_t i = 1; i < offspring.size(); ++i) {
-    if (offspring[i].energy < offspring[best_new_idx].energy) {
-      best_new_idx = i;
-    }
-  }
 
   // ---------------------------------------------------------------------------
   // Phase 3: Commit results under lock (minimal critical section)
@@ -580,11 +731,22 @@ SolverOutput Solver::step() {
     // Restore population regardless of status (prevents permanent loss)
     population_ = std::move(offspring);
 
+    // Apply fitness sharing to the new population for the next step
+    double sigma_share = static_cast<double>(input_.events.size()) * config_.diversity_sharing_radius;
+    apply_fitness_sharing(population_, sigma_share);
+
     if (state_.status == SolverStatus::Running ||
         state_.status == SolverStatus::Ready) {
       state_.current_generation = gen + 1;
 
-      // population_[best_new_idx] is valid — offspring was moved into population_
+      // Find the new best schedule index based on raw energy
+      size_t best_new_idx = 0;
+      for (size_t i = 1; i < population_.size(); ++i) {
+        if (population_[i].energy < population_[best_new_idx].energy) {
+          best_new_idx = i;
+        }
+      }
+
       const Chromosome& local_best = population_[best_new_idx];
       state_.best_schedule = local_best;
       state_.best_energy = local_best.energy;

@@ -35,6 +35,8 @@ struct SolverState {
   std::vector<StateCoord> all_possible_coordinates;
   std::unordered_map<EventId, std::vector<StateCoord>> global_viable_domains;
   std::unordered_map<TimeslotId, size_t> timeslot_to_idx;
+  std::vector<std::vector<uint64_t>> zobrist_table;
+  std::unordered_map<EventId, size_t> event_to_idx;
 
   SolverStatus status = SolverStatus::Uninitialized;
   std::string error_message;
@@ -68,6 +70,7 @@ struct SolverConfig {
   double mutation_threshold = 0.1;
   double mutation_rate = 0.05;
   double crossover_probability = 0.5;
+  double diversity_sharing_radius = 0.1;
 };
 
 /**
