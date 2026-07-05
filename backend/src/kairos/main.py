@@ -96,6 +96,7 @@ class SolverConfigSchema(BaseModel):
     sa_micro_iterations: int = Field(5, ge=0, le=100, description="SA iterations per offspring")
     tournament_size: int = Field(3, ge=2, le=20, description="Tournament selection size")
     mutation_threshold: float = Field(0.1, ge=0.0, description="Minimum penalty to trigger mutation")
+    mutation_rate: float = Field(0.05, ge=0.0, le=1.0, description="Base mutation rate for GA")
     crossover_probability: float = Field(0.5, ge=0.0, le=1.0, description="Per-gene crossover probability")
 
 class ScheduleRequestSchema(BaseModel):
@@ -257,6 +258,7 @@ def create_solver(payload: ScheduleRequestSchema):
         cpp_config.sa_micro_iterations = payload.config.sa_micro_iterations
         cpp_config.tournament_size = payload.config.tournament_size
         cpp_config.mutation_threshold = payload.config.mutation_threshold
+        cpp_config.mutation_rate = payload.config.mutation_rate
         cpp_config.crossover_probability = payload.config.crossover_probability
 
     solver.init(cpp_input, cpp_config)

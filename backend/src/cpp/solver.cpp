@@ -36,8 +36,12 @@ static bool check_overlap_collision(const Gene& gene_a, const Gene& gene_b) {
 
 /**
  * @brief Computes hard overlap collisions for each gene in-place and aggregates the total.
+ * SOLVE_001: Uses pre-allocated timeslot mapping vectors to avoid O(n²) hash map allocations.
  */
-static void calculate_hard_penalties_in_place(Chromosome& timetable) {
+static void calculate_hard_penalties_in_place(
+    Chromosome& timetable,
+    const std::unordered_map<TimeslotId, size_t>& timeslot_to_idx
+) {
   timetable.hard_total = 0.0;
 
   // Reset all hard penalties
@@ -45,14 +49,17 @@ static void calculate_hard_penalties_in_place(Chromosome& timetable) {
     gene.hard_penalty = 0.0;
   }
 
-  // Build timeslot index: timeslot_id -> list of gene indices sharing that slot
-  std::unordered_map<uint32_t, std::vector<size_t>> slot_index;
+  // Pre-allocate slot index using contiguous vectors
+  std::vector<std::vector<size_t>> slot_index(timeslot_to_idx.size());
   for (size_t i = 0; i < timetable.genes.size(); ++i) {
-    slot_index[timetable.genes[i].state.timeslot_id.value].push_back(i);
+    auto it = timeslot_to_idx.find(timetable.genes[i].state.timeslot_id);
+    if (it != timeslot_to_idx.end()) {
+      slot_index[it->second].push_back(i);
+    }
   }
 
-  // Only compare genes within the same timeslot (O(n*k) where k = avg genes per slot)
-  for (const auto& [slot_id, indices] : slot_index) {
+  // Only compare genes within the same timeslot
+  for (const auto& indices : slot_index) {
     for (size_t a = 0; a < indices.size(); ++a) {
       for (size_t b = a + 1; b < indices.size(); ++b) {
         auto& gene_a = timetable.genes[indices[a]];
@@ -119,10 +126,11 @@ static void calculate_unified_energy(
     Chromosome& timetable,
     const double lambda_coefficient,
     const std::unordered_map<FacultyId, SchedulePreferences>& faculty_preferences,
-    const std::unordered_map<SectionId, SchedulePreferences>& section_preferences
+    const std::unordered_map<SectionId, SchedulePreferences>& section_preferences,
+    const std::unordered_map<TimeslotId, size_t>& timeslot_to_idx
 ) {
   // 1. Compute hard overlap penalties
-  calculate_hard_penalties_in_place(timetable);
+  calculate_hard_penalties_in_place(timetable, timeslot_to_idx);
 
   // 2. Reset soft totals
   timetable.soft_total = 0.0;
@@ -195,44 +203,50 @@ static void calculate_unified_energy(
 }
 
 /**
- * @brief Surgical mutation targeting the gene with the highest penalty.
+ * @brief Surgical mutation targeting the worst-offending genes.
+ * SOLVE_005: Mutate the top-k worst genes dynamically based on penalty and adaptive rate.
  */
-static void mutate_problematic_gene(
+static void mutate_problematic_genes(
     Chromosome& timetable,
     const std::unordered_map<EventId, std::vector<StateCoord>>& global_viable_domains,
     const double temperature,
     const double mutation_threshold,
+    const double base_mutation_rate,
     std::mt19937& rng
 ) {
   if (timetable.genes.empty()) {
     return;
   }
 
-  // 1. Identify the worst offender gene (highest penalty)
-  Gene* worst_gene = nullptr;
-  double max_penalty = -1.0;
-  for (auto& gene : timetable.genes) {
-    if (gene.gene_penalty > max_penalty) {
-      max_penalty = gene.gene_penalty;
-      worst_gene = &gene;
+  // 1. Sort gene indices by penalty descending
+  std::vector<size_t> indices(timetable.genes.size());
+  std::iota(indices.begin(), indices.end(), 0);
+  std::sort(indices.begin(), indices.end(), [&](size_t a, size_t b) {
+    return timetable.genes[a].gene_penalty > timetable.genes[b].gene_penalty;
+  });
+
+  // 2. Adaptive rate scaling: double the rate if we have hard violations to escape local optima aggressively
+  double adaptive_rate = base_mutation_rate;
+  if (timetable.hard_total > 0.0) {
+    adaptive_rate *= 2.0;
+  }
+
+  size_t k = std::max<size_t>(1, static_cast<size_t>(timetable.genes.size() * adaptive_rate));
+
+  // 3. Mutate top-k worst genes that exceed threshold
+  for (size_t i = 0; i < k; ++i) {
+    size_t idx = indices[i];
+    auto& gene = timetable.genes[idx];
+    if (gene.gene_penalty < mutation_threshold) {
+      break;
     }
-  }
 
-  if (!worst_gene) {
-    return;
-  }
-
-  // 2. Vulnerability check: skip mutation if the schedule is highly optimized
-  if (worst_gene->gene_penalty < mutation_threshold) {
-    return;
-  }
-
-  // 3. Reassign to a random viable state coordinate from precomputed domain
-  auto domain_it = global_viable_domains.find(worst_gene->event.event_id);
-  if (domain_it != global_viable_domains.end() && !domain_it->second.empty()) {
-    std::uniform_int_distribution<size_t> dist(0, domain_it->second.size() - 1);
-    size_t random_idx = dist(rng);
-    worst_gene->state = domain_it->second[random_idx];
+    auto domain_it = global_viable_domains.find(gene.event.event_id);
+    if (domain_it != global_viable_domains.end() && !domain_it->second.empty()) {
+      std::uniform_int_distribution<size_t> dist(0, domain_it->second.size() - 1);
+      size_t random_idx = dist(rng);
+      gene.state = domain_it->second[random_idx];
+    }
   }
 }
 
@@ -287,6 +301,12 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
   // 3. Precompute global viable domains (Constraint Programming Phase 1)
   generate_viable_domains(input);
 
+  // Precompute timeslot mapping for O(1) vector lookups in energy calculation
+  state_.timeslot_to_idx.clear();
+  for (size_t i = 0; i < input.timeslots.size(); ++i) {
+    state_.timeslot_to_idx[input.timeslots[i]] = i;
+  }
+
   // 4. If Phase 1 failed, exit immediately
   if (state_.status == SolverStatus::Failed) {
     return;
@@ -311,7 +331,7 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
       chrom.genes.push_back(std::move(gene));
     }
     // Calculate initial energy with starting lambda
-    calculate_unified_energy(chrom, config_.lambda_initial, input_.faculty_preferences, input_.section_preferences);
+    calculate_unified_energy(chrom, config_.lambda_initial, input_.faculty_preferences, input_.section_preferences, state_.timeslot_to_idx);
   }
 
   // Set initial best schedule
@@ -497,7 +517,9 @@ SolverOutput Solver::step() {
   const auto& fac_prefs = input_.faculty_preferences;
   const auto& sec_prefs = input_.section_preferences;
   const auto& viable_domains = state_.global_viable_domains;
+  const auto& timeslot_to_idx = state_.timeslot_to_idx;
   const double mut_threshold = config_.mutation_threshold;
+  const double mut_rate = config_.mutation_rate;
   const uint32_t sa_iters = config_.sa_micro_iterations;
 
   pool_.parallel_for<size_t>(0, offspring.size(), [&](size_t i) {
@@ -505,17 +527,17 @@ SolverOutput Solver::step() {
     auto& rng = thread_rngs[i];
 
     // 4.1 Initial energy evaluation
-    calculate_unified_energy(child, lambda, fac_prefs, sec_prefs);
+    calculate_unified_energy(child, lambda, fac_prefs, sec_prefs, timeslot_to_idx);
 
     // 4.2 Targeted Mutation
-    mutate_problematic_gene(child, viable_domains, T, mut_threshold, rng);
+    mutate_problematic_genes(child, viable_domains, T, mut_threshold, mut_rate, rng);
 
     // 4.3 Simulated Annealing micro-iterations (Phase 3)
     for (uint32_t sa_iter = 0; sa_iter < sa_iters; ++sa_iter) {
       Chromosome proposed = child;
-      mutate_problematic_gene(proposed, viable_domains, T, 0.0, rng);
+      mutate_problematic_genes(proposed, viable_domains, T, 0.0, mut_rate, rng);
 
-      calculate_unified_energy(proposed, lambda, fac_prefs, sec_prefs);
+      calculate_unified_energy(proposed, lambda, fac_prefs, sec_prefs, timeslot_to_idx);
 
       if (metropolis_acceptance(child.energy, proposed.energy, T, rng)) {
         child = std::move(proposed);

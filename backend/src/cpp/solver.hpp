@@ -34,6 +34,7 @@ struct SolverProgress {
 struct SolverState {
   std::vector<StateCoord> all_possible_coordinates;
   std::unordered_map<EventId, std::vector<StateCoord>> global_viable_domains;
+  std::unordered_map<TimeslotId, size_t> timeslot_to_idx;
 
   SolverStatus status = SolverStatus::Uninitialized;
   std::string error_message;
@@ -65,6 +66,7 @@ struct SolverConfig {
   // GA operators
   uint32_t tournament_size = 3;
   double mutation_threshold = 0.1;
+  double mutation_rate = 0.05;
   double crossover_probability = 0.5;
 };
 
