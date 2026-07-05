@@ -1,4 +1,3 @@
-# Expose the compiled C++ core extension classes directly at the package level
 try:
     from .scheduler_core import (
         EventId,
@@ -10,8 +9,8 @@ try:
         CategoryId,
         ClassEvent,
         StateCoord,
-        Gene,
-        Chromosome,
+        Assignment,
+        Timetable,
         FacultyPersonnel,
         Room,
         SchedulePreferences,
@@ -41,8 +40,8 @@ __all__ = [
     "CategoryId",
     "ClassEvent",
     "StateCoord",
-    "Gene",
-    "Chromosome",
+    "Assignment",
+    "Timetable",
     "FacultyPersonnel",
     "Room",
     "SchedulePreferences",

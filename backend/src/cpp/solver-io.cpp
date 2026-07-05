@@ -33,8 +33,8 @@ void SolverInput::validate() const {
     for (TimeslotId tid : fac.availabilities) {
       if (valid_slots.count(tid) == 0) {
         std::stringstream ss;
-        ss << "Referential integrity violation: Faculty ID " << fac_id.value
-           << " references non-existent Timeslot ID " << tid.value
+        ss << "Referential integrity violation: Faculty ID " << fac_id
+           << " references non-existent Timeslot ID " << tid
            << " in its availabilities.";
         throw exceptions::InvalidTimeslotReferenceError(ss.str());
       }
@@ -46,8 +46,8 @@ void SolverInput::validate() const {
     for (TimeslotId tid : rm.availabilities) {
       if (valid_slots.count(tid) == 0) {
         std::stringstream ss;
-        ss << "Referential integrity violation: Room ID " << rid.value
-           << " references non-existent Timeslot ID " << tid.value
+        ss << "Referential integrity violation: Room ID " << rid
+           << " references non-existent Timeslot ID " << tid
            << " in its availabilities.";
         throw exceptions::InvalidTimeslotReferenceError(ss.str());
       }
@@ -59,8 +59,8 @@ void SolverInput::validate() const {
     const auto &event = events[idx];
     if (subject_categories.count(event.subject_id) == 0) {
       std::stringstream ss;
-      ss << "Referential integrity violation: Subject ID "
-         << event.subject_id.value << " required by Event at index " << idx
+      ss << "Referential integrity violation: Subject ID " << event.subject_id
+         << " required by Event at index " << idx
          << " is missing from subject_categories.";
       throw exceptions::MissingSubjectCategoryError(ss.str());
     }
@@ -71,7 +71,7 @@ void SolverInput::validate() const {
       std::stringstream ss;
       ss << "Referential integrity violation: Preference belongs to "
             "non-existent Faculty ID "
-         << fac_id.value << ".";
+         << fac_id << ".";
       throw exceptions::InvalidPreferenceOwnerError(ss.str());
     }
   }
@@ -120,11 +120,11 @@ void SolverInput::validate() const {
   };
 
   for (const auto &[fac_id, pref] : faculty_preferences) {
-    validate_pref(pref, "faculty", fac_id.value);
+    validate_pref(pref, "faculty", fac_id);
   }
 
   for (const auto &[sec_id, pref] : section_preferences) {
-    validate_pref(pref, "section", sec_id.value);
+    validate_pref(pref, "section", sec_id);
   }
 }
 

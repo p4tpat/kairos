@@ -9,21 +9,22 @@
 namespace py = pybind11;
 using namespace kairos;
 
-// Helper to register zero-overhead strong ID wrappers
 template <IdType Type>
 void register_strong_id(py::module_ &m, const char *name) {
   using Id = StrongId<Type>;
   py::class_<Id>(m, name)
       .def(py::init<uint32_t>())
-      .def("__int__", [](const Id &id) { return id.value; })
+      .def("__int__", [](const Id &id) { return static_cast<uint32_t>(id); })
       .def("__repr__",
            [name](const Id &id) {
-             return std::string(name) + "(" + std::to_string(id.value) + ")";
+             return std::string(name) + "(" +
+                    std::to_string(static_cast<uint32_t>(id)) + ")";
            })
-      .def("__eq__", [](const Id &self,
-                        const Id &other) { return self.value == other.value; })
-      .def("__hash__",
-           [](const Id &id) { return std::hash<uint32_t>{}(id.value); });
+      .def("__eq__",
+           [](const Id &self, const Id &other) { return self == other; })
+      .def("__hash__", [](const Id &id) {
+        return std::hash<kairos::StrongId<Type>>{}(id);
+      });
 }
 
 PYBIND11_MODULE(scheduler_core, m) {
@@ -46,9 +47,9 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def_readwrite("section_id", &ClassEvent::section_id)
       .def_readwrite("subject_id", &ClassEvent::subject_id)
       .def("__repr__", [](const ClassEvent &e) {
-        return "ClassEvent(event=" + std::to_string(e.event_id.value) +
-               ", section=" + std::to_string(e.section_id.value) +
-               ", subject=" + std::to_string(e.subject_id.value) + ")";
+        return "ClassEvent(event=" + std::to_string(e.event_id) +
+               ", section=" + std::to_string(e.section_id) +
+               ", subject=" + std::to_string(e.subject_id) + ")";
       });
 
   py::class_<StateCoord>(m, "StateCoord")
@@ -59,36 +60,35 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def_readwrite("faculty_id", &StateCoord::faculty_id)
       .def("__repr__",
            [](const StateCoord &c) {
-             return "StateCoord(timeslot=" +
-                    std::to_string(c.timeslot_id.value) +
-                    ", room=" + std::to_string(c.room_id.value) +
-                    ", faculty=" + std::to_string(c.faculty_id.value) + ")";
+             return "StateCoord(timeslot=" + std::to_string(c.timeslot_id) +
+                    ", room=" + std::to_string(c.room_id) +
+                    ", faculty=" + std::to_string(c.faculty_id) + ")";
            })
       .def("__eq__", [](const StateCoord &self, const StateCoord &other) {
         return self == other;
       });
 
-  py::class_<Gene>(m, "Gene")
-      .def_readwrite("event", &Gene::event)
-      .def_readwrite("state", &Gene::state)
-      .def_readwrite("hard_penalty", &Gene::hard_penalty)
-      .def_readwrite("soft_penalty", &Gene::soft_penalty)
-      .def_readwrite("gene_penalty", &Gene::gene_penalty)
-      .def("__repr__", [](const Gene &g) {
-        return "Gene(event=" + std::to_string(g.event.event_id.value) +
-               ", energy=" + std::to_string(g.gene_penalty) + ")";
+  py::class_<Assignment>(m, "Assignment")
+      .def_readwrite("event", &Assignment::event)
+      .def_readwrite("state", &Assignment::state)
+      .def_readwrite("hard_penalty", &Assignment::hard_penalty)
+      .def_readwrite("soft_penalty", &Assignment::soft_penalty)
+      .def_readwrite("aggregate_penalty", &Assignment::aggregate_penalty)
+      .def("__repr__", [](const Assignment &g) {
+        return "Assignment(event=" + std::to_string(g.event.event_id) +
+               ", energy=" + std::to_string(g.aggregate_penalty) + ")";
       });
 
-  py::class_<Chromosome>(m, "Chromosome")
+  py::class_<Timetable>(m, "Timetable")
       .def(py::init<>())
-      .def_readwrite("genes", &Chromosome::genes)
-      .def_readwrite("energy", &Chromosome::energy)
-      .def_readwrite("adjusted_energy", &Chromosome::adjusted_energy)
-      .def_readwrite("hard_total", &Chromosome::hard_total)
-      .def_readwrite("soft_total", &Chromosome::soft_total)
-      .def_readwrite("zobrist_hash", &Chromosome::zobrist_hash)
-      .def("__repr__", [](const Chromosome &c) {
-        return "Chromosome(energy=" + std::to_string(c.energy) +
+      .def_readwrite("assignments", &Timetable::assignments)
+      .def_readwrite("energy", &Timetable::energy)
+      .def_readwrite("adjusted_energy", &Timetable::adjusted_energy)
+      .def_readwrite("hard_total", &Timetable::hard_total)
+      .def_readwrite("soft_total", &Timetable::soft_total)
+      .def_readwrite("zobrist_hash", &Timetable::zobrist_hash)
+      .def("__repr__", [](const Timetable &c) {
+        return "Timetable(energy=" + std::to_string(c.energy) +
                ", hard_violations=" + std::to_string(c.hard_total) +
                ", soft_violations=" + std::to_string(c.soft_total) + ")";
       });
@@ -111,7 +111,7 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def("add_availability", &FacultyPersonnel::add_availability)
       .def("rem_availability", &FacultyPersonnel::rem_availability)
       .def("__repr__", [](const FacultyPersonnel &f) {
-        return "FacultyPersonnel(id=" + std::to_string(f.id.value) + ")";
+        return "FacultyPersonnel(id=" + std::to_string(f.id) + ")";
       });
 
   py::class_<Room>(m, "Room")
@@ -130,8 +130,8 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def("add_availability", &Room::add_availability)
       .def("rem_availability", &Room::rem_availability)
       .def("__repr__", [](const Room &r) {
-        return "Room(id=" + std::to_string(r.id.value) +
-               ", category=" + std::to_string(r.category_id.value) + ")";
+        return "Room(id=" + std::to_string(r.id) +
+               ", category=" + std::to_string(r.category_id) + ")";
       });
 
   py::class_<SchedulePreferences>(m, "SchedulePreferences")
@@ -275,7 +275,6 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def("step", &Solver::step)
       .def("start", &Solver::start)
       .def("pause", &Solver::pause)
-      .def("resume", &Solver::resume)
       .def("cancel", &Solver::cancel)
       .def("get_progress", &Solver::get_progress)
       .def("__repr__", [](const Solver &) { return "Solver()"; });

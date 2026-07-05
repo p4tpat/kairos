@@ -22,7 +22,7 @@ from kairos import (
 )
 
 from .schemas import ScheduleRequestSchema
-from .utils import status_to_str, serialize_chromosome, to_cpp_input, to_cpp_config
+from .utils import status_to_str, serialize_timetable, to_cpp_input, to_cpp_config
 from .manager import SolverManager, SolverNotFoundError
 
 # ---------------------------------------------------------
@@ -126,7 +126,7 @@ def get_solver_progress(solver_id: str):
         SolverStatus.Paused,
         SolverStatus.Completed,
     ]:
-        response["best_schedule"] = serialize_chromosome(progress.best_schedule)
+        response["best_schedule"] = serialize_timetable(progress.best_schedule)
     else:
         response["best_schedule"] = None
 
@@ -169,7 +169,7 @@ def pause_solver(solver_id: str):
 def resume_solver(solver_id: str):
     solver = solver_manager.get_solver(solver_id)
     try:
-        solver.resume()
+        solver.start()
     except exceptions.SolverError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

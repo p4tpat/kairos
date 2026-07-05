@@ -12,68 +12,35 @@ namespace kairos {
 // -----------------------------------------------------------------------------
 
 /**
- * @brief Checks if two scheduled genes overlap on the same timeslot and share
- * the same resource (room, instructor, or student cohort).
- */
-static bool check_overlap_collision(const Gene &gene_a, const Gene &gene_b) {
-  if (gene_a.event.event_id == gene_b.event.event_id) {
-    return false;
-  }
-  if (gene_a.state.timeslot_id != gene_b.state.timeslot_id) {
-    return false;
-  }
-  // Resource clashes
-  if (gene_a.state.room_id == gene_b.state.room_id) {
-    return true;
-  }
-  if (gene_a.state.faculty_id == gene_b.state.faculty_id) {
-    return true;
-  }
-  if (gene_a.event.section_id == gene_b.event.section_id) {
-    return true;
-  }
-  return false;
-}
-
-/**
  * @brief Computes hard overlap collisions for each gene in-place and aggregates
  * the total. SOLVE_001: Uses pre-allocated timeslot mapping vectors to avoid
- * O(n²) hash map allocations.
+ * O(n²) hash map allocations. TimeslotId.value is the canonical bucket index.
  */
-static void calculate_hard_penalties_in_place(
-    Chromosome &timetable,
-    const std::unordered_map<TimeslotId, size_t> &timeslot_to_idx) {
+static void calculate_hard_penalties_in_place(Timetable &timetable,
+                                              size_t num_timeslots) {
   timetable.hard_total = 0.0;
 
   // Reset all hard penalties
-  for (auto &gene : timetable.genes) {
+  for (auto &gene : timetable.assignments) {
     gene.hard_penalty = 0.0;
   }
 
-  // Pre-allocate slot index using contiguous vectors
-  std::vector<std::vector<size_t>> slot_index(timeslot_to_idx.size());
-  for (size_t i = 0; i < timetable.genes.size(); ++i) {
-    auto it = timeslot_to_idx.find(timetable.genes[i].state.timeslot_id);
-    if (it != timeslot_to_idx.end()) {
-      slot_index[it->second].push_back(i);
+  // Pre-allocate slot buckets: TimeslotId IS the bucket index
+  std::vector<std::vector<size_t>> slot_index(num_timeslots);
+  for (size_t i = 0; i < timetable.assignments.size(); ++i) {
+    uint32_t tid = timetable.assignments[i].state.timeslot_id;
+    if (tid < num_timeslots) {
+      slot_index[tid].push_back(i);
     }
   }
 
-  // Only compare genes within the same timeslot
+  // Only compare assignments within the same timeslot
   for (const auto &indices : slot_index) {
     for (size_t a = 0; a < indices.size(); ++a) {
       for (size_t b = a + 1; b < indices.size(); ++b) {
-        auto &gene_a = timetable.genes[indices[a]];
-        auto &gene_b = timetable.genes[indices[b]];
-        // Skip self-collision (same event_id) — already guaranteed by index a
-        // != b, but check event identity for multi-instance events
-        if (gene_a.event.event_id == gene_b.event.event_id)
-          continue;
-        // Resource clash check (timeslot already known to match)
-        bool collision = (gene_a.state.room_id == gene_b.state.room_id) ||
-                         (gene_a.state.faculty_id == gene_b.state.faculty_id) ||
-                         (gene_a.event.section_id == gene_b.event.section_id);
-        if (collision) {
+        auto &gene_a = timetable.assignments[indices[a]];
+        auto &gene_b = timetable.assignments[indices[b]];
+        if (gene_a.overlaps(gene_b)) {
           gene_a.hard_penalty += 1.0;
           gene_b.hard_penalty += 1.0;
         }
@@ -81,7 +48,7 @@ static void calculate_hard_penalties_in_place(
     }
   }
 
-  for (const auto &gene : timetable.genes) {
+  for (const auto &gene : timetable.assignments) {
     timetable.hard_total += gene.hard_penalty;
   }
 }
@@ -90,27 +57,27 @@ static void calculate_hard_penalties_in_place(
  * @brief Computes soft preference penalty for a single gene assignment.
  */
 static double
-calculate_soft_preference_penalty(const Gene &gene,
+calculate_soft_preference_penalty(const Assignment &gene,
                                   const SchedulePreferences &preferences) {
-  uint32_t timeslot = gene.state.timeslot_id.value;
+  uint32_t timeslot = gene.state.timeslot_id;
   // Discrete weekly slot structure: 5 days, 3 slots per day
   uint32_t day = timeslot / 3;
   uint32_t slot = timeslot % 3;
 
-  uint32_t day_rating = 10; // Default to neutral/most preferred if not found
+  double day_rating = 1.0; // Default to neutral/most preferred if not found
   auto day_it = preferences.day_preferences.find(day);
   if (day_it != preferences.day_preferences.end()) {
     day_rating = day_it->second;
   }
 
-  uint32_t slot_rating = 10;
+  double slot_rating = 1.0;
   auto slot_it = preferences.slot_preferences.find(slot);
   if (slot_it != preferences.slot_preferences.end()) {
     slot_rating = slot_it->second;
   }
 
-  double day_penalty = 10.0 - static_cast<double>(day_rating);
-  double slot_penalty = 10.0 - static_cast<double>(slot_rating);
+  double day_penalty = 1.0 - day_rating;
+  double slot_penalty = 1.0 - slot_rating;
 
   // Weighted soft aggregation
   return (day_penalty * preferences.day_weight) +
@@ -124,14 +91,14 @@ calculate_soft_preference_penalty(const Gene &gene,
  * rather than scanning the full chromosome per section.
  */
 static void calculate_unified_energy(
-    Chromosome &timetable, const double lambda_coefficient,
+    Timetable &timetable, const double lambda_coefficient,
     const std::unordered_map<FacultyId, SchedulePreferences>
         &faculty_preferences,
     const std::unordered_map<SectionId, SchedulePreferences>
         &section_preferences,
-    const std::unordered_map<TimeslotId, size_t> &timeslot_to_idx) {
+    size_t num_timeslots) {
   // 1. Compute hard overlap penalties
-  calculate_hard_penalties_in_place(timetable, timeslot_to_idx);
+  calculate_hard_penalties_in_place(timetable, num_timeslots);
 
   // 2. Reset soft totals
   timetable.soft_total = 0.0;
@@ -143,12 +110,12 @@ static void calculate_unified_energy(
   };
   std::unordered_map<uint32_t, SectionGrid> section_grids;
 
-  for (auto &gene : timetable.genes) {
+  for (auto &gene : timetable.assignments) {
     gene.soft_penalty = 0.0;
 
     // Populate section grid for gap calculation
-    uint32_t sec_val = gene.event.section_id.value;
-    uint32_t timeslot = gene.state.timeslot_id.value;
+    uint32_t sec_val = gene.event.section_id;
+    uint32_t timeslot = gene.state.timeslot_id;
     uint32_t day = timeslot / 3;
     uint32_t slot = timeslot % 3;
     if (day < 5 && slot < 3) {
@@ -171,11 +138,11 @@ static void calculate_unified_energy(
 
     // Dynamic aggregated score mapping:
     // If hard violation exists: score is 1.0 + hard_penalty/10.0
-    // Otherwise: score is soft_penalty/10.0
+    // Otherwise: score is soft_penalty
     if (gene.hard_penalty > 0.0) {
-      gene.gene_penalty = 1.0 + (gene.hard_penalty / 10.0);
+      gene.aggregate_penalty = 1.0 + (gene.hard_penalty / 10.0);
     } else {
-      gene.gene_penalty = gene.soft_penalty / 10.0;
+      gene.aggregate_penalty = gene.soft_penalty;
     }
 
     timetable.soft_total += gene.soft_penalty;
@@ -195,8 +162,8 @@ static void calculate_unified_energy(
     double gap_scale = 1.0;
     auto sec_it = section_preferences.find(SectionId(sec_id));
     if (sec_it != section_preferences.end()) {
-      gap_scale = sec_it->second.gap_weight *
-                  static_cast<double>(sec_it->second.gap_minimization_desire);
+      gap_scale =
+          sec_it->second.gap_weight * sec_it->second.gap_minimization_desire;
     }
 
     timetable.soft_total += gap_counter * gap_scale;
@@ -208,25 +175,26 @@ static void calculate_unified_energy(
 }
 
 /**
- * @brief Surgical mutation targeting the worst-offending genes.
- * SOLVE_005: Mutate the top-k worst genes dynamically based on penalty and
- * adaptive rate.
+ * @brief Surgical mutation targeting the worst-offending assignments.
+ * SOLVE_005: Mutate the top-k worst assignments dynamically based on penalty
+ * and adaptive rate.
  */
 static void mutate_problematic_genes(
-    Chromosome &timetable,
+    Timetable &timetable,
     const std::unordered_map<EventId, std::vector<StateCoord>>
         &global_viable_domains,
     const double temperature, const double mutation_threshold,
     const double base_mutation_rate, std::mt19937 &rng) {
-  if (timetable.genes.empty()) {
+  if (timetable.assignments.empty()) {
     return;
   }
 
   // 1. Sort gene indices by penalty descending
-  std::vector<size_t> indices(timetable.genes.size());
+  std::vector<size_t> indices(timetable.assignments.size());
   std::iota(indices.begin(), indices.end(), 0);
   std::sort(indices.begin(), indices.end(), [&](size_t a, size_t b) {
-    return timetable.genes[a].gene_penalty > timetable.genes[b].gene_penalty;
+    return timetable.assignments[a].aggregate_penalty >
+           timetable.assignments[b].aggregate_penalty;
   });
 
   // 2. Adaptive rate scaling: double the rate if we have hard violations to
@@ -237,13 +205,13 @@ static void mutate_problematic_genes(
   }
 
   size_t k = std::max<size_t>(
-      1, static_cast<size_t>(timetable.genes.size() * adaptive_rate));
+      1, static_cast<size_t>(timetable.assignments.size() * adaptive_rate));
 
-  // 3. Mutate top-k worst genes that exceed threshold
+  // 3. Mutate top-k worst assignments that exceed threshold
   for (size_t i = 0; i < k; ++i) {
     size_t idx = indices[i];
-    auto &gene = timetable.genes[idx];
-    if (gene.gene_penalty < mutation_threshold) {
+    auto &gene = timetable.assignments[idx];
+    if (gene.aggregate_penalty < mutation_threshold) {
       break;
     }
 
@@ -281,13 +249,13 @@ static bool metropolis_acceptance(const double energy_current,
  * detection.
  */
 static uint64_t compute_zobrist_hash(
-    const Chromosome &chrom,
+    const Timetable &chrom,
     const std::unordered_map<EventId, std::vector<StateCoord>> &viable_domains,
     const std::vector<std::vector<uint64_t>> &zobrist_table,
     const std::unordered_map<EventId, size_t> &event_to_idx) {
   uint64_t hash = 0;
-  for (size_t i = 0; i < chrom.genes.size(); ++i) {
-    const auto &gene = chrom.genes[i];
+  for (size_t i = 0; i < chrom.assignments.size(); ++i) {
+    const auto &gene = chrom.assignments[i];
     auto it_idx = event_to_idx.find(gene.event.event_id);
     if (it_idx == event_to_idx.end())
       continue;
@@ -317,10 +285,11 @@ static uint64_t compute_zobrist_hash(
  * @brief Computes Hamming distance (number of structural mismatches) between
  * two chromosomes.
  */
-static double hamming_distance(const Chromosome &a, const Chromosome &b) {
+static double hamming_distance(const Timetable &a, const Timetable &b) {
   double dist = 0.0;
-  for (size_t i = 0; i < a.genes.size() && i < b.genes.size(); ++i) {
-    if (a.genes[i].state != b.genes[i].state) {
+  for (size_t i = 0; i < a.assignments.size() && i < b.assignments.size();
+       ++i) {
+    if (a.assignments[i].state != b.assignments[i].state) {
       dist += 1.0;
     }
   }
@@ -331,7 +300,7 @@ static double hamming_distance(const Chromosome &a, const Chromosome &b) {
  * @brief Applies niche-sharing penalty to compress fitness scores of similar
  * chromosomes.
  */
-static void apply_fitness_sharing(std::vector<Chromosome> &population,
+static void apply_fitness_sharing(std::vector<Timetable> &population,
                                   const double sigma_share) {
   if (sigma_share <= 0.0)
     return;
@@ -351,19 +320,18 @@ static void apply_fitness_sharing(std::vector<Chromosome> &population,
 
 /**
  * @brief Context-aware constraint solver/repairer for crossover children.
- * SOLVE_007: Checks genes with hard violations and samples alternative domain
- * choices to reduce/eliminate collisions.
+ * SOLVE_007: Checks assignments with hard violations and samples alternative
+ * domain choices to reduce/eliminate collisions.
  */
 static void repair_conflicts(
-    Chromosome &child,
+    Timetable &child,
     const std::unordered_map<EventId, std::vector<StateCoord>> &viable_domains,
-    const std::unordered_map<TimeslotId, size_t> &timeslot_to_idx,
-    std::mt19937 &rng) {
+    size_t num_timeslots, std::mt19937 &rng) {
   // 1. Calculate initial hard penalties for the child
-  calculate_hard_penalties_in_place(child, timeslot_to_idx);
+  calculate_hard_penalties_in_place(child, num_timeslots);
 
-  // 2. Iterate and resolve genes with hard violations
-  for (auto &gene : child.genes) {
+  // 2. Iterate and resolve assignments with hard violations
+  for (auto &gene : child.assignments) {
     if (gene.hard_penalty > 0.0) {
       auto it_domain = viable_domains.find(gene.event.event_id);
       if (it_domain == viable_domains.end() || it_domain->second.empty())
@@ -384,16 +352,12 @@ static void repair_conflicts(
 
         // Calculate potential collisions for this candidate state
         double collisions = 0.0;
-        for (const auto &other : child.genes) {
-          if (other.event.event_id == gene.event.event_id)
-            continue;
-          if (other.state.timeslot_id == candidate.timeslot_id) {
-            bool clash = (other.state.room_id == candidate.room_id) ||
-                         (other.state.faculty_id == candidate.faculty_id) ||
-                         (other.event.section_id == gene.event.section_id);
-            if (clash) {
-              collisions += 1.0;
-            }
+        Assignment temp_gene = gene;
+        temp_gene.state = candidate;
+
+        for (const auto &other : child.assignments) {
+          if (temp_gene.overlaps(other)) {
+            collisions += 1.0;
           }
         }
 
@@ -408,138 +372,105 @@ static void repair_conflicts(
       if (best_state != gene.state) {
         gene.state = best_state;
         // Recalculate hard penalties in-place for subsequent checks
-        calculate_hard_penalties_in_place(child, timeslot_to_idx);
+        calculate_hard_penalties_in_place(child, num_timeslots);
       }
     }
   }
 }
 
 // -----------------------------------------------------------------------------
-// 2. Solver Lifecycle Member Implementations
+// SolverProgress and SolverState Member Implementations
 // -----------------------------------------------------------------------------
 
-void Solver::init(const SolverInput &input, const SolverConfig &config) {
-  std::lock_guard<std::mutex> lock(state_mutex_);
+SolverProgress::SolverProgress(const SolverState &state)
+    : status(state.status), current_generation(state.current_generation),
+      best_energy(state.best_energy), hard_violations(state.hard_violations),
+      best_schedule(state.best_schedule), error_message(state.error_message) {}
 
-  // Guard: Reject re-initialization while actively running to prevent
-  // data races with the narrowed mutex in step()
-  if (state_.status == SolverStatus::Running) {
+void SolverState::guard_init() const {
+  if (status == SolverStatus::Running) {
     throw exceptions::SolverRunningError(
         "Cannot re-initialize while solver is running. Cancel first.");
   }
+}
 
-  // 1. Reset state completely to guarantee reusability
-  state_ = SolverState{};
-  input_ = input;
-  config_ = config;
-
-  // 2. Perform FFI input validation
-  try {
-    input.validate();
-  } catch (const exceptions::InvalidSolverInputError &e) {
-    state_.status = SolverStatus::Failed;
-    state_.error_message = e.what();
-    throw;
+void SolverState::guard_start() const {
+  if (status != SolverStatus::Ready && status != SolverStatus::Paused) {
+    throw exceptions::SolverNotReadyError(
+        "Cannot start solver: not in Ready or Paused state.");
   }
+}
 
-  // 3. Precompute global viable domains (Constraint Programming Phase 1)
-  try {
-    generate_viable_domains(input);
-  } catch (const exceptions::SolvabilityConflictError &e) {
-    state_.status = SolverStatus::Failed;
-    state_.error_message = e.what();
-    throw;
+void SolverState::guard_pause() const {
+  if (status != SolverStatus::Running) {
+    throw exceptions::SolverNotRunningError(
+        "Cannot pause solver: not currently running.");
   }
+}
 
-  // Precompute timeslot mapping for O(1) vector lookups in energy calculation
-  state_.timeslot_to_idx.clear();
-  for (size_t i = 0; i < input.timeslots.size(); ++i) {
-    state_.timeslot_to_idx[input.timeslots[i]] = i;
+void SolverState::guard_step() const {
+  if (status == SolverStatus::Uninitialized) {
+    throw exceptions::SolverUninitializedError(
+        "API usage error: Solver is uninitialized. Please call init() before "
+        "step().");
   }
+  if (status == SolverStatus::Failed) {
+    throw exceptions::SolvabilityConflictError(error_message);
+  }
+  if (status == SolverStatus::Running) {
+    throw exceptions::SolverRunningError(
+        "Cannot call step() while solver is running in the background.");
+  }
+}
 
-  // Precompute Zobrist table and event_to_idx mapping for clone detection
-  state_.zobrist_table.clear();
-  state_.event_to_idx.clear();
+void SolverState::reset() { *this = SolverState{}; }
+
+void SolverState::fail(const std::string &msg) {
+  status = SolverStatus::Failed;
+  error_message = msg;
+}
+
+void SolverState::init(const SolverInput &input) {
+  // 1. Generate domains
+  generate_viable_domains(input);
+
+  // 2. Record timeslot count (canonical IDs are 0..N-1)
+  num_timeslots = input.timeslots.size();
+
+  // 3. Precompute Zobrist table and event index mapping
+  zobrist_table.clear();
+  event_to_idx.clear();
   std::mt19937_64 rng_64(std::random_device{}());
   for (size_t i = 0; i < input.events.size(); ++i) {
     const auto &event = input.events[i];
-    state_.event_to_idx[event.event_id] = i;
+    event_to_idx[event.event_id] = i;
 
-    const auto &domain = state_.global_viable_domains.at(event.event_id);
+    const auto &domain = global_viable_domains.at(event.event_id);
     std::vector<uint64_t> event_states(domain.size());
     for (size_t d = 0; d < domain.size(); ++d) {
       event_states[d] = rng_64();
     }
-    state_.zobrist_table.push_back(std::move(event_states));
+    zobrist_table.push_back(std::move(event_states));
   }
-
-  // 5. Initialize evolutionary population
-  population_.clear();
-  population_.resize(config_.population_size);
-
-  for (auto &chrom : population_) {
-    chrom.genes.clear();
-    chrom.genes.reserve(input_.events.size());
-    for (const auto &event : input_.events) {
-      Gene gene;
-      gene.event = event;
-
-      // Assign a random viable starting coordinate
-      const auto &domain = state_.global_viable_domains.at(event.event_id);
-      std::uniform_int_distribution<size_t> dist(0, domain.size() - 1);
-      gene.state = domain[dist(rng_)];
-
-      chrom.genes.push_back(std::move(gene));
-    }
-    // Calculate initial energy with starting lambda
-    calculate_unified_energy(
-        chrom, config_.lambda_initial, input_.faculty_preferences,
-        input_.section_preferences, state_.timeslot_to_idx);
-    // Compute initial Zobrist hash
-    chrom.zobrist_hash =
-        compute_zobrist_hash(chrom, state_.global_viable_domains,
-                             state_.zobrist_table, state_.event_to_idx);
-  }
-
-  // Apply initial fitness sharing
-  double sigma_share = static_cast<double>(input_.events.size()) *
-                       config_.diversity_sharing_radius;
-  apply_fitness_sharing(population_, sigma_share);
-
-  // Set initial best schedule (using sharing-adjusted energy for selection
-  // bias)
-  size_t best_idx = 0;
-  double min_energy = population_[0].energy;
-  for (size_t i = 1; i < population_.size(); ++i) {
-    if (population_[i].energy < min_energy) {
-      min_energy = population_[i].energy;
-      best_idx = i;
-    }
-  }
-  state_.best_schedule = population_[best_idx];
-  state_.best_energy = population_[best_idx].energy;
-  state_.hard_violations =
-      static_cast<uint32_t>(population_[best_idx].hard_total);
-
-  // Transition to Ready state
-  state_.status = SolverStatus::Ready;
 }
 
-void Solver::generate_viable_domains(const SolverInput &input) {
+void SolverState::generate_viable_domains(const SolverInput &input) {
   // 1. Generate all_possible_coordinates (Cartesian product) using
   // input.timeslots directly
-  state_.all_possible_coordinates.reserve(
-      input.timeslots.size() * input.rooms.size() * input.faculty.size());
+  all_possible_coordinates.clear();
+  all_possible_coordinates.reserve(input.timeslots.size() * input.rooms.size() *
+                                   input.faculty.size());
   for (TimeslotId tid : input.timeslots) {
     for (const auto &[rid, _] : input.rooms) {
       for (const auto &[fid, _] : input.faculty) {
-        state_.all_possible_coordinates.push_back(StateCoord{tid, rid, fid});
+        all_possible_coordinates.push_back(StateCoord{tid, rid, fid});
       }
     }
   }
 
   // 2. Precompute global_viable_domains using direct filtered construction
-  state_.global_viable_domains.reserve(input.events.size());
+  global_viable_domains.clear();
+  global_viable_domains.reserve(input.events.size());
   for (const auto &event : input.events) {
     std::vector<StateCoord> viable;
     CategoryId cat_id = input.subject_categories.at(event.subject_id);
@@ -565,62 +496,96 @@ void Solver::generate_viable_domains(const SolverInput &input) {
     // High-Agency Solvability Check: Fail-fast if an event has 0 viable options
     if (viable.empty()) {
       throw exceptions::SolvabilityConflictError(
-          "Solvability conflict: Event ID " +
-          std::to_string(event.event_id.value) +
-          " (Subject: " + std::to_string(event.subject_id.value) +
+          "Solvability conflict: Event ID " + std::to_string(event.event_id) +
+          " (Subject: " + std::to_string(event.subject_id) +
           ") has 0 viable timeslot/room/faculty combinations due to strict "
           "unary constraints.");
     }
 
-    state_.global_viable_domains[event.event_id] = std::move(viable);
+    global_viable_domains[event.event_id] = std::move(viable);
   }
+}
+
+// -----------------------------------------------------------------------------
+// 2. Solver Lifecycle Member Implementations
+// -----------------------------------------------------------------------------
+
+void Solver::init(const SolverInput &input, const SolverConfig &config) {
+  std::lock_guard<std::mutex> lock(state_mutex_);
+
+  state_.guard_init();
+  state_.reset();
+  input_ = input;
+  config_ = config;
+
+  try {
+    input.validate();
+    state_.init(input);
+  } catch (const std::exception &e) {
+    state_.fail(e.what());
+    throw;
+  }
+
+  // 5. Initialize evolutionary population
+  population_.clear();
+  population_.resize(config_.population_size);
+
+  for (auto &chrom : population_) {
+    chrom.assignments.clear();
+    chrom.assignments.reserve(input_.events.size());
+    for (const auto &event : input_.events) {
+      Assignment gene;
+      gene.event = event;
+
+      // Assign a random viable starting coordinate
+      const auto &domain = state_.global_viable_domains.at(event.event_id);
+      std::uniform_int_distribution<size_t> dist(0, domain.size() - 1);
+      gene.state = domain[dist(rng_)];
+
+      chrom.assignments.push_back(std::move(gene));
+    }
+    // Calculate initial energy with starting lambda
+    calculate_unified_energy(chrom, config_.lambda_initial,
+                             input_.faculty_preferences,
+                             input_.section_preferences, state_.num_timeslots);
+    // Compute initial Zobrist hash
+    chrom.zobrist_hash =
+        compute_zobrist_hash(chrom, state_.global_viable_domains,
+                             state_.zobrist_table, state_.event_to_idx);
+  }
+
+  // Apply initial fitness sharing
+  double sigma_share = static_cast<double>(input_.events.size()) *
+                       config_.diversity_sharing_radius;
+  apply_fitness_sharing(population_, sigma_share);
+
+  // Set initial best schedule (using sharing-adjusted energy for selection
+  // bias)
+  size_t best_idx = 0;
+  double min_energy = population_[0].energy;
+  for (size_t i = 1; i < population_.size(); ++i) {
+    if (population_[i].energy < min_energy) {
+      min_energy = population_[i].energy;
+      best_idx = i;
+    }
+  }
+  state_.best_schedule = population_[best_idx];
+  state_.best_energy = population_[best_idx].energy;
+  state_.hard_violations =
+      static_cast<uint32_t>(population_[best_idx].hard_total);
+  // Transition to Ready state
+  state_.status = SolverStatus::Ready;
 }
 
 SolverOutput Solver::step() {
-  {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    if (state_.status == SolverStatus::Uninitialized) {
-      throw exceptions::SolverUninitializedError(
-          "API usage error: Solver is uninitialized. Please call init() before "
-          "step().");
-    }
-    if (state_.status == SolverStatus::Failed) {
-      throw exceptions::SolvabilityConflictError(state_.error_message);
-    }
-    if (state_.status == SolverStatus::Running) {
-      throw exceptions::SolverRunningError(
-          "Cannot call step() while solver is running in the background.");
-    }
-  }
-  return step_internal();
-}
-
-SolverOutput Solver::step_internal() {
-  SolverOutput output;
-
-  // ---------------------------------------------------------------------------
-  // Phase 1: Snapshot state under lock (minimal critical section)
-  // ---------------------------------------------------------------------------
-  std::vector<Chromosome> local_pop;
+  std::vector<Timetable> local_pop;
   uint32_t gen;
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
-
-    // Status validation under lock — no TOCTOU
-    if (state_.status == SolverStatus::Uninitialized) {
-      output.status = "failed";
-      output.error_message = "API usage error: Solver is uninitialized. Please "
-                             "call init() before step().";
-      return output;
-    }
-
-    if (state_.status == SolverStatus::Failed) {
-      output.status = "failed";
-      output.error_message = state_.error_message;
-      return output;
-    }
+    state_.guard_step();
 
     if (state_.status == SolverStatus::Completed) {
+      SolverOutput output;
       output.status = "completed";
       output.schedule = state_.best_schedule;
       return output;
@@ -629,10 +594,15 @@ SolverOutput Solver::step_internal() {
     gen = state_.current_generation;
     local_pop = std::move(population_);
   }
-  // state_mutex_ is now RELEASED — get_progress() can respond immediately
+  return step_internal(std::move(local_pop), gen);
+}
+
+SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
+                                   uint32_t gen) {
+  SolverOutput output;
 
   // ---------------------------------------------------------------------------
-  // Phase 2: Evolutionary Population Search (GA Step) — no lock held
+  // Phase 1: Evolutionary Population Search (GA Step) — no lock held
   // ---------------------------------------------------------------------------
   // SAFETY: input_ and state_.global_viable_domains are immutable after init().
   // init() rejects calls while status == Running, preventing concurrent
@@ -651,7 +621,7 @@ SolverOutput Solver::step_internal() {
   double T = config_.temperature_initial * std::pow(config_.cooling_rate, g);
 
   // 2. Tournament Selection (configurable size, using sharing-adjusted energy)
-  std::vector<Chromosome> parents;
+  std::vector<Timetable> parents;
   parents.reserve(local_pop.size());
 
   std::uniform_int_distribution<size_t> pop_dist(0, local_pop.size() - 1);
@@ -668,7 +638,7 @@ SolverOutput Solver::step_internal() {
   }
 
   // 3. Uniform Crossover
-  std::vector<Chromosome> offspring;
+  std::vector<Timetable> offspring;
   offspring.reserve(local_pop.size());
   std::uniform_real_distribution<double> coin(0.0, 1.0);
 
@@ -679,13 +649,13 @@ SolverOutput Solver::step_internal() {
     const auto &p1 = parents[idx1];
     const auto &p2 = parents[idx2];
 
-    Chromosome child1 = p1;
-    Chromosome child2 = p2;
+    Timetable child1 = p1;
+    Timetable child2 = p2;
 
-    for (size_t j = 0; j < p1.genes.size(); ++j) {
+    for (size_t j = 0; j < p1.assignments.size(); ++j) {
       if (coin(rng_) < config_.crossover_probability) {
-        child1.genes[j].state = p2.genes[j].state;
-        child2.genes[j].state = p1.genes[j].state;
+        child1.assignments[j].state = p2.assignments[j].state;
+        child2.assignments[j].state = p1.assignments[j].state;
       }
     }
 
@@ -712,7 +682,7 @@ SolverOutput Solver::step_internal() {
   const auto &fac_prefs = input_.faculty_preferences;
   const auto &sec_prefs = input_.section_preferences;
   const auto &viable_domains = state_.global_viable_domains;
-  const auto &timeslot_to_idx = state_.timeslot_to_idx;
+  const size_t num_timeslots = state_.num_timeslots;
   const auto &zobrist_table = state_.zobrist_table;
   const auto &event_to_idx = state_.event_to_idx;
   const double mut_threshold = config_.mutation_threshold;
@@ -724,11 +694,11 @@ SolverOutput Solver::step_internal() {
     auto &rng = thread_rngs[i];
 
     // SOLVE_007: Crossover conflict repair pass before SA refinement
-    repair_conflicts(child, viable_domains, timeslot_to_idx, rng);
+    repair_conflicts(child, viable_domains, num_timeslots, rng);
 
     // 4.1 Initial energy evaluation
     calculate_unified_energy(child, lambda, fac_prefs, sec_prefs,
-                             timeslot_to_idx);
+                             num_timeslots);
 
     // 4.2 Targeted Mutation
     mutate_problematic_genes(child, viable_domains, T, mut_threshold, mut_rate,
@@ -736,11 +706,11 @@ SolverOutput Solver::step_internal() {
 
     // 4.3 Simulated Annealing micro-iterations (Phase 3)
     for (uint32_t sa_iter = 0; sa_iter < sa_iters; ++sa_iter) {
-      Chromosome proposed = child;
+      Timetable proposed = child;
       mutate_problematic_genes(proposed, viable_domains, T, 0.0, mut_rate, rng);
 
       calculate_unified_energy(proposed, lambda, fac_prefs, sec_prefs,
-                               timeslot_to_idx);
+                               num_timeslots);
 
       if (metropolis_acceptance(child.energy, proposed.energy, T, rng)) {
         child = std::move(proposed);
@@ -760,7 +730,7 @@ SolverOutput Solver::step_internal() {
       best_old_idx = i;
     }
   }
-  Chromosome best_overall = local_pop[best_old_idx];
+  Timetable best_overall = local_pop[best_old_idx];
 
   // Replace worst offspring with best parent (elitism)
   size_t worst_offspring_idx = 0;
@@ -773,7 +743,7 @@ SolverOutput Solver::step_internal() {
   offspring[worst_offspring_idx] = std::move(best_overall);
 
   // ---------------------------------------------------------------------------
-  // Phase 3: Commit results under lock (minimal critical section)
+  // Phase 2: Commit results under lock (minimal critical section)
   // ---------------------------------------------------------------------------
   {
     std::lock_guard<std::mutex> lock(state_mutex_);
@@ -798,7 +768,7 @@ SolverOutput Solver::step_internal() {
         }
       }
 
-      const Chromosome &local_best = population_[best_new_idx];
+      const Timetable &local_best = population_[best_new_idx];
       state_.best_schedule = local_best;
       state_.best_energy = local_best.energy;
       state_.hard_violations = static_cast<uint32_t>(local_best.hard_total);
@@ -847,8 +817,6 @@ void Solver::pause() {
   pause_requested_ = true;
 }
 
-void Solver::resume() { start(); }
-
 void Solver::cancel() {
   std::lock_guard<std::mutex> lock(state_mutex_);
   if (state_.status == SolverStatus::Running) {
@@ -862,29 +830,39 @@ void Solver::cancel() {
 
 void Solver::run_background_loop() {
   while (true) {
-    // Check cancel/pause atomics before acquiring the heavy lock.
-    // These are relaxed reads — the mutex inside step() provides
-    // the full memory fence for state_ consistency.
-    if (cancel_requested_.load(std::memory_order_relaxed)) {
+    std::vector<Timetable> local_pop;
+    uint32_t gen;
+    {
       std::lock_guard<std::mutex> lock(state_mutex_);
-      state_.status = SolverStatus::Failed;
-      state_.error_message = "Solver execution canceled by user.";
-      break;
-    }
-    if (pause_requested_.load(std::memory_order_relaxed)) {
-      std::lock_guard<std::mutex> lock(state_mutex_);
-      state_.status = SolverStatus::Paused;
-      break;
+
+      if (cancel_requested_.load(std::memory_order_relaxed)) {
+        state_.status = SolverStatus::Failed;
+        state_.error_message = "Solver execution canceled by user.";
+        break;
+      }
+      if (pause_requested_.load(std::memory_order_relaxed)) {
+        state_.status = SolverStatus::Paused;
+        break;
+      }
+
+      // Exit loop if status is Completed or Failed from external control or
+      // previous step
+      if (state_.status == SolverStatus::Completed ||
+          state_.status == SolverStatus::Failed) {
+        break;
+      }
+
+      gen = state_.current_generation;
+      local_pop = std::move(population_);
     }
 
-    // step_internal() acquires state_mutex_ internally for the full duration.
-    // After it returns, we check the committed status.
-    step_internal();
+    step_internal(std::move(local_pop), gen);
 
     {
       std::lock_guard<std::mutex> lock(state_mutex_);
       if (state_.status == SolverStatus::Completed ||
-          state_.status == SolverStatus::Failed) {
+          state_.status == SolverStatus::Failed ||
+          state_.status == SolverStatus::Paused) {
         break;
       }
     }
@@ -893,14 +871,7 @@ void Solver::run_background_loop() {
 
 SolverProgress Solver::get_progress() const noexcept {
   std::lock_guard<std::mutex> lock(state_mutex_);
-  SolverProgress progress;
-  progress.status = state_.status;
-  progress.current_generation = state_.current_generation;
-  progress.best_energy = state_.best_energy;
-  progress.hard_violations = state_.hard_violations;
-  progress.best_schedule = state_.best_schedule;
-  progress.error_message = state_.error_message;
-  return progress;
+  return SolverProgress(state_);
 }
 
 } // namespace kairos

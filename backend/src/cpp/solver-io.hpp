@@ -28,7 +28,7 @@ struct SolverInput {
  * Python.
  */
 struct SolverOutput {
-  Chromosome schedule;       // The resulting timetable (if successful)
+  Timetable schedule;        // The resulting timetable (if successful)
   std::string status;        // "completed", "failed", etc.
   std::string error_message; // Populated only on failure
 };

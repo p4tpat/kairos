@@ -375,7 +375,7 @@ export default function Dashboard() {
 
   // --- 7. Render Timetable Matrix Mapping ---
   const renderScheduleGrid = () => {
-    if (!solverState.best_schedule || !solverState.best_schedule.genes) {
+    if (!solverState.best_schedule || !solverState.best_schedule.assignments) {
       return (
         <div
           className="empty-state-notice"
@@ -391,22 +391,22 @@ export default function Dashboard() {
       );
     }
 
-    const genes = solverState.best_schedule.genes;
+    const assignments = solverState.best_schedule.assignments;
 
-    // Filter genes based on view type and selected entity
-    const filteredGenes = genes.filter((gene) => {
+    // Filter assignments based on view type and selected entity
+    const filteredAssignments = assignments.filter((assignment) => {
       if (!filterEntityId) return true;
       if (scheduleViewType === "section") {
-        return gene.section_id.toString() === filterEntityId;
+        return assignment.section_id.toString() === filterEntityId;
       } else if (scheduleViewType === "room") {
-        return gene.room_id.toString() === filterEntityId;
+        return assignment.room_id.toString() === filterEntityId;
       } else if (scheduleViewType === "faculty") {
-        return gene.faculty_id.toString() === filterEntityId;
+        return assignment.faculty_id.toString() === filterEntityId;
       }
       return true;
     });
 
-    // Map genes to day and slot grid [dayIdx][slotIdx]
+    // Map assignments to day and slot grid [dayIdx][slotIdx]
     const grid = Array(5)
       .fill(null)
       .map(() =>
@@ -415,13 +415,13 @@ export default function Dashboard() {
           .map(() => []),
       );
 
-    filteredGenes.forEach((gene) => {
-      const timeslot = gene.timeslot_id;
+    filteredAssignments.forEach((assignment) => {
+      const timeslot = assignment.timeslot_id;
       const dayIdx = Math.floor(timeslot / 3);
       const slotIdx = timeslot % 3;
 
       if (dayIdx >= 0 && dayIdx < 5 && slotIdx >= 0 && slotIdx < 3) {
-        grid[dayIdx][slotIdx].push(gene);
+        grid[dayIdx][slotIdx].push(assignment);
       }
     });
 

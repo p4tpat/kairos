@@ -46,4 +46,24 @@ void Room::rem_availability(TimeslotId timeslot_id) {
   availabilities.erase(timeslot_id);
 }
 
+bool Assignment::overlaps(const Assignment &other) const noexcept {
+  if (event.event_id == other.event.event_id) {
+    return false;
+  }
+  if (state.timeslot_id != other.state.timeslot_id) {
+    return false;
+  }
+  // Resource clashes
+  if (state.room_id == other.state.room_id) {
+    return true;
+  }
+  if (state.faculty_id == other.state.faculty_id) {
+    return true;
+  }
+  if (event.section_id == other.event.section_id) {
+    return true;
+  }
+  return false;
+}
+
 } // namespace kairos

@@ -25,12 +25,14 @@ enum class IdType {
 
 /**
  * @brief A zero-overhead type wrapper to enforce compile-time safety for
- * various IDs.
+ * various IDs. The backing type is always uint32_t.
  */
-template <IdType Type, typename T = uint32_t> struct StrongId {
-  T value;
+template <IdType Type> class StrongId {
+private:
+  uint32_t value;
 
-  explicit constexpr StrongId(T val) noexcept : value(val) {}
+public:
+  explicit constexpr StrongId(uint32_t val) noexcept : value(val) {}
   constexpr StrongId() noexcept : value(0) {}
 
   // Comparison Operators
@@ -40,6 +42,9 @@ template <IdType Type, typename T = uint32_t> struct StrongId {
   constexpr bool operator!=(const StrongId &other) const noexcept {
     return value != other.value;
   }
+
+  // Implicit conversion to underlying uint32_t representation
+  constexpr operator uint32_t() const noexcept { return value; }
 
   friend std::ostream &operator<<(std::ostream &os, const StrongId &id) {
     return os << id.value;
@@ -82,19 +87,25 @@ struct StateCoord {
   bool operator==(FacultyId id) const noexcept { return faculty_id == id; }
 };
 
-// 2.3 Gene (a_i = <p_i, x_i> in mathematical model)
-struct Gene {
-  ClassEvent event;          // The demand unit
-  StateCoord state;          // Assigned time, room, and faculty
-  double hard_penalty = 0.0; // Individual collision score h(a_i, w)
-  double soft_penalty = 0.0; // Individual preference score s(a_i, w)
-  double gene_penalty = 0.0; // Aggregated score in range [0.0, 2.0]
+// 2.3 Assignment (a_i = <p_i, x_i> in mathematical model)
+struct Assignment {
+  ClassEvent event;               // The demand unit
+  StateCoord state;               // Assigned time, room, and faculty
+  double hard_penalty = 0.0;      // Individual collision score h(a_i, w)
+  double soft_penalty = 0.0;      // Individual preference score s(a_i, w)
+  double aggregate_penalty = 0.0; // Aggregated score in range [0.0, 2.0]
+
+  /**
+   * @brief Checks if two scheduled assignments overlap on the same timeslot and
+   * share the same resource (room, instructor, or student cohort).
+   */
+  bool overlaps(const Assignment &other) const noexcept;
 };
 
-// 2.4 Chromosome (Timetable w: P -> X in mathematical model)
-struct Chromosome {
-  std::vector<Gene> genes;      // Size matches total class events |P|
-  double energy = 0.0;          // Unified system energy U(w, g)
+// 2.4 Timetable (Timetable w: P -> X in mathematical model)
+struct Timetable {
+  std::vector<Assignment> assignments; // Size matches total class events |P|
+  double energy = 0.0;                 // Unified system energy U(w, g)
   double adjusted_energy = 0.0; // Energy after niche sharing calculations
   double hard_total = 0.0;      // Sum of all hard violations H(w)
   double soft_total = 0.0;      // Sum of all soft violations S(w)
@@ -108,10 +119,9 @@ struct Chromosome {
 // before any structs (like FacultyPersonnel) that instantiate unordered
 // containers using these IDs.
 namespace std {
-template <kairos::IdType Type, typename T>
-struct hash<kairos::StrongId<Type, T>> {
-  size_t operator()(const kairos::StrongId<Type, T> &id) const noexcept {
-    return std::hash<T>{}(id.value);
+template <kairos::IdType Type> struct hash<kairos::StrongId<Type>> {
+  size_t operator()(const kairos::StrongId<Type> &id) const noexcept {
+    return std::hash<uint32_t>{}(static_cast<uint32_t>(id));
   }
 };
 } // namespace std
@@ -163,13 +173,13 @@ struct SchedulePreferences {
   uint32_t entity_id;
   std::string entity_type; // "faculty" or "student"
 
-  // Day rating mapping: day_index (0-4) -> weight rating (0-10)
-  std::unordered_map<uint32_t, uint32_t> day_preferences;
+  // Day rating mapping: day_index (0-4) -> weight rating (0.0-1.0)
+  std::unordered_map<uint32_t, double> day_preferences;
 
-  // Slot rating mapping: slot_index (0-2) -> weight rating (0-10)
-  std::unordered_map<uint32_t, uint32_t> slot_preferences;
+  // Slot rating mapping: slot_index (0-2) -> weight rating (0.0-1.0)
+  std::unordered_map<uint32_t, double> slot_preferences;
 
-  uint32_t gap_minimization_desire; // Rating (0-10)
+  double gap_minimization_desire; // Rating (0.0-1.0)
 
   // Coefficients for soft calculations
   double day_weight = 0.0;

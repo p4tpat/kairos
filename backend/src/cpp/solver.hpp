@@ -16,6 +16,8 @@ enum class SolverStatus {
   Failed
 };
 
+struct SolverState;
+
 /**
  * @brief A thread-safe snapshot of the active optimization progress.
  */
@@ -24,8 +26,11 @@ struct SolverProgress {
   uint32_t current_generation = 0;
   double best_energy = 0.0;
   uint32_t hard_violations = 0;
-  Chromosome best_schedule;
+  Timetable best_schedule;
   std::string error_message; // Populated only if status == Failed
+
+  SolverProgress() = default;
+  explicit SolverProgress(const SolverState &state);
 };
 
 /**
@@ -34,7 +39,7 @@ struct SolverProgress {
 struct SolverState {
   std::vector<StateCoord> all_possible_coordinates;
   std::unordered_map<EventId, std::vector<StateCoord>> global_viable_domains;
-  std::unordered_map<TimeslotId, size_t> timeslot_to_idx;
+  size_t num_timeslots = 0; // Count of canonical timeslot indices (0..N-1)
   std::vector<std::vector<uint64_t>> zobrist_table;
   std::unordered_map<EventId, size_t> event_to_idx;
 
@@ -44,7 +49,21 @@ struct SolverState {
   uint32_t current_generation = 0;
   double best_energy = 0.0;
   uint32_t hard_violations = 0;
-  Chromosome best_schedule;
+  Timetable best_schedule;
+
+  // State Transition Guards (throws specific exceptions on violation)
+  void guard_init() const;
+  void guard_start() const;
+  void guard_pause() const;
+  void guard_step() const;
+
+  // State Transitions & Initialization
+  void reset();
+  void init(const SolverInput &input);
+  void fail(const std::string &msg);
+
+private:
+  void generate_viable_domains(const SolverInput &input);
 };
 
 /**
@@ -97,9 +116,6 @@ public:
   // Pauses the active background optimization, releasing thread resources
   void pause();
 
-  // Resumes a paused background optimization
-  void resume();
-
   // Cancels the active or paused optimization
   void cancel();
 
@@ -108,15 +124,15 @@ public:
 
 private:
   void run_background_loop();
-  SolverOutput step_internal();
+  SolverOutput step_internal(std::vector<Timetable> &&local_pop, uint32_t gen);
   void generate_viable_domains(const SolverInput &input);
 
   ThreadPool &pool_;
   SolverState state_; // The active internal runtime state
   SolverInput input_; // Local copy of problem definition (immutable after init)
   SolverConfig config_; // Algorithm tuning parameters (immutable after init)
-  std::vector<Chromosome> population_; // Active evolutionary population
-  mutable std::mt19937 rng_;           // Local random number generator
+  std::vector<Timetable> population_; // Active evolutionary population
+  mutable std::mt19937 rng_;          // Local random number generator
 
   // Concurrency controls
   mutable std::mutex state_mutex_;

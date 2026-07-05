@@ -23,10 +23,10 @@ def status_to_str(cpp_status: SolverStatus) -> str:
     return cpp_status.name.lower()
 
 
-def serialize_chromosome(chrom) -> dict:
-    genes = []
-    for g in chrom.genes:
-        genes.append(
+def serialize_timetable(chrom) -> dict:
+    assignments = []
+    for g in chrom.assignments:
+        assignments.append(
             {
                 "event_id": int(g.event.event_id),
                 "section_id": int(g.event.section_id),
@@ -36,7 +36,7 @@ def serialize_chromosome(chrom) -> dict:
                 "faculty_id": int(g.state.faculty_id),
                 "hard_penalty": g.hard_penalty,
                 "soft_penalty": g.soft_penalty,
-                "gene_penalty": g.gene_penalty,
+                "aggregate_penalty": g.aggregate_penalty,
             }
         )
     return {
@@ -45,7 +45,7 @@ def serialize_chromosome(chrom) -> dict:
         "hard_violations": chrom.hard_total,
         "soft_violations": chrom.soft_total,
         "zobrist_hash": chrom.zobrist_hash,
-        "genes": genes,
+        "assignments": assignments,
     }
 
 
@@ -97,12 +97,12 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
             pref = SchedulePreferences()
             pref.entity_id = p.entity_id
             pref.entity_type = p.entity_type
-            pref.day_preferences = p.day_preferences
-            pref.slot_preferences = p.slot_preferences
+            pref.day_preferences = {k: v / 10.0 for k, v in p.day_preferences.items()}
+            pref.slot_preferences = {k: v / 10.0 for k, v in p.slot_preferences.items()}
             pref.day_weight = p.day_weight
             pref.slot_weight = p.slot_weight
             pref.gap_weight = p.gap_weight
-            pref.gap_minimization_desire = p.gap_minimization_desire
+            pref.gap_minimization_desire = p.gap_minimization_desire / 10.0
             cpp_fac_pref[FacultyId(p.entity_id)] = pref
     cpp_input.faculty_preferences = cpp_fac_pref
 
@@ -113,12 +113,12 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
             pref = SchedulePreferences()
             pref.entity_id = p.entity_id
             pref.entity_type = p.entity_type
-            pref.day_preferences = p.day_preferences
-            pref.slot_preferences = p.slot_preferences
+            pref.day_preferences = {k: v / 10.0 for k, v in p.day_preferences.items()}
+            pref.slot_preferences = {k: v / 10.0 for k, v in p.slot_preferences.items()}
             pref.day_weight = p.day_weight
             pref.slot_weight = p.slot_weight
             pref.gap_weight = p.gap_weight
-            pref.gap_minimization_desire = p.gap_minimization_desire
+            pref.gap_minimization_desire = p.gap_minimization_desire / 10.0
             cpp_sec_pref[SectionId(p.entity_id)] = pref
     cpp_input.section_preferences = cpp_sec_pref
 
