@@ -3,7 +3,6 @@
 #include <cmath>
 #include <random>
 #include <algorithm>
-#include <unordered_set>
 
 namespace kairos {
 
@@ -111,38 +110,10 @@ static double calculate_soft_preference_penalty(
 }
 
 /**
- * @brief Measures structural idle gaps in the weekly schedule of a cohort.
- */
-static double calculate_section_gaps_penalty(
-    const uint32_t section_id,
-    const Chromosome& timetable
-) {
-  // Cohort weekly grid: 5 days, 3 slots per day
-  bool active_slots[5][3] = {};
-
-  for (const auto& gene : timetable.genes) {
-    if (gene.event.section_id.value == section_id) {
-      uint32_t timeslot = gene.state.timeslot_id.value;
-      uint32_t day = timeslot / 3;
-      uint32_t slot = timeslot % 3;
-      if (day < 5 && slot < 3) {
-        active_slots[day][slot] = true;
-      }
-    }
-  }
-
-  double gap_counter = 0.0;
-  for (int day = 0; day < 5; ++day) {
-    // Gap check: if slot 0 and slot 2 are scheduled, but slot 1 is idle
-    if (active_slots[day][0] && active_slots[day][2] && !active_slots[day][1]) {
-      gap_counter += 1.0;
-    }
-  }
-  return gap_counter;
-}
-
-/**
  * @brief Computes unified energy U(w, g) = lambda(g)*H(w) + Sum(k_n * S_n(w))
+ *
+ * SOLVE_006: Gap penalties are computed inline via a single-pass section grid
+ * rather than scanning the full chromosome per section.
  */
 static void calculate_unified_energy(
     Chromosome& timetable,
@@ -155,12 +126,25 @@ static void calculate_unified_energy(
 
   // 2. Reset soft totals
   timetable.soft_total = 0.0;
-  std::unordered_set<uint32_t> unique_sections;
 
-  // 3. Compute soft penalties per gene
+  // 3. Build section grids AND compute soft penalties in a single pass
+  // Each section maps to a 5×3 boolean grid (days × slots)
+  struct SectionGrid {
+    bool slots[5][3] = {};
+  };
+  std::unordered_map<uint32_t, SectionGrid> section_grids;
+
   for (auto& gene : timetable.genes) {
     gene.soft_penalty = 0.0;
-    unique_sections.insert(gene.event.section_id.value);
+
+    // Populate section grid for gap calculation
+    uint32_t sec_val = gene.event.section_id.value;
+    uint32_t timeslot = gene.state.timeslot_id.value;
+    uint32_t day = timeslot / 3;
+    uint32_t slot = timeslot % 3;
+    if (day < 5 && slot < 3) {
+      section_grids[sec_val].slots[day][slot] = true;
+    }
 
     // Instructor soft preferences
     auto fac_it = faculty_preferences.find(gene.state.faculty_id);
@@ -186,18 +170,24 @@ static void calculate_unified_energy(
     timetable.soft_total += gene.soft_penalty;
   }
 
-  // 4. Add cohort idle gaps penalty
-  for (uint32_t sec_id : unique_sections) {
-    double gap_penalty = calculate_section_gaps_penalty(sec_id, timetable);
-    
+  // 4. Evaluate cohort idle gaps from pre-built grids (O(S) not O(S×N))
+  for (const auto& [sec_id, grid] : section_grids) {
+    double gap_counter = 0.0;
+    for (int day = 0; day < 5; ++day) {
+      // Gap check: if slot 0 and slot 2 are scheduled, but slot 1 is idle
+      if (grid.slots[day][0] && grid.slots[day][2] && !grid.slots[day][1]) {
+        gap_counter += 1.0;
+      }
+    }
+
     // Scale gap penalty by cohort's preference coefficients
     double gap_scale = 1.0;
     auto sec_it = section_preferences.find(SectionId(sec_id));
     if (sec_it != section_preferences.end()) {
       gap_scale = sec_it->second.gap_weight * static_cast<double>(sec_it->second.gap_minimization_desire);
     }
-    
-    timetable.soft_total += gap_penalty * gap_scale;
+
+    timetable.soft_total += gap_counter * gap_scale;
   }
 
   // 5. Unified energy calculation
@@ -492,25 +482,46 @@ SolverOutput Solver::step() {
   }
 
   // 4. Targeted Mutation & Simulated Annealing Local Refinement
-  for (auto& child : offspring) {
+  //    SOLVE_002: Parallelize across the thread pool. Each offspring's
+  //    evaluation + mutation + SA is independent. Per-thread RNGs avoid
+  //    contention on the shared rng_.
+  //
+  //    Seed per-thread RNGs deterministically from the main RNG to avoid
+  //    correlation while preserving reproducibility when the main seed is fixed.
+  std::vector<std::mt19937> thread_rngs(offspring.size());
+  for (size_t i = 0; i < offspring.size(); ++i) {
+    thread_rngs[i].seed(rng_());
+  }
+
+  // Capture read-only references for the parallel lambda
+  const auto& fac_prefs = input_.faculty_preferences;
+  const auto& sec_prefs = input_.section_preferences;
+  const auto& viable_domains = state_.global_viable_domains;
+  const double mut_threshold = config_.mutation_threshold;
+  const uint32_t sa_iters = config_.sa_micro_iterations;
+
+  pool_.parallel_for<size_t>(0, offspring.size(), [&](size_t i) {
+    auto& child = offspring[i];
+    auto& rng = thread_rngs[i];
+
     // 4.1 Initial energy evaluation
-    calculate_unified_energy(child, lambda, input_.faculty_preferences, input_.section_preferences);
-    
+    calculate_unified_energy(child, lambda, fac_prefs, sec_prefs);
+
     // 4.2 Targeted Mutation
-    mutate_problematic_gene(child, state_.global_viable_domains, T, config_.mutation_threshold, rng_);
-    
+    mutate_problematic_gene(child, viable_domains, T, mut_threshold, rng);
+
     // 4.3 Simulated Annealing micro-iterations (Phase 3)
-    for (uint32_t sa_iter = 0; sa_iter < config_.sa_micro_iterations; ++sa_iter) {
+    for (uint32_t sa_iter = 0; sa_iter < sa_iters; ++sa_iter) {
       Chromosome proposed = child;
-      mutate_problematic_gene(proposed, state_.global_viable_domains, T, 0.0, rng_);
-      
-      calculate_unified_energy(proposed, lambda, input_.faculty_preferences, input_.section_preferences);
-      
-      if (metropolis_acceptance(child.energy, proposed.energy, T, rng_)) {
+      mutate_problematic_gene(proposed, viable_domains, T, 0.0, rng);
+
+      calculate_unified_energy(proposed, lambda, fac_prefs, sec_prefs);
+
+      if (metropolis_acceptance(child.energy, proposed.energy, T, rng)) {
         child = std::move(proposed);
       }
     }
-  }
+  });
 
   // 5. Elitism Survivor Selection
   size_t best_old_idx = 0;
