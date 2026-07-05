@@ -44,7 +44,7 @@
   # Helper scripts for backend
   scripts = {
     compile-core.exec = "cd ${config.git.root}/backend && uv pip install -e .";
-    run-backend.exec = "cd ${config.git.root}/backend && uv run uvicorn kairos.main:app --reload";
+    run-backend.exec = "cd ${config.git.root}/backend && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
 
     clean-backend = {
       exec = ''
@@ -75,7 +75,7 @@
 
   # Background processes
   processes = {
-    backend.exec = "cd ${config.git.root}/backend && uv run uvicorn kairos.main:app --reload";
+    backend.exec = "cd ${config.git.root}/backend && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
   };
 
   # Bind backend process to its compilation prerequisite
