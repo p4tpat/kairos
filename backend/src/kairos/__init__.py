@@ -16,14 +16,13 @@ try:
         Room,
         SchedulePreferences,
         SolverInput,
-        ValidationCode,
-        ValidationResult,
         SolverOutput,
         SolverStatus,
         SolverProgress,
         SolverConfig,
         ThreadPool,
         Solver,
+        exceptions,
     )
 except ImportError as e:
     raise ImportError(
@@ -48,12 +47,11 @@ __all__ = [
     "Room",
     "SchedulePreferences",
     "SolverInput",
-    "ValidationCode",
-    "ValidationResult",
     "SolverOutput",
     "SolverStatus",
     "SolverProgress",
     "SolverConfig",
     "ThreadPool",
     "Solver",
+    "exceptions",
 ]

@@ -1,4 +1,5 @@
 #include "data-model.hpp"
+#include "exceptions.hpp"
 #include "solver-io.hpp"
 #include "solver.hpp"
 #include "thread-pool.hpp"
@@ -166,31 +167,41 @@ PYBIND11_MODULE(scheduler_core, m) {
                ", rooms=" + std::to_string(i.rooms.size()) + ")";
       });
 
-  py::enum_<ValidationCode>(m, "ValidationCode")
-      .value("Ok", ValidationCode::Ok)
-      .value("EmptyEvents", ValidationCode::EmptyEvents)
-      .value("EmptyRooms", ValidationCode::EmptyRooms)
-      .value("EmptyFaculty", ValidationCode::EmptyFaculty)
-      .value("MissingSubjectCategory", ValidationCode::MissingSubjectCategory)
-      .value("InvalidPreferenceOwner", ValidationCode::InvalidPreferenceOwner)
-      .value("PreferenceDayOutOfBounds",
-             ValidationCode::PreferenceDayOutOfBounds)
-      .value("PreferenceSlotOutOfBounds",
-             ValidationCode::PreferenceSlotOutOfBounds)
-      .value("PreferenceRatingOutOfBounds",
-             ValidationCode::PreferenceRatingOutOfBounds)
-      .value("InvalidTimeslotReference",
-             ValidationCode::InvalidTimeslotReference)
-      .export_values();
+  auto m_exc = m.def_submodule(
+      "exceptions", "Validation and runtime exceptions for the scheduler core");
+  auto base_exc = py::register_exception<exceptions::InvalidSolverInputError>(
+      m_exc, "InvalidSolverInputError");
+  py::register_exception<exceptions::EmptyEventsError>(
+      m_exc, "EmptyEventsError", base_exc);
+  py::register_exception<exceptions::EmptyRoomsError>(m_exc, "EmptyRoomsError",
+                                                      base_exc);
+  py::register_exception<exceptions::EmptyFacultyError>(
+      m_exc, "EmptyFacultyError", base_exc);
+  py::register_exception<exceptions::MissingSubjectCategoryError>(
+      m_exc, "MissingSubjectCategoryError", base_exc);
+  py::register_exception<exceptions::InvalidPreferenceOwnerError>(
+      m_exc, "InvalidPreferenceOwnerError", base_exc);
+  py::register_exception<exceptions::PreferenceDayOutOfBoundsError>(
+      m_exc, "PreferenceDayOutOfBoundsError", base_exc);
+  py::register_exception<exceptions::PreferenceSlotOutOfBoundsError>(
+      m_exc, "PreferenceSlotOutOfBoundsError", base_exc);
+  py::register_exception<exceptions::PreferenceRatingOutOfBoundsError>(
+      m_exc, "PreferenceRatingOutOfBoundsError", base_exc);
+  py::register_exception<exceptions::InvalidTimeslotReferenceError>(
+      m_exc, "InvalidTimeslotReferenceError", base_exc);
 
-  py::class_<ValidationResult>(m, "ValidationResult")
-      .def_readonly("code", &ValidationResult::code)
-      .def_readonly("message", &ValidationResult::message)
-      .def("is_valid", &ValidationResult::is_valid)
-      .def("__repr__", [](const ValidationResult &r) {
-        return r.is_valid() ? "ValidationResult(Valid)"
-                            : "ValidationResult(Failed: " + r.message + ")";
-      });
+  auto base_run_exc =
+      py::register_exception<exceptions::SolverError>(m_exc, "SolverError");
+  py::register_exception<exceptions::SolverRunningError>(
+      m_exc, "SolverRunningError", base_run_exc);
+  py::register_exception<exceptions::SolvabilityConflictError>(
+      m_exc, "SolvabilityConflictError", base_run_exc);
+  py::register_exception<exceptions::SolverUninitializedError>(
+      m_exc, "SolverUninitializedError", base_run_exc);
+  py::register_exception<exceptions::SolverNotReadyError>(
+      m_exc, "SolverNotReadyError", base_run_exc);
+  py::register_exception<exceptions::SolverNotRunningError>(
+      m_exc, "SolverNotRunningError", base_run_exc);
 
   py::class_<SolverOutput>(m, "SolverOutput")
       .def_readonly("schedule", &SolverOutput::schedule)

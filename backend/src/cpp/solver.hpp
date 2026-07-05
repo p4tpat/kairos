@@ -108,6 +108,7 @@ public:
 
 private:
   void run_background_loop();
+  SolverOutput step_internal();
   void generate_viable_domains(const SolverInput &input);
 
   ThreadPool &pool_;

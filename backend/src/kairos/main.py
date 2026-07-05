@@ -18,6 +18,7 @@ from kairos import (
     Room,
     SchedulePreferences,
     SolverStatus,
+    exceptions,
 )
 
 from .schemas import ScheduleRequestSchema
@@ -88,11 +89,11 @@ def create_solver(payload: ScheduleRequestSchema):
 
     try:
         solver_id = solver_manager.create_solver(cpp_input, cpp_config)
-    except ValueError as e:
+    except (exceptions.InvalidSolverInputError, exceptions.SolverError) as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={
-                "error_type": "SolvabilityConflict",
+                "error_type": type(e).__name__,
                 "message": str(e),
             },
         )
@@ -135,46 +136,48 @@ def get_solver_progress(solver_id: str):
 @app.post("/solvers/{solver_id}/start")
 def start_solver(solver_id: str):
     solver = solver_manager.get_solver(solver_id)
-
-    progress = solver.get_progress()
-    if progress.status not in [SolverStatus.Ready, SolverStatus.Paused]:
+    try:
+        solver.start()
+    except exceptions.SolverError as e:
         raise HTTPException(
-            status_code=400,
-            detail=f"Cannot start solver from state: {status_to_str(progress.status)}",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error_type": type(e).__name__,
+                "message": str(e),
+            },
         )
-
-    # Starts background execution loop in the native thread pool
-    solver.start()
     return {"status": "running", "message": "Solver thread started asynchronously."}
 
 
 @app.post("/solvers/{solver_id}/pause")
 def pause_solver(solver_id: str):
     solver = solver_manager.get_solver(solver_id)
-
-    progress = solver.get_progress()
-    if progress.status != SolverStatus.Running:
+    try:
+        solver.pause()
+    except exceptions.SolverError as e:
         raise HTTPException(
-            status_code=400,
-            detail=f"Cannot pause solver when it is not running (Current: {status_to_str(progress.status)})",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error_type": type(e).__name__,
+                "message": str(e),
+            },
         )
-
-    solver.pause()
     return {"status": "paused", "message": "Pause command dispatched to solver thread."}
 
 
 @app.post("/solvers/{solver_id}/resume")
 def resume_solver(solver_id: str):
     solver = solver_manager.get_solver(solver_id)
-
-    progress = solver.get_progress()
-    if progress.status != SolverStatus.Paused:
+    try:
+        solver.resume()
+    except exceptions.SolverError as e:
         raise HTTPException(
-            status_code=400,
-            detail=f"Cannot resume solver when it is not paused (Current: {status_to_str(progress.status)})",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "error_type": type(e).__name__,
+                "message": str(e),
+            },
         )
-
-    solver.resume()
     return {"status": "running", "message": "Solver thread resumed asynchronously."}
 
 

@@ -6,29 +6,6 @@
 
 namespace kairos {
 
-/**
- * @brief Raw database inputs passed from Python to the C++ solver.
- */
-enum class ValidationCode {
-  Ok = 0,
-  EmptyEvents,
-  EmptyRooms,
-  EmptyFaculty,
-  MissingSubjectCategory,
-  InvalidPreferenceOwner,
-  PreferenceDayOutOfBounds,
-  PreferenceSlotOutOfBounds,
-  PreferenceRatingOutOfBounds,
-  InvalidTimeslotReference // Referential integrity failure for timeslots
-};
-
-struct ValidationResult {
-  ValidationCode code = ValidationCode::Ok;
-  std::string message;
-
-  bool is_valid() const noexcept { return code == ValidationCode::Ok; }
-};
-
 struct SolverInput {
   std::vector<TimeslotId>
       timeslots; // Master list of all valid timeslots in the scheduling horizon
@@ -41,10 +18,9 @@ struct SolverInput {
 
   /**
    * @brief Validates referential integrity, bounds, and solvability invariants.
-   * @return A ValidationResult containing the status code and optional error
-   * context.
+   * Throws subclasses of InvalidSolverInputError on validation failure.
    */
-  ValidationResult validate() const noexcept;
+  void validate() const;
 };
 
 /**

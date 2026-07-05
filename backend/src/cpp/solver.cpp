@@ -1,4 +1,5 @@
 #include "solver.hpp"
+#include "exceptions.hpp"
 #include <algorithm>
 #include <cmath>
 #include <mutex>
@@ -423,9 +424,8 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
   // Guard: Reject re-initialization while actively running to prevent
   // data races with the narrowed mutex in step()
   if (state_.status == SolverStatus::Running) {
-    state_.error_message =
-        "Cannot re-initialize while solver is running. Cancel first.";
-    return;
+    throw exceptions::SolverRunningError(
+        "Cannot re-initialize while solver is running. Cancel first.");
   }
 
   // 1. Reset state completely to guarantee reusability
@@ -434,15 +434,22 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
   config_ = config;
 
   // 2. Perform FFI input validation
-  ValidationResult val = input.validate();
-  if (!val.is_valid()) {
+  try {
+    input.validate();
+  } catch (const exceptions::InvalidSolverInputError &e) {
     state_.status = SolverStatus::Failed;
-    state_.error_message = val.message;
-    return;
+    state_.error_message = e.what();
+    throw;
   }
 
   // 3. Precompute global viable domains (Constraint Programming Phase 1)
-  generate_viable_domains(input);
+  try {
+    generate_viable_domains(input);
+  } catch (const exceptions::SolvabilityConflictError &e) {
+    state_.status = SolverStatus::Failed;
+    state_.error_message = e.what();
+    throw;
+  }
 
   // Precompute timeslot mapping for O(1) vector lookups in energy calculation
   state_.timeslot_to_idx.clear();
@@ -464,11 +471,6 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
       event_states[d] = rng_64();
     }
     state_.zobrist_table.push_back(std::move(event_states));
-  }
-
-  // 4. If Phase 1 failed, exit immediately
-  if (state_.status == SolverStatus::Failed) {
-    return;
   }
 
   // 5. Initialize evolutionary population
@@ -562,14 +564,12 @@ void Solver::generate_viable_domains(const SolverInput &input) {
 
     // High-Agency Solvability Check: Fail-fast if an event has 0 viable options
     if (viable.empty()) {
-      state_.status = SolverStatus::Failed;
-      state_.error_message =
+      throw exceptions::SolvabilityConflictError(
           "Solvability conflict: Event ID " +
           std::to_string(event.event_id.value) +
           " (Subject: " + std::to_string(event.subject_id.value) +
           ") has 0 viable timeslot/room/faculty combinations due to strict "
-          "unary constraints.";
-      return;
+          "unary constraints.");
     }
 
     state_.global_viable_domains[event.event_id] = std::move(viable);
@@ -577,6 +577,25 @@ void Solver::generate_viable_domains(const SolverInput &input) {
 }
 
 SolverOutput Solver::step() {
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    if (state_.status == SolverStatus::Uninitialized) {
+      throw exceptions::SolverUninitializedError(
+          "API usage error: Solver is uninitialized. Please call init() before "
+          "step().");
+    }
+    if (state_.status == SolverStatus::Failed) {
+      throw exceptions::SolvabilityConflictError(state_.error_message);
+    }
+    if (state_.status == SolverStatus::Running) {
+      throw exceptions::SolverRunningError(
+          "Cannot call step() while solver is running in the background.");
+    }
+  }
+  return step_internal();
+}
+
+SolverOutput Solver::step_internal() {
   SolverOutput output;
 
   // ---------------------------------------------------------------------------
@@ -804,7 +823,8 @@ void Solver::start() {
   std::lock_guard<std::mutex> lock(state_mutex_);
   if (state_.status != SolverStatus::Ready &&
       state_.status != SolverStatus::Paused) {
-    return;
+    throw exceptions::SolverNotReadyError(
+        "Cannot start solver: not in Ready or Paused state.");
   }
 
   state_.status = SolverStatus::Running;
@@ -820,9 +840,11 @@ void Solver::start() {
 
 void Solver::pause() {
   std::lock_guard<std::mutex> lock(state_mutex_);
-  if (state_.status == SolverStatus::Running) {
-    pause_requested_ = true;
+  if (state_.status != SolverStatus::Running) {
+    throw exceptions::SolverNotRunningError(
+        "Cannot pause solver: not currently running.");
   }
+  pause_requested_ = true;
 }
 
 void Solver::resume() { start(); }
@@ -855,9 +877,9 @@ void Solver::run_background_loop() {
       break;
     }
 
-    // step() acquires state_mutex_ internally for the full duration.
+    // step_internal() acquires state_mutex_ internally for the full duration.
     // After it returns, we check the committed status.
-    step();
+    step_internal();
 
     {
       std::lock_guard<std::mutex> lock(state_mutex_);

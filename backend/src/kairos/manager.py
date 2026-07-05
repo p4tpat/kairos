@@ -61,11 +61,6 @@ class SolverManager:
             # 2. Configure the C++ solver
             solver.init(input, config)
 
-            # 3. Check for immediate fail-fast CP solvability conflicts
-            progress = solver.get_progress()
-            if progress.status == SolverStatus.Failed:
-                raise ValueError(progress.error_message)
-
             # 4. Register the solver instance
             solver_id = str(uuid.uuid4())
             self.__solvers[solver_id] = solver

@@ -22,8 +22,8 @@ pybind11_add_module(scheduler_core
     src/cpp/solver-io.cpp
 )
 
-# Explicitly enforce C++20 for this pybind11 target to prevent standard degradation
-target_compile_features(scheduler_core PRIVATE cxx_std_20)
+# Explicitly enforce C++23 for this pybind11 target to prevent standard degradation
+target_compile_features(scheduler_core PRIVATE cxx_std_23)
 
 # Link external libraries
 target_link_libraries(scheduler_core PRIVATE ortools::ortools)
