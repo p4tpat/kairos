@@ -1,53 +1,55 @@
-import { useState } from 'react';
-import Sidebar from './components/Sidebar';
-import './App.css';
-import Sections from './pages/Sections';
-import Faculty from './pages/Faculty';
-import Subjects from './pages/Subjects';
-import Rooms from './pages/Rooms'; // Import our new Rooms component layout
-import Dashboard from './pages/Dashboard'; // Import our new Dashboard optimizer component
-import { DataProvider } from './DataContext'; 
+import { useState } from "react";
+import Sidebar from "./components/Sidebar";
+import "./App.css";
+import Sections from "./pages/Sections";
+import Faculty from "./pages/Faculty";
+import Subjects from "./pages/Subjects";
+import Rooms from "./pages/Rooms"; // Import our new Rooms component layout
+import Dashboard from "./pages/Dashboard"; // Import our new Dashboard optimizer component
+import { DataProvider } from "./DataContext";
 
 export default function App() {
-  const [activeView, setActiveView] = useState('Rooms'); // Set default to Rooms for execution evaluation
+  const [activeView, setActiveView] = useState("Rooms"); // Set default to Rooms for execution evaluation
 
   const renderCurrentView = () => {
     switch (activeView) {
-      case 'Dashboard':
+      case "Dashboard":
         return (
-          <div style={{ width: '100%' }}>
+          <div style={{ width: "100%" }}>
             <Dashboard />
           </div>
         );
-      case 'Sections':
+      case "Sections":
         return (
           <div>
             <Sections />
           </div>
         );
-      case 'Subjects':
+      case "Subjects":
         return (
           <div>
             <Subjects />
           </div>
         );
-      case 'Faculty':
+      case "Faculty":
         return (
-          <div style={{ width: '100%' }}>
+          <div style={{ width: "100%" }}>
             <Faculty />
           </div>
         );
-      case 'Rooms':
+      case "Rooms":
         return (
-          <div style={{ width: '100%' }}>
+          <div style={{ width: "100%" }}>
             <Rooms />
           </div>
         );
-      case 'Preferences':
+      case "Preferences":
         return (
           <div>
             <h1 className="view-title">User Preferences</h1>
-            <p className="view-subtitle">Analyze schedule metric distributions and tracking parameters.</p>
+            <p className="view-subtitle">
+              Analyze schedule metric distributions and tracking parameters.
+            </p>
           </div>
         );
       default:
@@ -61,9 +63,7 @@ export default function App() {
         <Sidebar activeView={activeView} setActiveView={setActiveView} />
 
         <main className="content-window">
-          <header className="view-header">
-            {renderCurrentView()}
-          </header>
+          <header className="view-header">{renderCurrentView()}</header>
         </main>
       </div>
     </DataProvider>

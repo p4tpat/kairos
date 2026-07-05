@@ -10,7 +10,17 @@ export default function Modal({ isOpen, onClose, title, children }) {
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{title}</h3>
-          <button style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }} onClick={onClose}>✕</button>
+          <button
+            style={{
+              background: "none",
+              border: "none",
+              fontSize: "1.25rem",
+              cursor: "pointer",
+            }}
+            onClick={onClose}
+          >
+            ✕
+          </button>
         </div>
         <div className="modal-body">
           {children} {}

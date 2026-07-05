@@ -55,7 +55,8 @@ struct SolverConfig {
   size_t population_size = 50;
   uint32_t max_generations = 1000;
 
-  // Penalty escalation: lambda(g) = lambda_initial + (lambda_max - lambda_initial) * (g/G_max)^lambda_exponent
+  // Penalty escalation: lambda(g) = lambda_initial + (lambda_max -
+  // lambda_initial) * (g/G_max)^lambda_exponent
   double lambda_initial = 100.0;
   double lambda_max = 10000.0;
   double lambda_exponent = 2.0;
@@ -84,7 +85,8 @@ public:
   }
 
   // Ingests raw input, validates, and runs Phase 1 CP precomputations
-  void init(const SolverInput &input, const SolverConfig &config = SolverConfig{});
+  void init(const SolverInput &input,
+            const SolverConfig &config = SolverConfig{});
 
   // Runs a single generation step synchronously
   SolverOutput step();
@@ -113,7 +115,7 @@ private:
   SolverInput input_; // Local copy of problem definition (immutable after init)
   SolverConfig config_; // Algorithm tuning parameters (immutable after init)
   std::vector<Chromosome> population_; // Active evolutionary population
-  mutable std::mt19937 rng_; // Local random number generator
+  mutable std::mt19937 rng_;           // Local random number generator
 
   // Concurrency controls
   mutable std::mutex state_mutex_;

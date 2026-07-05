@@ -1,6 +1,35 @@
 # Root devenv configuration
-{ config, ... }: {
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
+{
   # Settings are imported composably from backend/devenv.nix and frontend/devenv.nix
+
+  # Enable delta pager for git
+  delta.enable = true;
+
+  # Configure git-hooks with formatters
+  git-hooks.hooks = {
+    nixfmt.enable = true;
+    ruff-format.enable = true;
+    clang-format = {
+      enable = true;
+      types_or = lib.mkForce [
+        "c"
+        "c++"
+      ];
+    };
+    prettier = {
+      enable = true;
+      excludes = [
+        "package-lock.json"
+        "node_modules"
+      ];
+    };
+  };
 
   # Helper scripts exposed to the shell
   scripts = {
@@ -26,6 +55,12 @@
   };
 
   # Compose task DAG dependencies
-  tasks."project:clean".after = [ "backend:clean" "frontend:clean" ];
-  tasks."project:init".after = [ "frontend:install" "backend:compile" ];
+  tasks."project:clean".after = [
+    "backend:clean"
+    "frontend:clean"
+  ];
+  tasks."project:init".after = [
+    "frontend:install"
+    "backend:compile"
+  ];
 }

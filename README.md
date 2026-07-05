@@ -8,9 +8,9 @@ Kairos is a high-performance, hybrid-polyglot class scheduling system designed t
 
 Kairos splits responsibilities across language boundaries to achieve maximum performance and high developer velocity:
 
-*   **API & Web Layer (Python / FastAPI):** Handles HTTP routing, JSON serialization, database management, and asynchronous client communication.
-*   **Algorithmic Core (C++23):** Implements a high-performance optimization engine (Constraint Programming via Google OR-Tools, Genetic Algorithms, and Simulated Annealing).
-*   **FFI Bridge (`pybind11`):** Seamlessly bridges the two environments, executing intensive mathematical loops outside the Python Global Interpreter Lock (GIL) via a native C++ worker thread pool to keep the web API fully responsive.
+- **API & Web Layer (Python / FastAPI):** Handles HTTP routing, JSON serialization, database management, and asynchronous client communication.
+- **Algorithmic Core (C++23):** Implements a high-performance optimization engine (Constraint Programming via Google OR-Tools, Genetic Algorithms, and Simulated Annealing).
+- **FFI Bridge (`pybind11`):** Seamlessly bridges the two environments, executing intensive mathematical loops outside the Python Global Interpreter Lock (GIL) via a native C++ worker thread pool to keep the web API fully responsive.
 
 For detailed architectural justifications, refer to [ADR 001: Backend Architecture](specs/ADR_001_Backend_Architecture.md).
 
@@ -25,14 +25,14 @@ graph LR
         FFI[pybind11 FFI Bridge]
         Core[C++ Optimization Engine]
         ThreadPool[C++ Thread Pool]
-        
+
         API -->|SolverInput| FFI
         FFI -->|Task Dispatch| ThreadPool
         ThreadPool -->|Google OR-Tools / GA / SA| Core
         Core -->|SolverOutput| FFI
         FFI -->|Serialize JSON| API
     end
-    
+
     UI <-->|HTTP / REST| API
 ```
 
@@ -73,10 +73,13 @@ We use **devenv** to manage the development environment. It guarantees reproduci
 ### 1. Environment Setup
 
 If you have [devenv](https://devenv.sh/) installed, simply run:
+
 ```bash
 devenv shell
 ```
+
 This automatically activates the unified shell containing:
+
 - **C++ Tools:** CMake, Ninja, G++, `pkg-config`
 - **C++ Libraries:** Google OR-Tools, Eigen, GLPK, CBC, CLP, RE2
 - **Python:** Python 3.11+ preloaded with `uv`
@@ -90,31 +93,36 @@ This automatically activates the unified shell containing:
 ### 2. Initialization & Cleanup (Shell Shortcuts)
 
 Inside your devenv shell, you can use these shortcuts to manage your environment:
-*   **Initialize environment:** `init` (installs frontend `node_modules` and builds backend C++ module).
-*   **Clean build artifacts:** `clean` (removes backend C++ build directory, python caches, and frontend build outputs).
+
+- **Initialize environment:** `init` (installs frontend `node_modules` and builds backend C++ module).
+- **Clean build artifacts:** `clean` (removes backend C++ build directory, python caches, and frontend build outputs).
 
 ---
 
 ### 3. Compiling the C++ Extension Module
 
 To build and compile the native C++ FFI module (`scheduler_core`) manually and register it in editable mode inside your virtual environment, run the devenv script shortcut:
+
 ```bash
 compile-core
 ```
-*(Under the hood, this executes `cd backend && uv pip install -e .`)*
+
+_(Under the hood, this executes `cd backend && uv pip install -e .`)_
 
 ---
 
 ### 4. Running the Development Servers
 
 You can start both frontend and backend development servers concurrently with:
+
 ```bash
 devenv up
 ```
 
 Alternatively, you can run them manually in the foreground inside your devenv shell:
-*   **Run Backend:** `run-backend` (executes `uvicorn kairos.main:app` out of `backend/`)
-*   **Run Frontend:** `run-frontend` (executes `npm run dev` out of `frontend/`)
+
+- **Run Backend:** `run-backend` (executes `uvicorn kairos.main:app` out of `backend/`)
+- **Run Frontend:** `run-frontend` (executes `npm run dev` out of `frontend/`)
 
 The web UI will be available at [http://localhost:5173](http://localhost:5173) and the backend API at [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
@@ -123,6 +131,7 @@ The web UI will be available at [http://localhost:5173](http://localhost:5173) a
 ### 4. Verifying the Installation
 
 Verify the API and the FFI C++ engine connection by making a quick POST request:
+
 ```bash
 curl -X POST "http://127.0.0.1:8000/solvers" -H "Content-Type: application/json" -d '{
   "timeslots": [1, 2, 3],
@@ -138,5 +147,6 @@ curl -X POST "http://127.0.0.1:8000/solvers" -H "Content-Type: application/json"
 ## 📘 API Documentation
 
 Once the backend is running, you can explore the interactive API documentation at:
+
 - **Swagger UI:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 - **ReDoc:** [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)

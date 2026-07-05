@@ -1,526 +1,614 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kairos — Development Gantt Chart</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0a0e17;
+        --surface: #111827;
+        --surface2: #1a2234;
+        --border: #1e293b;
+        --text: #e2e8f0;
+        --text-dim: #94a3b8;
+        --text-muted: #64748b;
 
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kairos — Development Gantt Chart</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --bg: #0a0e17;
-      --surface: #111827;
-      --surface2: #1a2234;
-      --border: #1e293b;
-      --text: #e2e8f0;
-      --text-dim: #94a3b8;
-      --text-muted: #64748b;
-
-      --phase1: #6366f1;
-      --phase2: #8b5cf6;
-      --phase3: #ec4899;
-      --phase4: #f43f5e;
-      --phase5: #f97316;
-      --phase6: #eab308;
-      --phase7: #22c55e;
-      --phase8: #06b6d4;
-      --done: #22c55e;
-    }
-
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
-    body {
-      font-family: 'Inter', system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      overflow-x: auto;
-    }
-
-    .header {
-      padding: 2rem 2.5rem 1.5rem;
-      border-bottom: 1px solid var(--border);
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, transparent 60%);
-    }
-
-    .header h1 {
-      font-size: 1.6rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      background: linear-gradient(135deg, #818cf8, #c084fc);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .header p {
-      color: var(--text-dim);
-      font-size: 0.85rem;
-      margin-top: 0.3rem;
-    }
-
-    .meta-bar {
-      display: flex;
-      gap: 2rem;
-      padding: 1rem 2.5rem;
-      border-bottom: 1px solid var(--border);
-      background: var(--surface);
-      font-size: 0.78rem;
-      flex-wrap: wrap;
-    }
-
-    .meta-item {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      color: var(--text-dim);
-    }
-
-    .meta-item strong {
-      color: var(--text);
-      font-weight: 600;
-    }
-
-    .legend {
-      display: flex;
-      gap: 1rem;
-      padding: 0.8rem 2.5rem;
-      border-bottom: 1px solid var(--border);
-      flex-wrap: wrap;
-      font-size: 0.72rem;
-    }
-
-    .legend-item {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      color: var(--text-dim);
-    }
-
-    .legend-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
-      flex-shrink: 0;
-    }
-
-    .chart-container {
-      padding: 1rem 2.5rem 3rem;
-      overflow-x: auto;
-    }
-
-    .gantt {
-      display: grid;
-      grid-template-columns: 320px 1fr;
-      min-width: 1000px;
-      font-size: 0.78rem;
-    }
-
-    .week-cell {
-      flex: 1;
-      text-align: center;
-      padding: 0.5rem 0;
-      color: var(--text-muted);
-      font-weight: 500;
-      font-size: 0.72rem;
-      border-bottom: 1px solid var(--border);
-      border-right: 1px solid rgba(30, 41, 59, 0.5);
-      min-width: 68px;
-    }
-
-    .week-cell:last-child {
-      border-right: none;
-    }
-
-    .label-corner {
-      grid-column: 1;
-      padding: 0.5rem 1rem;
-      font-weight: 600;
-      color: var(--text-muted);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .row-label {
-      padding: 0.45rem 1rem;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      white-space: nowrap;
-      transition: background 0.15s;
-    }
-
-    .row-label.phase-header {
-      background: var(--surface2);
-      font-weight: 600;
-      color: var(--text);
-      padding-left: 0.75rem;
-      font-size: 0.8rem;
-    }
-
-    .row-label.task {
-      padding-left: 2rem;
-      color: var(--text-dim);
-      font-size: 0.75rem;
-    }
-
-    .row-label.milestone-row {
-      background: rgba(251, 191, 36, 0.05);
-      padding-left: 2.5rem;
-      color: #fbbf24;
-      font-weight: 500;
-      font-size: 0.72rem;
-    }
-
-    .phase-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 2px;
-      flex-shrink: 0;
-    }
-
-    .assignee {
-      margin-left: auto;
-      font-size: 0.65rem;
-      color: var(--text-muted);
-      background: var(--surface2);
-      padding: 0.15rem 0.5rem;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-    }
-
-    .status {
-      font-size: 0.6rem;
-      padding: 0.1rem 0.4rem;
-      border-radius: 8px;
-      font-weight: 600;
-      margin-left: 0.4rem;
-    }
-
-    .status.done {
-      background: rgba(34, 197, 94, 0.15);
-      color: #4ade80;
-    }
-
-    .status.wip {
-      background: rgba(251, 191, 36, 0.15);
-      color: #fbbf24;
-    }
-
-    .row-bars {
-      position: relative;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      transition: background 0.15s;
-    }
-
-    .bar {
-      position: absolute;
-      height: 18px;
-      border-radius: 4px;
-      opacity: 0.85;
-      transition: opacity 0.2s, transform 0.2s;
-      cursor: default;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.6rem;
-      font-weight: 600;
-      color: rgba(255, 255, 255, 0.9);
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-    }
-
-    .bar:hover {
-      opacity: 1;
-      transform: scaleY(1.3);
-      z-index: 10;
-    }
-
-    .bar.phase-bar {
-      height: 22px;
-      opacity: 0.3;
-      border-radius: 5px;
-    }
-
-    .bar.completed {
-      background-image: repeating-linear-gradient(-45deg, transparent, transparent 3px, rgba(255, 255, 255, 0.1) 3px, rgba(255, 255, 255, 0.1) 6px) !important;
-    }
-
-    .ms-diamond {
-      position: absolute;
-      width: 12px;
-      height: 12px;
-      background: #fbbf24;
-      transform: rotate(45deg);
-      border-radius: 2px;
-      box-shadow: 0 0 8px rgba(251, 191, 36, 0.35);
-      top: calc(50% - 6px);
-    }
-
-    @media print {
-      html, body {
-        background: #0a0e17 !important;
-        -webkit-print-color-adjust: exact !important;
-        print-color-adjust: exact !important;
-        width: 1450px !important;
-        height: 1750px !important;
-        overflow: hidden !important;
+        --phase1: #6366f1;
+        --phase2: #8b5cf6;
+        --phase3: #ec4899;
+        --phase4: #f43f5e;
+        --phase5: #f97316;
+        --phase6: #eab308;
+        --phase7: #22c55e;
+        --phase8: #06b6d4;
+        --done: #22c55e;
       }
-      @page {
-        size: 1450px 1750px;
+
+      * {
         margin: 0;
+        padding: 0;
+        box-sizing: border-box;
       }
+
+      body {
+        font-family: "Inter", system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        overflow-x: auto;
+      }
+
+      .header {
+        padding: 2rem 2.5rem 1.5rem;
+        border-bottom: 1px solid var(--border);
+        background: linear-gradient(
+          135deg,
+          rgba(99, 102, 241, 0.08) 0%,
+          transparent 60%
+        );
+      }
+
+      .header h1 {
+        font-size: 1.6rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        background: linear-gradient(135deg, #818cf8, #c084fc);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+
+      .header p {
+        color: var(--text-dim);
+        font-size: 0.85rem;
+        margin-top: 0.3rem;
+      }
+
+      .meta-bar {
+        display: flex;
+        gap: 2rem;
+        padding: 1rem 2.5rem;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+        font-size: 0.78rem;
+        flex-wrap: wrap;
+      }
+
+      .meta-item {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        color: var(--text-dim);
+      }
+
+      .meta-item strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .legend {
+        display: flex;
+        gap: 1rem;
+        padding: 0.8rem 2.5rem;
+        border-bottom: 1px solid var(--border);
+        flex-wrap: wrap;
+        font-size: 0.72rem;
+      }
+
+      .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        color: var(--text-dim);
+      }
+
+      .legend-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 3px;
+        flex-shrink: 0;
+      }
+
       .chart-container {
-        padding: 2rem !important;
-        overflow: hidden !important;
+        padding: 1rem 2.5rem 3rem;
+        overflow-x: auto;
       }
+
       .gantt {
-        width: 1400px !important;
-        min-width: 1400px !important;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
+        display: grid;
+        grid-template-columns: 320px 1fr;
+        min-width: 1000px;
+        font-size: 0.78rem;
       }
+
       .week-cell {
-        min-width: 90px !important;
-        width: 90px !important;
+        flex: 1;
+        text-align: center;
+        padding: 0.5rem 0;
+        color: var(--text-muted);
+        font-weight: 500;
+        font-size: 0.72rem;
+        border-bottom: 1px solid var(--border);
+        border-right: 1px solid rgba(30, 41, 59, 0.5);
+        min-width: 68px;
       }
-    }
-  </style>
-</head>
 
-<body>
-
-  <div class="header">
-    <h1>⏳ Kairos — Development Gantt Chart</h1>
-    <p>AI-Optimized Class Scheduling System · Hybrid Memetic Architecture · 12-Week Plan</p>
-  </div>
-
-  <div class="meta-bar">
-    <div class="meta-item">📅 <strong>Start:</strong> Week 1 (May 1, 2026)</div>
-    <div class="meta-item">🏁 <strong>Target:</strong> Week 12 (Jul 24, 2026)</div>
-    <div class="meta-item">👥 <strong>Team:</strong> Owen · Karel · Angel</div>
-    <div class="meta-item">📍 <strong>Current:</strong> Week 6</div>
-  </div>
-
-  <div class="legend" id="legend"></div>
-
-  <div class="chart-container">
-    <div class="gantt" id="gantt"></div>
-  </div>
-
-  <script>
-    const TOTAL_WEEKS = 12;
-    const START_DATE = new Date(2026, 4, 1); // May 1, 2026
-
-    const phases = [
-      { id: 'p0', name: 'Phase 0: Planning & Proposal', color: 'var(--phase1)' },
-      { id: 'p1', name: 'Phase 1: Foundation & Scaffold', color: 'var(--phase2)' },
-      { id: 'p3', name: 'Phase 2: C++ Algorithmic Core', color: 'var(--phase3)' },
-      { id: 'p2', name: 'Phase 3: Backend CRUD & DB', color: 'var(--phase4)' },
-      { id: 'p4', name: 'Phase 4: Generation Engine', color: 'var(--phase5)' },
-      { id: 'p5', name: 'Phase 5: Frontend — Admin', color: 'var(--phase6)' },
-      { id: 'p6', name: 'Phase 6: Frontend — Roles & Prefs', color: 'var(--phase7)' },
-      { id: 'p7', name: 'Phase 7: Integration & Testing', color: 'var(--phase8)' },
-      { id: 'p8', name: 'Phase 8: Polish & Defense Prep', color: '#3b82f6' },
-    ];
-
-    // status: 'done' | 'wip' | null
-    // [phaseId, taskName, startWeek, endWeek, assignee, status]
-    const tasks = [
-      // Phase 0 (W1-2) — Planning, thesis writing, specs
-      ['p0', null, 1, 2, null, null],
-      ['p0', 'Thesis proposal + formal spec', 1, 2, 'All', 'done'],
-      ['p0', 'System design (data models, endpoints)', 1, 2, 'Karel', 'done'],
-      ['p0', 'C++ function specs for Owen', 1, 2, 'Karel', 'done'],
-
-      // Phase 1 (W3) — Karel commits May 20
-      ['p1', null, 3, 3, null, null],
-      ['p1', 'Nix devshell + build pipeline', 3, 3, 'Karel', 'done'],
-      ['p1', 'C++/Python project structure + CMake', 3, 3, 'Karel', 'done'],
-      ['p1', 'pybind11 FFI stub + verification', 3, 3, 'Karel', 'done'],
-      ['p1', 'README + dev setup docs', 3, 3, 'Karel', 'done'],
-
-      // Phase 2: C++ Core (W4-5) — Owen commit May 29
-      ['p3', null, 4, 7, null, null],
-      ['p3', 'CP: Domain reduction functions (3.1.x)', 4, 5, 'Owen', 'done'],
-      ['p3', 'GA: Penalty + energy functions (3.2.x)', 4, 5, 'Owen', 'done'],
-      ['p3', 'SA: Metropolis + cooling (3.3.x)', 4, 5, 'Owen', 'done'],
-      ['p3', 'Orchestrator: population loop + driver', 6, 7, 'Owen', null],
-      ['p3', 'pybind11 bridge: expose engine to Python', 7, 7, 'Karel + Owen', null],
-
-      // Phase 3: Backend (W6-8)
-      ['p2', null, 6, 8, null, null],
-      ['p2', 'SQLite schema + migrations', 6, 6, 'Karel', null],
-      ['p2', 'ORM models (all entities)', 6, 7, 'Karel', null],
-      ['p2', 'CRUD: Faculty, Rooms, Subjects, Categories', 7, 8, 'Karel', null],
-      ['p2', 'CRUD: Sections, Students, Timeslots', 7, 8, 'Karel', null],
-      ['p2', 'Preference submission endpoints', 8, 8, 'Karel', null],
-
-      // Phase 4: Generation Engine (W8-9)
-      ['p4', null, 8, 9, null, null],
-      ['p4', '/generate endpoint + thread pool', 8, 9, 'Karel + Owen', null],
-      ['p4', 'Real-time status polling', 9, 9, 'Karel', null],
-      ['p4', 'Result storage + retrieval endpoints', 9, 9, 'Karel', null],
-
-      // Phase 5: Frontend Admin (W6-10)
-      ['p5', null, 6, 10, null, null],
-      ['p5', 'React project init + design tokens', 6, 6, 'Angel', null],
-      ['p5', 'Auth + login / role routing', 6, 7, 'Angel', null],
-      ['p5', 'Data management pages (all CRUD)', 7, 8, 'Angel', null],
-      ['p5', 'Dashboard + pipeline control UI', 9, 9, 'Angel', null],
-      ['p5', 'Timetable matrix visualization', 9, 10, 'Angel', null],
-
-      // Phase 6: Frontend Roles (W10-11)
-      ['p6', null, 10, 11, null, null],
-      ['p6', 'Faculty preference form + schedule view', 10, 10, 'Angel', null],
-      ['p6', 'Student preference form + schedule view', 10, 11, 'Angel', null],
-
-      // Phase 7: Testing (W10-12)
-      ['p7', null, 10, 12, null, null],
-      ['p7', 'Unit tests: C++ core functions', 10, 10, 'Owen', null],
-      ['p7', 'Unit tests: API endpoints', 10, 11, 'Karel', null],
-      ['p7', 'Synthetic dataset + benchmarking', 11, 11, 'Karel + Owen', null],
-      ['p7', 'End-to-end integration tests', 11, 12, 'All', null],
-
-      // Phase 8: Polish (W11-12)
-      ['p8', null, 11, 12, null, null],
-      ['p8', 'UI/UX polish + responsive fixes', 11, 12, 'Angel', null],
-      ['p8', 'Documentation + user manual', 12, 12, 'All', null],
-      ['p8', 'Defense slides + demo preparation', 12, 12, 'All', null],
-    ];
-
-    const milestones = [
-      [2, '✅ Proposal & Specs (W1-2)'],
-      [3, '✅ Scaffold Ready (May 20)'],
-      [5, '✅ C++ Core Functions (May 29)'],
-      [8, '⬜ Backend API Complete'],
-      [9, '⬜ Full-Stack Integrated'],
-      [12, '🎓 Defense Ready'],
-    ];
-
-    // ── Legend ──
-    const legendEl = document.getElementById('legend');
-    phases.forEach(p => {
-      const d = document.createElement('div');
-      d.className = 'legend-item';
-      d.innerHTML = `<span class="legend-dot" style="background:${p.color}"></span>${p.name}`;
-      legendEl.appendChild(d);
-    });
-    ['✅ Done', '🔶 In Progress', '◆ Milestone'].forEach(t => {
-      const d = document.createElement('div');
-      d.className = 'legend-item';
-      d.innerHTML = t;
-      legendEl.appendChild(d);
-    });
-
-    // ── Chart ──
-    const gantt = document.getElementById('gantt');
-
-    const corner = document.createElement('div');
-    corner.className = 'label-corner';
-    corner.textContent = 'Task';
-    gantt.appendChild(corner);
-
-    const weekRow = document.createElement('div');
-    weekRow.style.cssText = 'grid-column:2;display:flex';
-    for (let w = 1; w <= TOTAL_WEEKS; w++) {
-      const d = new Date(START_DATE);
-      d.setDate(d.getDate() + (w - 1) * 7);
-      const cell = document.createElement('div');
-      cell.className = 'week-cell';
-      cell.innerHTML = `W${w}<br><span style="font-size:0.6rem;color:var(--text-muted)">${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>`;
-      weekRow.appendChild(cell);
-    }
-    gantt.appendChild(weekRow);
-
-    // Rows
-    tasks.forEach(([phaseId, taskName, sW, eW, assignee, status]) => {
-      const phase = phases.find(p => p.id === phaseId);
-      const isPhase = taskName === null;
-
-      const label = document.createElement('div');
-      label.className = `row-label ${isPhase ? 'phase-header' : 'task'}`;
-      if (isPhase) {
-        label.innerHTML = `<span class="phase-dot" style="background:${phase.color}"></span>${phase.name}`;
-      } else {
-        let html = taskName;
-        if (status === 'done') html += '<span class="status done">DONE</span>';
-        else if (status === 'wip') html += '<span class="status wip">WIP</span>';
-        if (assignee) html += `<span class="assignee">${assignee}</span>`;
-        label.innerHTML = html;
+      .week-cell:last-child {
+        border-right: none;
       }
-      gantt.appendChild(label);
 
-      const barsDiv = document.createElement('div');
-      barsDiv.className = 'row-bars';
-      barsDiv.style.cssText = `position:relative;min-height:${isPhase ? '30px' : '28px'}`;
+      .label-corner {
+        grid-column: 1;
+        padding: 0.5rem 1rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
 
-      const bar = document.createElement('div');
-      bar.className = `bar ${isPhase ? 'phase-bar' : ''} ${status === 'done' ? 'completed' : ''}`;
-      bar.style.left = `${((sW - 1) / TOTAL_WEEKS) * 100}%`;
-      bar.style.width = `${((eW - sW + 1) / TOTAL_WEEKS) * 100}%`;
-      bar.style.background = isPhase
-        ? `linear-gradient(90deg, ${phase.color}, ${phase.color}88)`
-        : `linear-gradient(90deg, ${phase.color}cc, ${phase.color}88)`;
-      if (!isPhase) bar.textContent = `W${sW}–W${eW}`;
-      bar.title = `${isPhase ? phase.name : taskName} (W${sW}–W${eW})${assignee ? ' — ' + assignee : ''}`;
-      barsDiv.appendChild(bar);
-      gantt.appendChild(barsDiv);
-    });
+      .row-label {
+        padding: 0.45rem 1rem;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        white-space: nowrap;
+        transition: background 0.15s;
+      }
 
-    // ── TODAY line ──
-    const todayDate = new Date();
-    const weeksElapsed = (todayDate - START_DATE) / (7 * 24 * 60 * 60 * 1000);
-    if (weeksElapsed >= 0 && weeksElapsed <= TOTAL_WEEKS) {
-      const pct = (weeksElapsed / TOTAL_WEEKS) * 100;
-      document.querySelectorAll('.row-bars').forEach(rb => {
-        const line = document.createElement('div');
-        line.style.cssText = `position:absolute;top:0;bottom:0;width:2px;background:#f43f5e;z-index:8;pointer-events:none;left:${pct}%`;
-        rb.appendChild(line);
+      .row-label.phase-header {
+        background: var(--surface2);
+        font-weight: 600;
+        color: var(--text);
+        padding-left: 0.75rem;
+        font-size: 0.8rem;
+      }
+
+      .row-label.task {
+        padding-left: 2rem;
+        color: var(--text-dim);
+        font-size: 0.75rem;
+      }
+
+      .row-label.milestone-row {
+        background: rgba(251, 191, 36, 0.05);
+        padding-left: 2.5rem;
+        color: #fbbf24;
+        font-weight: 500;
+        font-size: 0.72rem;
+      }
+
+      .phase-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+
+      .assignee {
+        margin-left: auto;
+        font-size: 0.65rem;
+        color: var(--text-muted);
+        background: var(--surface2);
+        padding: 0.15rem 0.5rem;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+      }
+
+      .status {
+        font-size: 0.6rem;
+        padding: 0.1rem 0.4rem;
+        border-radius: 8px;
+        font-weight: 600;
+        margin-left: 0.4rem;
+      }
+
+      .status.done {
+        background: rgba(34, 197, 94, 0.15);
+        color: #4ade80;
+      }
+
+      .status.wip {
+        background: rgba(251, 191, 36, 0.15);
+        color: #fbbf24;
+      }
+
+      .row-bars {
+        position: relative;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        transition: background 0.15s;
+      }
+
+      .bar {
+        position: absolute;
+        height: 18px;
+        border-radius: 4px;
+        opacity: 0.85;
+        transition:
+          opacity 0.2s,
+          transform 0.2s;
+        cursor: default;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.6rem;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.9);
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+      }
+
+      .bar:hover {
+        opacity: 1;
+        transform: scaleY(1.3);
+        z-index: 10;
+      }
+
+      .bar.phase-bar {
+        height: 22px;
+        opacity: 0.3;
+        border-radius: 5px;
+      }
+
+      .bar.completed {
+        background-image: repeating-linear-gradient(
+          -45deg,
+          transparent,
+          transparent 3px,
+          rgba(255, 255, 255, 0.1) 3px,
+          rgba(255, 255, 255, 0.1) 6px
+        ) !important;
+      }
+
+      .ms-diamond {
+        position: absolute;
+        width: 12px;
+        height: 12px;
+        background: #fbbf24;
+        transform: rotate(45deg);
+        border-radius: 2px;
+        box-shadow: 0 0 8px rgba(251, 191, 36, 0.35);
+        top: calc(50% - 6px);
+      }
+
+      @media print {
+        html,
+        body {
+          background: #0a0e17 !important;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+          width: 1450px !important;
+          height: 1750px !important;
+          overflow: hidden !important;
+        }
+        @page {
+          size: 1450px 1750px;
+          margin: 0;
+        }
+        .chart-container {
+          padding: 2rem !important;
+          overflow: hidden !important;
+        }
+        .gantt {
+          width: 1400px !important;
+          min-width: 1400px !important;
+          page-break-inside: avoid !important;
+          break-inside: avoid !important;
+        }
+        .week-cell {
+          min-width: 90px !important;
+          width: 90px !important;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="header">
+      <h1>⏳ Kairos — Development Gantt Chart</h1>
+      <p>
+        AI-Optimized Class Scheduling System · Hybrid Memetic Architecture ·
+        12-Week Plan
+      </p>
+    </div>
+
+    <div class="meta-bar">
+      <div class="meta-item">
+        📅 <strong>Start:</strong> Week 1 (May 1, 2026)
+      </div>
+      <div class="meta-item">
+        🏁 <strong>Target:</strong> Week 12 (Jul 24, 2026)
+      </div>
+      <div class="meta-item">
+        👥 <strong>Team:</strong> Owen · Karel · Angel
+      </div>
+      <div class="meta-item">📍 <strong>Current:</strong> Week 6</div>
+    </div>
+
+    <div class="legend" id="legend"></div>
+
+    <div class="chart-container">
+      <div class="gantt" id="gantt"></div>
+    </div>
+
+    <script>
+      const TOTAL_WEEKS = 12;
+      const START_DATE = new Date(2026, 4, 1); // May 1, 2026
+
+      const phases = [
+        {
+          id: "p0",
+          name: "Phase 0: Planning & Proposal",
+          color: "var(--phase1)",
+        },
+        {
+          id: "p1",
+          name: "Phase 1: Foundation & Scaffold",
+          color: "var(--phase2)",
+        },
+        {
+          id: "p3",
+          name: "Phase 2: C++ Algorithmic Core",
+          color: "var(--phase3)",
+        },
+        {
+          id: "p2",
+          name: "Phase 3: Backend CRUD & DB",
+          color: "var(--phase4)",
+        },
+        {
+          id: "p4",
+          name: "Phase 4: Generation Engine",
+          color: "var(--phase5)",
+        },
+        { id: "p5", name: "Phase 5: Frontend — Admin", color: "var(--phase6)" },
+        {
+          id: "p6",
+          name: "Phase 6: Frontend — Roles & Prefs",
+          color: "var(--phase7)",
+        },
+        {
+          id: "p7",
+          name: "Phase 7: Integration & Testing",
+          color: "var(--phase8)",
+        },
+        { id: "p8", name: "Phase 8: Polish & Defense Prep", color: "#3b82f6" },
+      ];
+
+      // status: 'done' | 'wip' | null
+      // [phaseId, taskName, startWeek, endWeek, assignee, status]
+      const tasks = [
+        // Phase 0 (W1-2) — Planning, thesis writing, specs
+        ["p0", null, 1, 2, null, null],
+        ["p0", "Thesis proposal + formal spec", 1, 2, "All", "done"],
+        ["p0", "System design (data models, endpoints)", 1, 2, "Karel", "done"],
+        ["p0", "C++ function specs for Owen", 1, 2, "Karel", "done"],
+
+        // Phase 1 (W3) — Karel commits May 20
+        ["p1", null, 3, 3, null, null],
+        ["p1", "Nix devshell + build pipeline", 3, 3, "Karel", "done"],
+        ["p1", "C++/Python project structure + CMake", 3, 3, "Karel", "done"],
+        ["p1", "pybind11 FFI stub + verification", 3, 3, "Karel", "done"],
+        ["p1", "README + dev setup docs", 3, 3, "Karel", "done"],
+
+        // Phase 2: C++ Core (W4-5) — Owen commit May 29
+        ["p3", null, 4, 7, null, null],
+        ["p3", "CP: Domain reduction functions (3.1.x)", 4, 5, "Owen", "done"],
+        ["p3", "GA: Penalty + energy functions (3.2.x)", 4, 5, "Owen", "done"],
+        ["p3", "SA: Metropolis + cooling (3.3.x)", 4, 5, "Owen", "done"],
+        ["p3", "Orchestrator: population loop + driver", 6, 7, "Owen", null],
+        [
+          "p3",
+          "pybind11 bridge: expose engine to Python",
+          7,
+          7,
+          "Karel + Owen",
+          null,
+        ],
+
+        // Phase 3: Backend (W6-8)
+        ["p2", null, 6, 8, null, null],
+        ["p2", "SQLite schema + migrations", 6, 6, "Karel", null],
+        ["p2", "ORM models (all entities)", 6, 7, "Karel", null],
+        [
+          "p2",
+          "CRUD: Faculty, Rooms, Subjects, Categories",
+          7,
+          8,
+          "Karel",
+          null,
+        ],
+        ["p2", "CRUD: Sections, Students, Timeslots", 7, 8, "Karel", null],
+        ["p2", "Preference submission endpoints", 8, 8, "Karel", null],
+
+        // Phase 4: Generation Engine (W8-9)
+        ["p4", null, 8, 9, null, null],
+        ["p4", "/generate endpoint + thread pool", 8, 9, "Karel + Owen", null],
+        ["p4", "Real-time status polling", 9, 9, "Karel", null],
+        ["p4", "Result storage + retrieval endpoints", 9, 9, "Karel", null],
+
+        // Phase 5: Frontend Admin (W6-10)
+        ["p5", null, 6, 10, null, null],
+        ["p5", "React project init + design tokens", 6, 6, "Angel", null],
+        ["p5", "Auth + login / role routing", 6, 7, "Angel", null],
+        ["p5", "Data management pages (all CRUD)", 7, 8, "Angel", null],
+        ["p5", "Dashboard + pipeline control UI", 9, 9, "Angel", null],
+        ["p5", "Timetable matrix visualization", 9, 10, "Angel", null],
+
+        // Phase 6: Frontend Roles (W10-11)
+        ["p6", null, 10, 11, null, null],
+        [
+          "p6",
+          "Faculty preference form + schedule view",
+          10,
+          10,
+          "Angel",
+          null,
+        ],
+        [
+          "p6",
+          "Student preference form + schedule view",
+          10,
+          11,
+          "Angel",
+          null,
+        ],
+
+        // Phase 7: Testing (W10-12)
+        ["p7", null, 10, 12, null, null],
+        ["p7", "Unit tests: C++ core functions", 10, 10, "Owen", null],
+        ["p7", "Unit tests: API endpoints", 10, 11, "Karel", null],
+        [
+          "p7",
+          "Synthetic dataset + benchmarking",
+          11,
+          11,
+          "Karel + Owen",
+          null,
+        ],
+        ["p7", "End-to-end integration tests", 11, 12, "All", null],
+
+        // Phase 8: Polish (W11-12)
+        ["p8", null, 11, 12, null, null],
+        ["p8", "UI/UX polish + responsive fixes", 11, 12, "Angel", null],
+        ["p8", "Documentation + user manual", 12, 12, "All", null],
+        ["p8", "Defense slides + demo preparation", 12, 12, "All", null],
+      ];
+
+      const milestones = [
+        [2, "✅ Proposal & Specs (W1-2)"],
+        [3, "✅ Scaffold Ready (May 20)"],
+        [5, "✅ C++ Core Functions (May 29)"],
+        [8, "⬜ Backend API Complete"],
+        [9, "⬜ Full-Stack Integrated"],
+        [12, "🎓 Defense Ready"],
+      ];
+
+      // ── Legend ──
+      const legendEl = document.getElementById("legend");
+      phases.forEach((p) => {
+        const d = document.createElement("div");
+        d.className = "legend-item";
+        d.innerHTML = `<span class="legend-dot" style="background:${p.color}"></span>${p.name}`;
+        legendEl.appendChild(d);
       });
-      const first = document.querySelector('.row-bars');
-      if (first) {
-        const lbl = document.createElement('div');
-        lbl.style.cssText = `position:absolute;top:-1px;left:calc(${pct}% + 4px);font-size:0.55rem;font-weight:700;color:#f43f5e;letter-spacing:0.05em;z-index:9`;
-        lbl.textContent = 'TODAY';
-        first.appendChild(lbl);
+      ["✅ Done", "🔶 In Progress", "◆ Milestone"].forEach((t) => {
+        const d = document.createElement("div");
+        d.className = "legend-item";
+        d.innerHTML = t;
+        legendEl.appendChild(d);
+      });
+
+      // ── Chart ──
+      const gantt = document.getElementById("gantt");
+
+      const corner = document.createElement("div");
+      corner.className = "label-corner";
+      corner.textContent = "Task";
+      gantt.appendChild(corner);
+
+      const weekRow = document.createElement("div");
+      weekRow.style.cssText = "grid-column:2;display:flex";
+      for (let w = 1; w <= TOTAL_WEEKS; w++) {
+        const d = new Date(START_DATE);
+        d.setDate(d.getDate() + (w - 1) * 7);
+        const cell = document.createElement("div");
+        cell.className = "week-cell";
+        cell.innerHTML = `W${w}<br><span style="font-size:0.6rem;color:var(--text-muted)">${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>`;
+        weekRow.appendChild(cell);
       }
-    }
+      gantt.appendChild(weekRow);
 
-    // ── Milestones ──
-    milestones.forEach(([week, text]) => {
-      const label = document.createElement('div');
-      label.className = 'row-label milestone-row';
-      label.innerHTML = `◆ ${text}`;
-      gantt.appendChild(label);
+      // Rows
+      tasks.forEach(([phaseId, taskName, sW, eW, assignee, status]) => {
+        const phase = phases.find((p) => p.id === phaseId);
+        const isPhase = taskName === null;
 
-      const barsDiv = document.createElement('div');
-      barsDiv.className = 'row-bars';
-      barsDiv.style.cssText = 'position:relative;min-height:26px;background:rgba(251,191,36,0.03)';
-      const diamond = document.createElement('div');
-      diamond.className = 'ms-diamond';
-      diamond.style.left = `calc(${((week - 0.5) / TOTAL_WEEKS) * 100}% - 6px)`;
-      barsDiv.appendChild(diamond);
+        const label = document.createElement("div");
+        label.className = `row-label ${isPhase ? "phase-header" : "task"}`;
+        if (isPhase) {
+          label.innerHTML = `<span class="phase-dot" style="background:${phase.color}"></span>${phase.name}`;
+        } else {
+          let html = taskName;
+          if (status === "done")
+            html += '<span class="status done">DONE</span>';
+          else if (status === "wip")
+            html += '<span class="status wip">WIP</span>';
+          if (assignee) html += `<span class="assignee">${assignee}</span>`;
+          label.innerHTML = html;
+        }
+        gantt.appendChild(label);
 
-      // Today line in milestone rows too
+        const barsDiv = document.createElement("div");
+        barsDiv.className = "row-bars";
+        barsDiv.style.cssText = `position:relative;min-height:${isPhase ? "30px" : "28px"}`;
+
+        const bar = document.createElement("div");
+        bar.className = `bar ${isPhase ? "phase-bar" : ""} ${status === "done" ? "completed" : ""}`;
+        bar.style.left = `${((sW - 1) / TOTAL_WEEKS) * 100}%`;
+        bar.style.width = `${((eW - sW + 1) / TOTAL_WEEKS) * 100}%`;
+        bar.style.background = isPhase
+          ? `linear-gradient(90deg, ${phase.color}, ${phase.color}88)`
+          : `linear-gradient(90deg, ${phase.color}cc, ${phase.color}88)`;
+        if (!isPhase) bar.textContent = `W${sW}–W${eW}`;
+        bar.title = `${isPhase ? phase.name : taskName} (W${sW}–W${eW})${assignee ? " — " + assignee : ""}`;
+        barsDiv.appendChild(bar);
+        gantt.appendChild(barsDiv);
+      });
+
+      // ── TODAY line ──
+      const todayDate = new Date();
+      const weeksElapsed = (todayDate - START_DATE) / (7 * 24 * 60 * 60 * 1000);
       if (weeksElapsed >= 0 && weeksElapsed <= TOTAL_WEEKS) {
-        const line = document.createElement('div');
-        line.style.cssText = `position:absolute;top:0;bottom:0;width:2px;background:#f43f5e;z-index:8;pointer-events:none;left:${(weeksElapsed / TOTAL_WEEKS) * 100}%`;
-        barsDiv.appendChild(line);
+        const pct = (weeksElapsed / TOTAL_WEEKS) * 100;
+        document.querySelectorAll(".row-bars").forEach((rb) => {
+          const line = document.createElement("div");
+          line.style.cssText = `position:absolute;top:0;bottom:0;width:2px;background:#f43f5e;z-index:8;pointer-events:none;left:${pct}%`;
+          rb.appendChild(line);
+        });
+        const first = document.querySelector(".row-bars");
+        if (first) {
+          const lbl = document.createElement("div");
+          lbl.style.cssText = `position:absolute;top:-1px;left:calc(${pct}% + 4px);font-size:0.55rem;font-weight:700;color:#f43f5e;letter-spacing:0.05em;z-index:9`;
+          lbl.textContent = "TODAY";
+          first.appendChild(lbl);
+        }
       }
 
-      gantt.appendChild(barsDiv);
-    });
-  </script>
-</body>
+      // ── Milestones ──
+      milestones.forEach(([week, text]) => {
+        const label = document.createElement("div");
+        label.className = "row-label milestone-row";
+        label.innerHTML = `◆ ${text}`;
+        gantt.appendChild(label);
 
+        const barsDiv = document.createElement("div");
+        barsDiv.className = "row-bars";
+        barsDiv.style.cssText =
+          "position:relative;min-height:26px;background:rgba(251,191,36,0.03)";
+        const diamond = document.createElement("div");
+        diamond.className = "ms-diamond";
+        diamond.style.left = `calc(${((week - 0.5) / TOTAL_WEEKS) * 100}% - 6px)`;
+        barsDiv.appendChild(diamond);
+
+        // Today line in milestone rows too
+        if (weeksElapsed >= 0 && weeksElapsed <= TOTAL_WEEKS) {
+          const line = document.createElement("div");
+          line.style.cssText = `position:absolute;top:0;bottom:0;width:2px;background:#f43f5e;z-index:8;pointer-events:none;left:${(weeksElapsed / TOTAL_WEEKS) * 100}%`;
+          barsDiv.appendChild(line);
+        }
+
+        gantt.appendChild(barsDiv);
+      });
+    </script>
+  </body>
 </html>

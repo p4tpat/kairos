@@ -2,14 +2,14 @@
    1. GLOBAL SYSTEM VARIABLES & RESETS
    ========================================================================== */
 :root {
-  --sidebar-bg: #0f172a;       /* Dark slate background for sidebar */
-  --sidebar-hover: #1e293b;    /* Highlight slate for item hover states */
-  --primary-blue: #2563eb;     /* Kairos signature vibrant blue */
-  --bg-light: #f8fafc;         /* Crisp, soft backdrop for view windows */
-  --text-dark: #0f172a;        /* Highly readable near-black text */
-  --text-light: #ffffff;       /* Pure white text */
-  --text-muted: #64748b;       /* Soft slate gray for subtext/descriptions */
-  --border-color: #e2e8f0;     /* Thin borders for layout partitioning */
+  --sidebar-bg: #0f172a; /* Dark slate background for sidebar */
+  --sidebar-hover: #1e293b; /* Highlight slate for item hover states */
+  --primary-blue: #2563eb; /* Kairos signature vibrant blue */
+  --bg-light: #f8fafc; /* Crisp, soft backdrop for view windows */
+  --text-dark: #0f172a; /* Highly readable near-black text */
+  --text-light: #ffffff; /* Pure white text */
+  --text-muted: #64748b; /* Soft slate gray for subtext/descriptions */
+  --border-color: #e2e8f0; /* Thin borders for layout partitioning */
 }
 
 * {
@@ -19,7 +19,8 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color: var(--text-dark);
   background-color: var(--bg-light);
   -webkit-font-smoothing: antialiased;
@@ -38,14 +39,14 @@ body {
    ========================================================================== */
 .sidebar-container {
   width: 260px;
-  min-width: 260px;   
+  min-width: 260px;
   background-color: var(--sidebar-bg);
   color: var(--text-light);
   display: flex;
   flex-direction: column;
   padding: 24px 16px;
-  height: 100vh;      
-  position: sticky;  
+  height: 100vh;
+  position: sticky;
   top: 0;
   left: 0;
 }
@@ -56,11 +57,11 @@ body {
   letter-spacing: -0.05em;
   margin-bottom: 32px;
   padding-left: 12px;
-  color: var(--text-light); 
+  color: var(--text-light);
 }
 
 .logo-accent {
-  color: var(--primary-blue); 
+  color: var(--primary-blue);
 }
 
 .nav-list {
@@ -90,10 +91,10 @@ body {
    3. GLOBAL CORE SHELL WORKSPACE
    ========================================================================== */
 .content-window {
-  flex: 1;           
+  flex: 1;
   padding: 40px;
   background-color: var(--bg-light);
-  overflow-y: auto;   
+  overflow-y: auto;
 }
 
 .view-header {
@@ -118,19 +119,19 @@ body {
 
 /* Button UI Archetypes */
 .btn-action.slate-gray-btn {
-  background-color: #f1f5f9; 
-  color: #334155;            
+  background-color: #f1f5f9;
+  color: #334155;
   border: 1px solid var(--border-color);
-  font-size: 0.85rem;        
+  font-size: 0.85rem;
   font-weight: 600;
-  padding: 8px 14px;         
+  padding: 8px 14px;
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .btn-action.slate-gray-btn:hover {
-  background-color: #e2e8f0; 
+  background-color: #e2e8f0;
   border-color: #cbd5e1;
 }
 
@@ -139,7 +140,7 @@ body {
    ========================================================================== */
 .sections-workspace-layout {
   display: grid;
-  grid-template-columns: 320px 1fr; 
+  grid-template-columns: 320px 1fr;
   gap: 24px;
   align-items: start;
   margin-top: 16px;
@@ -229,9 +230,9 @@ body {
   text-transform: uppercase;
 }
 
-.meta-tag-badge.blue { 
-  background-color: #dbeafe; 
-  color: #1e40af; 
+.meta-tag-badge.blue {
+  background-color: #dbeafe;
+  color: #1e40af;
 }
 
 /* ==========================================================================
@@ -297,22 +298,22 @@ body {
   font-weight: 600;
 }
 
-.btn-inline-icon.edit { 
-  color: var(--primary-blue); 
-  background-color: #eff6ff; 
+.btn-inline-icon.edit {
+  color: var(--primary-blue);
+  background-color: #eff6ff;
 }
 
-.btn-inline-icon.edit:hover { 
-  background-color: #dbeafe; 
+.btn-inline-icon.edit:hover {
+  background-color: #dbeafe;
 }
 
-.btn-inline-icon.delete { 
-  color: #ef4444; 
-  background-color: #fef2f2; 
+.btn-inline-icon.delete {
+  color: #ef4444;
+  background-color: #fef2f2;
 }
 
-.btn-inline-icon.delete:hover { 
-  background-color: #fee2e2; 
+.btn-inline-icon.delete:hover {
+  background-color: #fee2e2;
 }
 
 .empty-state-notice {
@@ -333,8 +334,8 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(15, 23, 42, 0.6); 
-  backdrop-filter: blur(4px);               
+  background-color: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -347,7 +348,9 @@ body {
   max-width: 90%;
   border-radius: 12px;
   padding: 28px;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.1),
+    0 10px 10px -5px rgba(0, 0, 0, 0.04);
 }
 
 .modal-header {
@@ -400,7 +403,7 @@ body {
   font-weight: 700;
   border-radius: 8px;
   cursor: pointer;
-  height: 40px; 
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -513,7 +516,9 @@ body {
 
 /* --- Action Menu Lists Configurations --- */
 .dropdown-action-menu-popup button {
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .dropdown-action-menu-popup button:hover {

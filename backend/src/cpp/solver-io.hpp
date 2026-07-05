@@ -30,7 +30,8 @@ struct ValidationResult {
 };
 
 struct SolverInput {
-  std::vector<TimeslotId> timeslots; // Master list of all valid timeslots in the scheduling horizon
+  std::vector<TimeslotId>
+      timeslots; // Master list of all valid timeslots in the scheduling horizon
   std::vector<ClassEvent> events;
   std::unordered_map<FacultyId, FacultyPersonnel> faculty;
   std::unordered_map<RoomId, Room> rooms;
@@ -40,13 +41,15 @@ struct SolverInput {
 
   /**
    * @brief Validates referential integrity, bounds, and solvability invariants.
-   * @return A ValidationResult containing the status code and optional error context.
+   * @return A ValidationResult containing the status code and optional error
+   * context.
    */
   ValidationResult validate() const noexcept;
 };
 
 /**
- * @brief The final optimized schedule and evaluation metrics returned to Python.
+ * @brief The final optimized schedule and evaluation metrics returned to
+ * Python.
  */
 struct SolverOutput {
   Chromosome schedule;       // The resulting timetable (if successful)

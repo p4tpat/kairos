@@ -105,12 +105,12 @@ struct Gene {
 
 // 2.4 Chromosome (Timetable w: P -> X in mathematical model)
 struct Chromosome {
-  std::vector<Gene> genes;        // Size matches total class events |P|
-  double energy = 0.0;            // Unified system energy U(w, g)
-  double adjusted_energy = 0.0;   // Energy after niche sharing calculations
-  double hard_total = 0.0;        // Sum of all hard violations H(w)
-  double soft_total = 0.0;        // Sum of all soft violations S(w)
-  uint64_t zobrist_hash = 0;      // Unique digest for structural clone detection
+  std::vector<Gene> genes;      // Size matches total class events |P|
+  double energy = 0.0;          // Unified system energy U(w, g)
+  double adjusted_energy = 0.0; // Energy after niche sharing calculations
+  double hard_total = 0.0;      // Sum of all hard violations H(w)
+  double soft_total = 0.0;      // Sum of all soft violations S(w)
+  uint64_t zobrist_hash = 0;    // Unique digest for structural clone detection
 };
 
 } // namespace kairos
