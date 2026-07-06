@@ -45,6 +45,7 @@
   scripts = {
     compile-core.exec = "cd ${config.git.root}/backend && uv pip install -e .";
     run-backend.exec = "cd ${config.git.root}/backend && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
+    test-backend.exec = "cd ${config.git.root}/backend && uv run pytest tests/";
 
     clean-backend = {
       exec = ''
