@@ -100,6 +100,13 @@ struct Assignment {
    * share the same resource (room, instructor, or student cohort).
    */
   bool overlaps(const Assignment &other) const noexcept;
+
+  /**
+   * @brief Checks if this assignment overlaps with a hypothetical assignment
+   * represented by a ClassEvent demand and a StateCoord coordinate.
+   */
+  bool overlaps(const ClassEvent &other_event,
+                const StateCoord &other_state) const noexcept;
 };
 
 // 2.4 Timetable (Timetable w: P -> X in mathematical model)
@@ -110,6 +117,10 @@ struct Timetable {
   double hard_total = 0.0;      // Sum of all hard violations H(w)
   double soft_total = 0.0;      // Sum of all soft violations S(w)
   uint64_t zobrist_hash = 0;    // Unique digest for structural clone detection
+
+  // SOLVE_001 Cache Fields: pre-allocated timeslot buckets
+  std::vector<std::vector<size_t>> slot_assignments;
+  bool hard_penalties_valid = false;
 };
 
 } // namespace kairos

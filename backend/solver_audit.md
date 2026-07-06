@@ -22,11 +22,11 @@
 ## SOLVE_001 — Quadratic Hard Penalty Reconstruction
 
 **Severity**: 🔴 Critical
-**Affected Code**: [solver.cpp:41–79](file:///home/tsukuyomi/dev/school/kairos/backend/src/cpp/solver.cpp#L41-L79)
+**Affected Code**: [solver.cpp:19–120](file:///home/tsukuyomi/dev/school/kairos/backend/src/cpp/solver.cpp#L19-L120)
 
 ### Problem
 
-`calculate_hard_penalties_in_place()` rebuilds a `std::unordered_map<uint32_t, std::vector<size_t>>` slot index from scratch on **every single invocation**. This function is called:
+`calculate_hard_penalties_in_place()` rebuilds the timeslot assignment buckets from scratch on **every single invocation**. This function is called:
 
 ```
 50 chromosomes × 1000 generations × (1 initial + 5 SA micro-iterations) = 300,000 calls
@@ -34,55 +34,49 @@
 
 Each call:
 
-1. Allocates and populates a hash map (heap allocation per bucket)
-2. Iterates all genes to build the index
-3. Does pairwise comparison within each timeslot bucket
-4. Iterates all genes again to sum `hard_total`
+1. Iterates all genes to build the timeslot buckets
+2. Does pairwise comparison within each timeslot bucket
+3. Iterates all genes again to sum `hard_total`
 
-The hash map allocation/deallocation alone is a significant cost, and the pairwise comparison within slots is O(k²) where k = genes per slot.
+This rebuild cost is O(N) where N is the total number of class events. It is stateless and does not take advantage of the fact that during mutations and SA local search, only 1 gene changes per step.
 
-### Root Cause
+### Solution — Incremental Delta Evaluation
 
-The function treats each evaluation as stateless — it has no memory of the previous chromosome state. This is correct for initial evaluation but wasteful during mutation, where only 1 gene changes per step.
-
-### Proposed Fix — Incremental Delta Evaluation
-
-Maintain a persistent **collision index** per chromosome:
+Maintain a persistent **collision cache** directly in each `Timetable`:
 
 ```cpp
-struct CollisionIndex {
-    // timeslot -> set of gene indices assigned to that slot
-    std::unordered_map<uint32_t, std::vector<size_t>> slot_index;
-
-    // Precomputed collision count per gene
-    std::vector<uint32_t> collision_counts;
-
-    uint32_t total_collisions = 0;
-
-    // Rebuild from scratch (used once at initialization)
-    void rebuild(const Chromosome& chrom);
-
-    // Update after a single gene at `gene_idx` changes from `old_state` to `new_state`
-    void update_delta(const Chromosome& chrom, size_t gene_idx,
-                      const StateCoord& old_state, const StateCoord& new_state);
+struct Timetable {
+  std::vector<Assignment> assignments;
+  // ...
+  std::vector<std::vector<size_t>> slot_assignments; // pre-allocated timeslot buckets
+  bool hard_penalties_valid = false;
 };
+```
+
+And update it incrementally using:
+
+```cpp
+static void update_timetable_assignment(Timetable &timetable, size_t gene_idx,
+                                        const StateCoord &new_state,
+                                        size_t num_timeslots);
 ```
 
 **Delta update logic**:
 
-1. Remove `gene_idx` from `slot_index[old_timeslot]`
-2. Subtract its collision contributions from all genes that shared `old_timeslot`
-3. Add `gene_idx` to `slot_index[new_timeslot]`
-4. Compute new collision contributions against genes in `new_timeslot`
-5. Update `total_collisions` by the net difference
+1. If the timetable's hard penalty cache is not yet valid, perform a one-time O(N) full calculation to populate `slot_assignments`.
+2. Subtract overlaps in the old timeslot: decrement the `hard_penalty` of all other assignments that shared the old timeslot and clashed with the old state, decrement the current gene's `hard_penalty`, and subtract the difference from `hard_total`. Remove the gene index from the old timeslot bucket.
+3. Apply the new state.
+4. Add overlaps in the new timeslot: check resource overlaps with other assignments already present in the new timeslot bucket, increment `hard_penalty` for each collision, and update `hard_total` accordingly. Add the gene index to the new timeslot bucket.
 
-This reduces the per-mutation cost from O(n) to O(k) where k is the average number of genes in a single timeslot — typically 5–15 for realistic inputs.
+This reduces the per-mutation evaluation cost from O(N) to O(k) where k is the average number of assignments in a single timeslot.
+
+During crossover, which alters many genes at once, we simply invalidate the cache (`hard_penalties_valid = false`), letting the first subsequent evaluation lazily rebuild it.
 
 ### Tradeoff
 
 | Approach            | Time per Eval  | Memory          | Complexity                         |
 | ------------------- | -------------- | --------------- | ---------------------------------- |
-| Current (rebuild)   | O(n + Σk²)     | O(n) transient  | Simple                             |
+| Rebuild (previous)  | O(n + Σk²)     | O(n) transient  | Simple                             |
 | Delta (incremental) | O(k) amortized | O(n) persistent | Moderate — must keep index in sync |
 
 > [!IMPORTANT]

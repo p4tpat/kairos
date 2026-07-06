@@ -18,6 +18,10 @@ namespace kairos {
  */
 static void calculate_hard_penalties_in_place(Timetable &timetable,
                                               size_t num_timeslots) {
+  if (timetable.hard_penalties_valid) {
+    return;
+  }
+
   timetable.hard_total = 0.0;
 
   // Reset all hard penalties
@@ -26,16 +30,17 @@ static void calculate_hard_penalties_in_place(Timetable &timetable,
   }
 
   // Pre-allocate slot buckets: TimeslotId IS the bucket index
-  std::vector<std::vector<size_t>> slot_index(num_timeslots);
+  timetable.slot_assignments.clear();
+  timetable.slot_assignments.resize(num_timeslots);
   for (size_t i = 0; i < timetable.assignments.size(); ++i) {
     uint32_t tid = timetable.assignments[i].state.timeslot_id;
     if (tid < num_timeslots) {
-      slot_index[tid].push_back(i);
+      timetable.slot_assignments[tid].push_back(i);
     }
   }
 
   // Only compare assignments within the same timeslot
-  for (const auto &indices : slot_index) {
+  for (const auto &indices : timetable.slot_assignments) {
     for (size_t a = 0; a < indices.size(); ++a) {
       for (size_t b = a + 1; b < indices.size(); ++b) {
         auto &gene_a = timetable.assignments[indices[a]];
@@ -50,6 +55,67 @@ static void calculate_hard_penalties_in_place(Timetable &timetable,
 
   for (const auto &gene : timetable.assignments) {
     timetable.hard_total += gene.hard_penalty;
+  }
+
+  timetable.hard_penalties_valid = true;
+}
+
+/**
+ * @brief Updates an assignment's state coordinate in a timetable incrementally,
+ * keeping slot_assignments, individual hard penalties, and hard_total in sync.
+ * This is an O(k) operation where k is the average number of assignments in a
+ * timeslot.
+ */
+static void update_timetable_assignment(Timetable &timetable, size_t gene_idx,
+                                        const StateCoord &new_state,
+                                        size_t num_timeslots) {
+  // If not already initialized, perform full initialization first
+  if (!timetable.hard_penalties_valid) {
+    calculate_hard_penalties_in_place(timetable, num_timeslots);
+  }
+
+  auto &gene = timetable.assignments[gene_idx];
+  StateCoord old_state = gene.state;
+  if (old_state == new_state) {
+    return;
+  }
+
+  uint32_t old_tid = old_state.timeslot_id;
+  uint32_t new_tid = new_state.timeslot_id;
+
+  // 1. Subtract overlaps from the old timeslot
+  if (old_tid < num_timeslots) {
+    auto &vec = timetable.slot_assignments[old_tid];
+    for (size_t other_idx : vec) {
+      if (other_idx == gene_idx) {
+        continue;
+      }
+      auto &other = timetable.assignments[other_idx];
+      if (other.overlaps(gene.event, old_state)) {
+        other.hard_penalty = std::max(0.0, other.hard_penalty - 1.0);
+        gene.hard_penalty = std::max(0.0, gene.hard_penalty - 1.0);
+        timetable.hard_total = std::max(0.0, timetable.hard_total - 2.0);
+      }
+    }
+    // Remove gene_idx from slot_assignments[old_tid]
+    vec.erase(std::remove(vec.begin(), vec.end(), gene_idx), vec.end());
+  }
+
+  // Update state
+  gene.state = new_state;
+
+  // 2. Add overlaps in the new timeslot
+  if (new_tid < num_timeslots) {
+    auto &vec = timetable.slot_assignments[new_tid];
+    for (size_t other_idx : vec) {
+      auto &other = timetable.assignments[other_idx];
+      if (gene.overlaps(other)) {
+        other.hard_penalty += 1.0;
+        gene.hard_penalty += 1.0;
+        timetable.hard_total += 2.0;
+      }
+    }
+    vec.push_back(gene_idx);
   }
 }
 
@@ -184,7 +250,7 @@ static void mutate_problematic_genes(
     const std::unordered_map<EventId, std::vector<StateCoord>>
         &global_viable_domains,
     const double temperature, const double mutation_threshold,
-    const double base_mutation_rate, std::mt19937 &rng) {
+    const double base_mutation_rate, size_t num_timeslots, std::mt19937 &rng) {
   if (timetable.assignments.empty()) {
     return;
   }
@@ -221,7 +287,8 @@ static void mutate_problematic_genes(
       std::uniform_int_distribution<size_t> dist(0,
                                                  domain_it->second.size() - 1);
       size_t random_idx = dist(rng);
-      gene.state = domain_it->second[random_idx];
+      update_timetable_assignment(timetable, idx, domain_it->second[random_idx],
+                                  num_timeslots);
     }
   }
 }
@@ -331,7 +398,8 @@ static void repair_conflicts(
   calculate_hard_penalties_in_place(child, num_timeslots);
 
   // 2. Iterate and resolve assignments with hard violations
-  for (auto &gene : child.assignments) {
+  for (size_t gene_idx = 0; gene_idx < child.assignments.size(); ++gene_idx) {
+    auto &gene = child.assignments[gene_idx];
     if (gene.hard_penalty > 0.0) {
       auto it_domain = viable_domains.find(gene.event.event_id);
       if (it_domain == viable_domains.end() || it_domain->second.empty())
@@ -350,14 +418,17 @@ static void repair_conflicts(
         if (candidate == gene.state)
           continue;
 
-        // Calculate potential collisions for this candidate state
+        // Calculate potential collisions for this candidate state in O(k)
         double collisions = 0.0;
-        Assignment temp_gene = gene;
-        temp_gene.state = candidate;
-
-        for (const auto &other : child.assignments) {
-          if (temp_gene.overlaps(other)) {
-            collisions += 1.0;
+        uint32_t cid = candidate.timeslot_id;
+        if (cid < num_timeslots) {
+          for (size_t other_idx : child.slot_assignments[cid]) {
+            if (other_idx == gene_idx)
+              continue;
+            const auto &other = child.assignments[other_idx];
+            if (other.overlaps(gene.event, candidate)) {
+              collisions += 1.0;
+            }
           }
         }
 
@@ -370,9 +441,8 @@ static void repair_conflicts(
       }
 
       if (best_state != gene.state) {
-        gene.state = best_state;
-        // Recalculate hard penalties in-place for subsequent checks
-        calculate_hard_penalties_in_place(child, num_timeslots);
+        // Incrementally update the timetable assignment state
+        update_timetable_assignment(child, gene_idx, best_state, num_timeslots);
       }
     }
   }
@@ -652,11 +722,18 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
     Timetable child1 = p1;
     Timetable child2 = p2;
 
+    bool changed = false;
     for (size_t j = 0; j < p1.assignments.size(); ++j) {
       if (coin(rng_) < config_.crossover_probability) {
         child1.assignments[j].state = p2.assignments[j].state;
         child2.assignments[j].state = p1.assignments[j].state;
+        changed = true;
       }
+    }
+
+    if (changed) {
+      child1.hard_penalties_valid = false;
+      child2.hard_penalties_valid = false;
     }
 
     offspring.push_back(std::move(child1));
@@ -702,12 +779,13 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
 
     // 4.2 Targeted Mutation
     mutate_problematic_genes(child, viable_domains, T, mut_threshold, mut_rate,
-                             rng);
+                             num_timeslots, rng);
 
     // 4.3 Simulated Annealing micro-iterations (Phase 3)
     for (uint32_t sa_iter = 0; sa_iter < sa_iters; ++sa_iter) {
       Timetable proposed = child;
-      mutate_problematic_genes(proposed, viable_domains, T, 0.0, mut_rate, rng);
+      mutate_problematic_genes(proposed, viable_domains, T, 0.0, mut_rate,
+                               num_timeslots, rng);
 
       calculate_unified_energy(proposed, lambda, fac_prefs, sec_prefs,
                                num_timeslots);
