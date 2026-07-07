@@ -43,17 +43,17 @@
 
   # Helper scripts for backend
   scripts = {
-    compile-core.exec = "cd ${config.git.root}/backend && uv pip install -e .";
-    run-backend.exec = "cd ${config.git.root}/backend && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
-    test-backend.exec = "cd ${config.git.root}/backend && uv run pytest tests/";
+    compile-core.exec = "cd ${config.devenv.root}/backend && uv pip install -e .";
+    run-backend.exec = "cd ${config.devenv.root}/backend && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
+    test-backend.exec = "cd ${config.devenv.root}/backend && uv run pytest tests/";
 
     clean-backend = {
       exec = ''
         echo "🧹 Cleaning backend build artifacts..."
-        rm -rf "${config.git.root}/backend/build"
-        rm -f ${config.git.root}/backend/src/kairos/scheduler_core*.so
-        rm -f ${config.git.root}/backend/src/kairos/scheduler_core*.pyd
-        find "${config.git.root}/backend/src" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+        rm -rf "${config.devenv.root}/backend/build"
+        rm -f ${config.devenv.root}/backend/src/kairos/scheduler_core*.so
+        rm -f ${config.devenv.root}/backend/src/kairos/scheduler_core*.pyd
+        find "${config.devenv.root}/backend/src" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
         echo "✅ Backend clean complete!"
       '';
       description = "Clean compiled backend FFI binaries, python cache directories, and build targets";
@@ -63,20 +63,20 @@
   # Automated tasks (DAG) for setting up the backend environment
   tasks = {
     "backend:compile" = {
-      exec = "cd ${config.git.root}/backend && uv pip install -e .";
+      exec = "cd ${config.devenv.root}/backend && uv pip install -e .";
     };
     "backend:clean" = {
       exec = ''
-        rm -rf "${config.git.root}/backend/build"
-        rm -f ${config.git.root}/backend/src/kairos/scheduler_core*.so
-        rm -f ${config.git.root}/backend/src/kairos/scheduler_core*.pyd
+        rm -rf "${config.devenv.root}/backend/build"
+        rm -f ${config.devenv.root}/backend/src/kairos/scheduler_core*.so
+        rm -f ${config.devenv.root}/backend/src/kairos/scheduler_core*.pyd
       '';
     };
   };
 
   # Background processes
   processes = {
-    backend.exec = "cd ${config.git.root}/backend && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
+    backend.exec = "cd ${config.devenv.root}/backend && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
   };
 
   # Bind backend process to its compilation prerequisite
@@ -93,14 +93,14 @@
     echo "=========================================================="
 
     # Create a symlink from the devenv-managed venv to backend/.venv for IDE integration
-    if [ ! -L ${config.git.root}/backend/.venv ] && [ ! -d ${config.git.root}/backend/.venv ]; then
-      ln -sf ${config.git.root}/.devenv/state/venv ${config.git.root}/backend/.venv
+    if [ ! -L ${config.devenv.root}/backend/.venv ] && [ ! -d ${config.devenv.root}/backend/.venv ]; then
+      ln -sf ${config.devenv.root}/.devenv/state/venv ${config.devenv.root}/backend/.venv
       echo "🔗 Created backend/.venv symlink pointing to devenv virtual environment."
     fi
 
     # Create a symlink at the root level for IDE integration
-    if [ ! -L ${config.git.root}/.venv ] && [ ! -d ${config.git.root}/.venv ]; then
-      ln -sf ${config.git.root}/.devenv/state/venv ${config.git.root}/.venv
+    if [ ! -L ${config.devenv.root}/.venv ] && [ ! -d ${config.devenv.root}/.venv ]; then
+      ln -sf ${config.devenv.root}/.devenv/state/venv ${config.devenv.root}/.venv
       echo "🔗 Created root .venv symlink pointing to devenv virtual environment."
     fi
   '';

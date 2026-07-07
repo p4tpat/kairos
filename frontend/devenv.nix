@@ -16,17 +16,17 @@
 
   # Helper scripts for frontend
   scripts = {
-    run-frontend.exec = "cd ${config.git.root}/frontend && npm run dev";
+    run-frontend.exec = "cd ${config.devenv.root}/frontend && npm run dev";
 
     init-frontend = {
-      exec = "cd ${config.git.root}/frontend && npm install";
+      exec = "cd ${config.devenv.root}/frontend && npm install";
       description = "Install frontend dependencies";
     };
 
     clean-frontend = {
       exec = ''
         echo "🧹 Cleaning frontend build artifacts..."
-        rm -rf "${config.git.root}/frontend/dist"
+        rm -rf "${config.devenv.root}/frontend/dist"
         echo "✅ Frontend clean complete!"
       '';
       description = "Clean compiled frontend production build outputs";
@@ -36,17 +36,17 @@
   # Automated tasks (DAG) for setting up the frontend environment
   tasks = {
     "frontend:install" = {
-      exec = "cd ${config.git.root}/frontend && npm install";
-      status = "test -d ${config.git.root}/frontend/node_modules";
+      exec = "cd ${config.devenv.root}/frontend && npm install";
+      status = "test -d ${config.devenv.root}/frontend/node_modules";
     };
     "frontend:clean" = {
-      exec = "rm -rf ${config.git.root}/frontend/dist";
+      exec = "rm -rf ${config.devenv.root}/frontend/dist";
     };
   };
 
   # Background processes
   processes = {
-    frontend.exec = "cd ${config.git.root}/frontend && npm run dev";
+    frontend.exec = "cd ${config.devenv.root}/frontend && npm run dev";
   };
 
   # Bind frontend process to its install prerequisite
