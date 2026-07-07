@@ -28,6 +28,7 @@ struct SolverProgress {
   uint32_t hard_violations = 0;
   Timetable best_schedule;
   std::string error_message; // Populated only if status == Failed
+  uint32_t stagnation = 0;
 
   SolverProgress() = default;
   explicit SolverProgress(const SolverState &state);
@@ -50,6 +51,7 @@ struct SolverState {
   double best_energy = 0.0;
   uint32_t hard_violations = 0;
   Timetable best_schedule;
+  uint32_t stagnation = 0;
 
   // State Transition Guards (throws specific exceptions on violation)
   void guard_init() const;
@@ -73,6 +75,8 @@ private:
 struct SolverConfig {
   size_t population_size = 50;
   uint32_t max_generations = 1000;
+  uint32_t stagnation_limit = 0;
+  bool stagnate_on_hard_only = false;
 
   // Penalty escalation: lambda(g) = lambda_initial + (lambda_max -
   // lambda_initial) * (g/G_max)^lambda_exponent

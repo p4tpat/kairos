@@ -227,12 +227,14 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def_readonly("hard_violations", &SolverProgress::hard_violations)
       .def_readonly("best_schedule", &SolverProgress::best_schedule)
       .def_readonly("error_message", &SolverProgress::error_message)
+      .def_readonly("stagnation", &SolverProgress::stagnation)
       .def("__repr__", [](const SolverProgress &p) {
         return "SolverProgress(status=" +
                std::to_string(static_cast<int>(p.status)) +
                ", gen=" + std::to_string(p.current_generation) +
                ", energy=" + std::to_string(p.best_energy) +
-               ", hard_violations=" + std::to_string(p.hard_violations) + ")";
+               ", hard_violations=" + std::to_string(p.hard_violations) +
+               ", stagnation=" + std::to_string(p.stagnation) + ")";
       });
 
   // 4. Register SolverConfig, ThreadPool, and Solver Core
@@ -240,6 +242,9 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def(py::init<>())
       .def_readwrite("population_size", &SolverConfig::population_size)
       .def_readwrite("max_generations", &SolverConfig::max_generations)
+      .def_readwrite("stagnation_limit", &SolverConfig::stagnation_limit)
+      .def_readwrite("stagnate_on_hard_only",
+                     &SolverConfig::stagnate_on_hard_only)
       .def_readwrite("lambda_initial", &SolverConfig::lambda_initial)
       .def_readwrite("lambda_max", &SolverConfig::lambda_max)
       .def_readwrite("lambda_exponent", &SolverConfig::lambda_exponent)
@@ -256,6 +261,7 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def("__repr__", [](const SolverConfig &c) {
         return "SolverConfig(pop=" + std::to_string(c.population_size) +
                ", max_gen=" + std::to_string(c.max_generations) +
+               ", stag_limit=" + std::to_string(c.stagnation_limit) +
                ", T0=" + std::to_string(c.temperature_initial) +
                ", gamma=" + std::to_string(c.cooling_rate) +
                ", mut_rate=" + std::to_string(c.mutation_rate) +

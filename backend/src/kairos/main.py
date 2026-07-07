@@ -117,6 +117,7 @@ def get_solver_progress(solver_id: str):
         "current_generation": progress.current_generation,
         "best_energy": progress.best_energy,
         "hard_violations": progress.hard_violations,
+        "stagnation": progress.stagnation,
         "error_message": progress.error_message or None,
     }
 

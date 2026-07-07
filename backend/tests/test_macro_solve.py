@@ -311,3 +311,85 @@ def test_complex_predetermined_puzzle(client):
     # 5. Cleanup
     delete_res = client.delete(f"/solvers/{solver_id}")
     assert delete_res.status_code == 200
+
+
+def test_early_stopping_soft_stagnation(client):
+    """Verify solver stops early due to soft constraint stagnation when feasible (hard_violations=0)."""
+    payload = get_valid_payload()
+    payload["config"] = {
+        "population_size": 10,
+        "max_generations": 500,
+        "stagnation_limit": 15,
+        "stagnate_on_hard_only": False,
+    }
+
+    # Create & Start
+    res = client.post("/solvers", json=payload)
+    assert res.status_code == 201
+    solver_id = res.json()["solver_id"]
+    client.post(f"/solvers/{solver_id}/start")
+
+    # Poll until done
+    completed = False
+    for _ in range(100):
+        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        if progress["status"] in ["completed", "failed"]:
+            completed = True
+            break
+        time.sleep(0.05)
+
+    assert completed
+    assert progress["status"] == "completed"
+    assert progress["hard_violations"] == 0
+    # The solver should have stopped early, way before 500 generations
+    assert progress["current_generation"] < 400
+
+    # Cleanup
+    client.delete(f"/solvers/{solver_id}")
+
+
+def test_early_stopping_hard_stagnation_unsolvable(client):
+    """Verify solver stops early due to hard constraint stagnation on an unsolvable puzzle."""
+    # Puzzle with 2 events for Section 1 but only 1 timeslot -> impossible to resolve overlaps
+    payload = {
+        "timeslots": [0],
+        "events": [
+            {"event_id": 101, "section_id": 1, "subject_id": 10},
+            {"event_id": 102, "section_id": 1, "subject_id": 10},
+        ],
+        "faculty": [
+            {"id": 1001, "subjects": [10], "availabilities": [0]},
+        ],
+        "rooms": [{"id": 501, "category_id": 1, "availabilities": [0]}],
+        "subject_categories": {10: 1},
+        "config": {
+            "population_size": 10,
+            "max_generations": 1000,
+            "stagnation_limit": 20,
+            "stagnate_on_hard_only": True,
+        },
+    }
+
+    # Create & Start
+    res = client.post("/solvers", json=payload)
+    assert res.status_code == 201
+    solver_id = res.json()["solver_id"]
+    client.post(f"/solvers/{solver_id}/start")
+
+    # Poll until done
+    completed = False
+    for _ in range(100):
+        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        if progress["status"] in ["completed", "failed"]:
+            completed = True
+            break
+        time.sleep(0.05)
+
+    assert completed
+    assert progress["status"] == "completed"
+    assert progress["hard_violations"] > 0
+    # Stagnation limit is 20, so it should stop very quickly
+    assert progress["current_generation"] < 100
+
+    # Cleanup
+    client.delete(f"/solvers/{solver_id}")

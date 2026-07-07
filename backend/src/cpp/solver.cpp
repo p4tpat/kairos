@@ -455,7 +455,8 @@ static void repair_conflicts(
 SolverProgress::SolverProgress(const SolverState &state)
     : status(state.status), current_generation(state.current_generation),
       best_energy(state.best_energy), hard_violations(state.hard_violations),
-      best_schedule(state.best_schedule), error_message(state.error_message) {}
+      best_schedule(state.best_schedule), error_message(state.error_message),
+      stagnation(state.stagnation) {}
 
 void SolverState::guard_init() const {
   if (status == SolverStatus::Running) {
@@ -643,6 +644,7 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
   state_.best_energy = population_[best_idx].energy;
   state_.hard_violations =
       static_cast<uint32_t>(population_[best_idx].hard_total);
+  state_.stagnation = 0;
   // Transition to Ready state
   state_.status = SolverStatus::Ready;
 }
@@ -847,6 +849,27 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
       }
 
       const Timetable &local_best = population_[best_new_idx];
+
+      bool hard_improved =
+          local_best.hard_total < state_.best_schedule.hard_total;
+      bool soft_improved =
+          local_best.soft_total < state_.best_schedule.soft_total - 1e-6;
+
+      bool reset_stagnation = false;
+      if (hard_improved) {
+        reset_stagnation = true;
+      } else if (soft_improved) {
+        if (!config_.stagnate_on_hard_only || local_best.hard_total == 0.0) {
+          reset_stagnation = true;
+        }
+      }
+
+      if (reset_stagnation) {
+        state_.stagnation = 0;
+      } else {
+        state_.stagnation++;
+      }
+
       state_.best_schedule = local_best;
       state_.best_energy = local_best.energy;
       state_.hard_violations = static_cast<uint32_t>(local_best.hard_total);
@@ -856,6 +879,9 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
 
       // Evaluate stopping criteria
       if (state_.current_generation >= config_.max_generations) {
+        state_.status = SolverStatus::Completed;
+      } else if (config_.stagnation_limit > 0 &&
+                 state_.stagnation >= config_.stagnation_limit) {
         state_.status = SolverStatus::Completed;
       }
     } else {

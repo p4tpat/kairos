@@ -40,6 +40,15 @@ class SolverConfigSchema(BaseModel):
     max_generations: int = Field(
         1000, ge=1, le=100000, description="Maximum generation count"
     )
+    stagnation_limit: int = Field(
+        0,
+        ge=0,
+        description="Generations without improvement before early stopping (0 to disable)",
+    )
+    stagnate_on_hard_only: bool = Field(
+        False,
+        description="If true, stagnation triggers if hard violations stagnate. Otherwise, resets if either improves.",
+    )
     lambda_initial: float = Field(
         100.0, ge=0.0, description="Initial hard penalty weight"
     )

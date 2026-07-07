@@ -130,6 +130,8 @@ def to_cpp_config(config_schema: Optional[SolverConfigSchema]) -> SolverConfig:
     if config_schema:
         cpp_config.population_size = config_schema.population_size
         cpp_config.max_generations = config_schema.max_generations
+        cpp_config.stagnation_limit = config_schema.stagnation_limit
+        cpp_config.stagnate_on_hard_only = config_schema.stagnate_on_hard_only
         cpp_config.lambda_initial = config_schema.lambda_initial
         cpp_config.lambda_max = config_schema.lambda_max
         cpp_config.lambda_exponent = config_schema.lambda_exponent
