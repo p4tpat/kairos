@@ -51,7 +51,7 @@ The repository is structured as a clean, composable monorepo separating concerns
 │       ├── cpp/              # Algorithmic C++ Core (Google OR-Tools, Genetic Algos)
 │       └── kairos/           # Python Web Package (FastAPI application & bindings importer)
 ├── frontend/                 # Vite + React Frontend Application
-│   ├── package.json          # Node dependencies & running scripts
+│   ├── package.json          # Frontend dependencies & running scripts
 │   ├── src/                  # React dashboard, charts, context
 │   └── vite.config.js        # Vite bundler config
 ├── specs/                    # Architectural Specifications & Formal Verification
@@ -68,7 +68,7 @@ The repository is structured as a clean, composable monorepo separating concerns
 
 ## 🚀 Quick Start & Development Setup
 
-We use **devenv** to manage the development environment. It guarantees reproducible builds with all C++, Python, and Node dependencies pre-configured and sandboxed.
+We use **devenv** to manage the development environment. It guarantees reproducible builds with all C++, Python, and Bun dependencies pre-configured and sandboxed.
 
 ### 1. Environment Setup
 
@@ -83,7 +83,7 @@ This automatically activates the unified shell containing:
 - **C++ Tools:** CMake, Ninja, G++, `pkg-config`
 - **C++ Libraries:** Google OR-Tools, Eigen, GLPK, CBC, CLP, RE2
 - **Python:** Python 3.11+ preloaded with `uv`
-- **Frontend Tools:** Node.js (Node 20+)
+- **Frontend Tools:** Bun.js
 
 > [!TIP]
 > The environment automatically generates and maintains symlinks for `.venv` at both the repository root and the `backend/` folder to ensure VS Code/PyCharm syntax highlighting works out-of-the-box.
@@ -122,7 +122,7 @@ devenv up
 Alternatively, you can run them manually in the foreground inside your devenv shell:
 
 - **Run Backend:** `run-backend` (executes `uvicorn kairos.main:app` out of `backend/`)
-- **Run Frontend:** `run-frontend` (executes `npm run dev` out of `frontend/`)
+- **Run Frontend:** `run-frontend` (executes `bun run dev` out of `frontend/`)
 
 The web UI will be available at [http://localhost:5173](http://localhost:5173) and the backend API at [http://127.0.0.1:8000](http://127.0.0.1:8000).
 

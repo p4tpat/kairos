@@ -4,6 +4,19 @@
   config,
   ...
 }:
+let
+  dir = lib.escapeShellArg "${config.devenv.root}/backend";
+  cmds = {
+    compile = "cd ${dir} && uv pip install -e .";
+    run = "cd ${dir} && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
+    clean = ''
+      rm -rf ${dir}/build
+      rm -f ${dir}/src/kairos/scheduler_core*.so
+      rm -f ${dir}/src/kairos/scheduler_core*.pyd
+      find ${dir}/src -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+    '';
+  };
+in
 {
   # ============================================================================
   # Kairos Backend Development Environment Configuration
@@ -15,6 +28,8 @@
   # Enable Python and modern packaging with uv
   languages.python = {
     enable = true;
+    directory = "backend";
+    venv.enable = true;
     uv.enable = true;
   };
 
@@ -41,42 +56,36 @@
     CMAKE_PREFIX_PATH = "${pkgs."or-tools"}:${pkgs.python3Packages.pybind11}";
   };
 
-  # Helper scripts for backend
-  scripts = {
-    compile-core.exec = "cd ${config.devenv.root}/backend && uv pip install -e .";
-    run-backend.exec = "cd ${config.devenv.root}/backend && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
-    test-backend.exec = "cd ${config.devenv.root}/backend && uv run pytest tests/";
-
-    clean-backend = {
-      exec = ''
-        echo "🧹 Cleaning backend build artifacts..."
-        rm -rf "${config.devenv.root}/backend/build"
-        rm -f ${config.devenv.root}/backend/src/kairos/scheduler_core*.so
-        rm -f ${config.devenv.root}/backend/src/kairos/scheduler_core*.pyd
-        find "${config.devenv.root}/backend/src" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-        echo "✅ Backend clean complete!"
-      '';
-      description = "Clean compiled backend FFI binaries, python cache directories, and build targets";
+  # Backend specific git hooks for C++ and Python formatting
+  git-hooks.hooks = {
+    ruff-format.enable = true;
+    clang-format = {
+      enable = true;
+      types_or = lib.mkForce [
+        "c"
+        "c++"
+      ];
     };
   };
 
-  # Automated tasks (DAG) for setting up the backend environment
+  # Helper scripts for backend
+  scripts = {
+    "backend:compile".exec = cmds.compile;
+    "backend:run".exec = cmds.run;
+    "backend:test".exec = "cd ${config.devenv.root}/backend && uv run pytest tests/";
+    "backend:clean".exec = cmds.clean;
+  };
+
+  # Automated tasks (DAG) for setting up the environment
   tasks = {
     "backend:compile" = {
-      exec = "cd ${config.devenv.root}/backend && uv pip install -e .";
-    };
-    "backend:clean" = {
-      exec = ''
-        rm -rf "${config.devenv.root}/backend/build"
-        rm -f ${config.devenv.root}/backend/src/kairos/scheduler_core*.so
-        rm -f ${config.devenv.root}/backend/src/kairos/scheduler_core*.pyd
-      '';
+      exec = cmds.compile;
     };
   };
 
   # Background processes
   processes = {
-    backend.exec = "cd ${config.devenv.root}/backend && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
+    backend.exec = cmds.run;
   };
 
   # Bind backend process to its compilation prerequisite
