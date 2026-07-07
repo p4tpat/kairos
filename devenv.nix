@@ -8,6 +8,11 @@
 {
   # Settings are imported composably from backend/devenv.nix and frontend/devenv.nix
 
+  # Declarative system-level packages
+  packages = [
+    pkgs.git
+  ];
+
   # Enable delta pager for git
   delta.enable = true;
 
