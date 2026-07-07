@@ -28,6 +28,7 @@ in
   # Enable Python and modern packaging with uv
   languages.python = {
     enable = true;
+    package = pkgs.python314;
     directory = "backend";
     venv.enable = true;
     uv.enable = true;

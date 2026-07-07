@@ -6,92 +6,115 @@ Foreign keys enforce referential integrity with `ON DELETE CASCADE` where the ch
 
 ---
 
-### 1.1 Categories
+### 1.1 Modalities
 
-Shared classification for rooms and subjects. Maps to the formal set K = {"Lab", "Lecture", ...}.
+Shared instructional modality for rooms and subjects. Maps to the formal set K = {"Lab", "Lecture", ...}.
 
-| Column  | Type          | Constraints                 |
-| ------- | ------------- | --------------------------- |
-| `id`    | `INTEGER`     | `PRIMARY KEY AUTOINCREMENT` |
-| `label` | `VARCHAR(64)` | `NOT NULL UNIQUE`           |
-
----
-
-### 1.2 Names
-
-Shared name table for all individuals (faculty and students). Centralizes name storage to avoid duplication across entity tables.
-
-| Column        | Type          | Constraints                 |
-| ------------- | ------------- | --------------------------- |
-| `id`          | `INTEGER`     | `PRIMARY KEY AUTOINCREMENT` |
-| `first_name`  | `VARCHAR(64)` | `NOT NULL`                  |
-| `middle_name` | `VARCHAR(64)` | `DEFAULT NULL`              |
-| `last_name`   | `VARCHAR(64)` | `NOT NULL`                  |
+| Column  | Type          | Constraints                        |
+| ------- | ------------- | ---------------------------------- |
+| `id`    | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key) |
+| `label` | `VARCHAR(64)` | `NOT NULL UNIQUE`                  |
 
 ---
 
 ### 1.3 Rooms
 
-Physical spaces where class events are held. The room code/number serves as the primary key (e.g., "R201", "LAB-3"). Capacity is omitted — the formal model assumes Universal Capacity Feasibility (Axiom 2: for all c ∈ C, there exists viable rooms where capacity ≥ cohort size). Category maps to K_R(r) → K.
+Physical spaces where class events are held (e.g., "R201", "LAB-3"). Capacity is omitted — the formal model assumes Universal Capacity Feasibility (Axiom 2: for all c ∈ C, there exists viable rooms where capacity ≥ cohort size). Modality maps to K_R(r) → K.
 
 | Column        | Type          | Constraints                                             |
 | ------------- | ------------- | ------------------------------------------------------- |
-| `id`          | `VARCHAR(32)` | `PRIMARY KEY`                                           |
-| `category_id` | `INTEGER`     | `NOT NULL REFERENCES categories(id) ON DELETE RESTRICT` |
+| `id`          | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key)                      |
+| `code`        | `VARCHAR(32)` | `NOT NULL UNIQUE`                                       |
+| `modality_id` | `VARCHAR(36)` | `NOT NULL REFERENCES modalities(id) ON DELETE RESTRICT` |
 
 ---
 
 ### 1.4 Subjects
 
-Academic courses. The subject code serves as the primary key (e.g., "CS101", "MATH201"). Category maps to K_S(s) → K, enforcing the Spatial Capability invariant (K_R(r) = K_S(s)).
+Academic courses. Modality maps to K_S(s) → K, enforcing the Spatial Capability invariant (K_R(r) = K_S(s)).
 
 | Column        | Type           | Constraints                                             |
 | ------------- | -------------- | ------------------------------------------------------- |
-| `id`          | `VARCHAR(16)`  | `PRIMARY KEY`                                           |
+| `id`          | `VARCHAR(36)`  | `PRIMARY KEY` (UUIDv7 primary key)                      |
+| `code`        | `VARCHAR(16)`  | `NOT NULL UNIQUE`                                       |
 | `description` | `VARCHAR(128)` | `NOT NULL`                                              |
 | `units`       | `INTEGER`      | `NOT NULL CHECK (units > 0)`                            |
-| `category_id` | `INTEGER`      | `NOT NULL REFERENCES categories(id) ON DELETE RESTRICT` |
+| `modality_id` | `VARCHAR(36)`  | `NOT NULL REFERENCES modalities(id) ON DELETE RESTRICT` |
 
 ---
 
-### 1.5 Sections (Cohorts)
+### 1.5 Cohorts
 
-Student groupings that move through the schedule as a unit. Maps to the formal set C = {0,1,...,C_N-1}. The section code serves as the primary key (e.g., "BSCS-3A", "BSIT-2B").
+Student groupings that move through the schedule as a unit. Maps to the formal set C = {0,1,...,C_N-1}.
 
-| Column | Type          | Constraints   |
-| ------ | ------------- | ------------- |
-| `id`   | `VARCHAR(16)` | `PRIMARY KEY` |
+| Column | Type          | Constraints                        |
+| ------ | ------------- | ---------------------------------- |
+| `id`   | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key) |
+| `code` | `VARCHAR(16)` | `NOT NULL UNIQUE`                  |
 
 ---
 
 ### 1.6 Students
 
-Individual students, each belonging to exactly one section. The student ID is institution-provided (e.g., "2023-00142").
+Individual students in the institution. The student ID is institution-provided (e.g., "2023-00142").
 
-| Column       | Type           | Constraints                                              |
-| ------------ | -------------- | -------------------------------------------------------- |
-| `id`         | `VARCHAR(16)`  | `PRIMARY KEY`                                            |
-| `name_id`    | `INTEGER`      | `NOT NULL UNIQUE REFERENCES names(id) ON DELETE CASCADE` |
-| `email`      | `VARCHAR(128)` | `UNIQUE`                                                 |
-| `section_id` | `VARCHAR(16)`  | `NOT NULL REFERENCES sections(id) ON DELETE CASCADE`     |
+| Column        | Type           | Constraints    |
+| ------------- | -------------- | -------------- |
+| `id`          | `VARCHAR(16)`  | `PRIMARY KEY`  |
+| `first_name`  | `VARCHAR(64)`  | `NOT NULL`     |
+| `middle_name` | `VARCHAR(64)`  | `DEFAULT NULL` |
+| `last_name`   | `VARCHAR(64)`  | `NOT NULL`     |
+| `suffix`      | `VARCHAR(16)`  | `DEFAULT NULL` |
+| `email`       | `VARCHAR(128)` | `UNIQUE`       |
 
 ---
 
-### 1.7 Faculty
+### 1.7 Cohort Assignments (Junction)
+
+Maps student memberships to specific cohorts per academic term. Enforces that a student belongs to at most one cohort per term.
+
+| Column       | Type          | Constraints                                          |
+| ------------ | ------------- | ---------------------------------------------------- |
+| `student_id` | `VARCHAR(16)` | `NOT NULL REFERENCES students(id) ON DELETE CASCADE` |
+| `cohort_id`  | `VARCHAR(36)` | `NOT NULL REFERENCES cohorts(id) ON DELETE CASCADE`  |
+| `term_id`    | `VARCHAR(36)` | `NOT NULL REFERENCES terms(id) ON DELETE CASCADE`    |
+
+**Primary key:** `(student_id, cohort_id, term_id)`
+**Unique constraint:** `UNIQUE (student_id, term_id)`
+
+---
+
+### 1.7 Instructors
 
 Instructors who are assigned to teach subjects. Maps to the formal set F = {0,1,...,F_N-1}.
 
 | Column            | Type           | Constraints                                                      |
 | ----------------- | -------------- | ---------------------------------------------------------------- |
-| `id`              | `INTEGER`      | `PRIMARY KEY AUTOINCREMENT`                                      |
-| `name_id`         | `INTEGER`      | `NOT NULL UNIQUE REFERENCES names(id) ON DELETE CASCADE`         |
+| `id`              | `VARCHAR(36)`  | `PRIMARY KEY` (UUIDv7 primary key)                               |
+| `first_name`      | `VARCHAR(64)`  | `NOT NULL`                                                       |
+| `middle_name`     | `VARCHAR(64)`  | `DEFAULT NULL`                                                   |
+| `last_name`       | `VARCHAR(64)`  | `NOT NULL`                                                       |
+| `suffix`          | `VARCHAR(16)`  | `DEFAULT NULL`                                                   |
 | `email`           | `VARCHAR(128)` | `UNIQUE`                                                         |
 | `employment_type` | `VARCHAR(16)`  | `NOT NULL CHECK (employment_type IN ('full-time', 'part-time'))` |
 | `max_units`       | `INTEGER`      | `NOT NULL CHECK (max_units > 0)`                                 |
 
 ---
 
-### 1.8 Timeslots
+### 1.8 Terms
+
+Academic terms / semesters.
+
+| Column       | Type          | Constraints                              |
+| ------------ | ------------- | ---------------------------------------- |
+| `id`         | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key)       |
+| `name`       | `VARCHAR(32)` | `NOT NULL UNIQUE`                        |
+| `start_date` | `DATE`        | `NOT NULL`                               |
+| `end_date`   | `DATE`        | `NOT NULL CHECK (end_date > start_date)` |
+
+---
+
+### 1.9 Timeslots
 
 Discrete time windows in the weekly grid. Maps to the formal set T = {0,1,...,T_N-1}. The formal model assumes exactly 3 structural slots per day, with the day extraction function d(t) = ⌊t/3⌋.
 
@@ -106,102 +129,94 @@ Discrete time windows in the weekly grid. Maps to the formal set T = {0,1,...,T_
 
 ---
 
-### 1.9 Faculty–Subject Assignment (Junction)
+### 1.9 Instructor–Subject Assignment (Junction)
 
-Maps which subjects each faculty member is qualified to teach. Corresponds to the formal function F_S: F × S → {0,1} (Instructor Qualification mask).
+Maps which subjects each instructor is qualified to teach. Corresponds to the formal function F_S: F × S → {0,1} (Instructor Qualification mask).
+
+| Column          | Type          | Constraints                                             |
+| --------------- | ------------- | ------------------------------------------------------- |
+| `instructor_id` | `VARCHAR(36)` | `NOT NULL REFERENCES instructors(id) ON DELETE CASCADE` |
+| `subject_id`    | `VARCHAR(36)` | `NOT NULL REFERENCES subjects(id) ON DELETE CASCADE`    |
+
+**Primary key:** `(instructor_id, subject_id)`
+
+---
+
+### 1.11 Instructor Blocked Timeslots (Junction)
+
+Blacklist of timeslots in which an instructor is unavailable to teach for a specific term (e.g. administrative meetings or external duties). If a timeslot is not listed in this table for an instructor and term, they are assumed **available by default**.
+
+| Column          | Type          | Constraints                                             |
+| --------------- | ------------- | ------------------------------------------------------- |
+| `instructor_id` | `VARCHAR(36)` | `NOT NULL REFERENCES instructors(id) ON DELETE CASCADE` |
+| `timeslot_id`   | `INTEGER`     | `NOT NULL REFERENCES timeslots(id) ON DELETE CASCADE`   |
+| `term_id`       | `VARCHAR(36)` | `NOT NULL REFERENCES terms(id) ON DELETE CASCADE`       |
+
+**Primary key:** `(instructor_id, timeslot_id, term_id)`
+
+---
+
+### 1.11 Cohort–Subject Enrollment (Junction)
+
+Maps the base curriculum for each cohort — which subjects the cohort must take in a specific academic term. Corresponds to the formal enrollment mapping E: C × Term → P(S). This defines the **regular** curriculum; irregular students use the adjustments table.
 
 | Column       | Type          | Constraints                                          |
 | ------------ | ------------- | ---------------------------------------------------- |
-| `faculty_id` | `INTEGER`     | `NOT NULL REFERENCES faculty(id) ON DELETE CASCADE`  |
-| `subject_id` | `VARCHAR(16)` | `NOT NULL REFERENCES subjects(id) ON DELETE CASCADE` |
+| `cohort_id`  | `VARCHAR(36)` | `NOT NULL REFERENCES cohorts(id) ON DELETE CASCADE`  |
+| `subject_id` | `VARCHAR(36)` | `NOT NULL REFERENCES subjects(id) ON DELETE CASCADE` |
+| `term_id`    | `VARCHAR(36)` | `NOT NULL REFERENCES terms(id) ON DELETE CASCADE`    |
 
-**Primary key:** `(faculty_id, subject_id)`
-
----
-
-### 1.10 Faculty Time Availability (Junction)
-
-Per-timeslot availability of each instructor. Corresponds to the formal function F_T: F × T → {0,1} — a pure binary mask. No preference weight here; preferences are stored separately in schedule_preferences.
-
-| Column         | Type      | Constraints                                           |
-| -------------- | --------- | ----------------------------------------------------- |
-| `faculty_id`   | `INTEGER` | `NOT NULL REFERENCES faculty(id) ON DELETE CASCADE`   |
-| `timeslot_id`  | `INTEGER` | `NOT NULL REFERENCES timeslots(id) ON DELETE CASCADE` |
-| `is_available` | `BOOLEAN` | `NOT NULL DEFAULT TRUE`                               |
-
-**Primary key:** `(faculty_id, timeslot_id)`
+**Primary key:** `(cohort_id, subject_id, term_id)`
 
 ---
 
-### 1.11 Section–Subject Enrollment (Junction)
+### 1.12 Student–Subject Adjustments (Junction)
 
-Maps the base curriculum for each cohort — which subjects the section must take. Corresponds to the formal enrollment mapping E: C → P(S). This defines the **regular** curriculum; irregular students use the addition/drop tables below.
+Tracks irregular student curriculum adjustments (adds and drops) for a specific academic term. These are applied to the student's base cohort curriculum to calculate their effective enrollment:
+`E_effective(s) = (E(cohort(s)) \ drops(s)) ∪ additions(s)`
 
-| Column       | Type          | Constraints                                          |
-| ------------ | ------------- | ---------------------------------------------------- |
-| `section_id` | `VARCHAR(16)` | `NOT NULL REFERENCES sections(id) ON DELETE CASCADE` |
-| `subject_id` | `VARCHAR(16)` | `NOT NULL REFERENCES subjects(id) ON DELETE CASCADE` |
+| Column        | Type           | Constraints                                          |
+| ------------- | -------------- | ---------------------------------------------------- |
+| `student_id`  | `VARCHAR(16)`  | `NOT NULL REFERENCES students(id) ON DELETE CASCADE` |
+| `subject_id`  | `VARCHAR(36)`  | `NOT NULL REFERENCES subjects(id) ON DELETE CASCADE` |
+| `term_id`     | `VARCHAR(36)`  | `NOT NULL REFERENCES terms(id) ON DELETE CASCADE`    |
+| `is_addition` | `BOOLEAN`      | `NOT NULL`                                           |
+| `reason`      | `VARCHAR(256)` | `DEFAULT NULL`                                       |
 
-**Primary key:** `(section_id, subject_id)`
-
----
-
-### 1.12 Student–Subject Additions (Junction)
-
-Extra subjects an irregular student takes **beyond** their section's base curriculum. These are unioned with the section enrollment to compute the student's effective subject set.
-
-| Column       | Type          | Constraints                                          |
-| ------------ | ------------- | ---------------------------------------------------- |
-| `student_id` | `VARCHAR(16)` | `NOT NULL REFERENCES students(id) ON DELETE CASCADE` |
-| `subject_id` | `VARCHAR(16)` | `NOT NULL REFERENCES subjects(id) ON DELETE CASCADE` |
-
-**Primary key:** `(student_id, subject_id)`
+**Primary key:** `(student_id, subject_id, term_id)`
 
 ---
 
-### 1.13 Student–Subject Drops (Junction)
+### 1.14 Room Blocked Timeslots (Junction)
 
-Subjects an irregular student **removes** from their section's base curriculum. These are subtracted from the section enrollment to compute the student's effective subject set.
+Blacklist of timeslots in which a room is unavailable/blocked in for a specific term (e.g. maintenance or other facility bookings). If a timeslot is not listed in this table for a room and term, the room is assumed **available by default**.
 
-| Column       | Type          | Constraints                                          |
-| ------------ | ------------- | ---------------------------------------------------- |
-| `student_id` | `VARCHAR(16)` | `NOT NULL REFERENCES students(id) ON DELETE CASCADE` |
-| `subject_id` | `VARCHAR(16)` | `NOT NULL REFERENCES subjects(id) ON DELETE CASCADE` |
+| Column        | Type          | Constraints                                           |
+| ------------- | ------------- | ----------------------------------------------------- |
+| `room_id`     | `VARCHAR(36)` | `NOT NULL REFERENCES rooms(id) ON DELETE CASCADE`     |
+| `timeslot_id` | `INTEGER`     | `NOT NULL REFERENCES timeslots(id) ON DELETE CASCADE` |
+| `term_id`     | `VARCHAR(36)` | `NOT NULL REFERENCES terms(id) ON DELETE CASCADE`     |
 
-**Primary key:** `(student_id, subject_id)`
-
-> **Effective enrollment for student s in section c:**
-> `E_effective(s) = (E(c) \ drops(s)) ∪ additions(s)`
-
----
-
-### 1.14 Room Time Availability (Junction)
-
-Per-timeslot availability of each room (admin-managed, e.g., rooms blocked for maintenance).
-
-| Column         | Type          | Constraints                                           |
-| -------------- | ------------- | ----------------------------------------------------- |
-| `room_id`      | `VARCHAR(32)` | `NOT NULL REFERENCES rooms(id) ON DELETE CASCADE`     |
-| `timeslot_id`  | `INTEGER`     | `NOT NULL REFERENCES timeslots(id) ON DELETE CASCADE` |
-| `is_available` | `BOOLEAN`     | `NOT NULL DEFAULT TRUE`                               |
-
-**Primary key:** `(room_id, timeslot_id)`
+**Primary key:** `(room_id, timeslot_id, term_id)`
 
 ---
 
 ### 1.15 Schedule Preferences
 
-Soft constraint preferences submitted by faculty and students. Stored as structured JSON to accommodate the variable preference categories (work day preference, time-of-day bias, gap minimization). These feed into the soft energy components U_section, U_faculty, U_global.
+### 1.15 Schedule Preferences
 
-| Column         | Type          | Constraints                                              |
-| -------------- | ------------- | -------------------------------------------------------- |
-| `id`           | `INTEGER`     | `PRIMARY KEY AUTOINCREMENT`                              |
-| `entity_type`  | `VARCHAR(8)`  | `NOT NULL CHECK (entity_type IN ('faculty', 'student'))` |
-| `entity_id`    | `VARCHAR(16)` | `NOT NULL`                                               |
-| `preferences`  | `JSONB`       | `NOT NULL`                                               |
-| `submitted_at` | `TIMESTAMP`   | `DEFAULT NULL` (NULL = not yet submitted)                |
+Soft constraint preferences submitted by instructors and students. Stored as structured JSON to accommodate the variable preference categories (work day preference, time-of-day bias, gap minimization). These feed into the soft energy components U_cohort, U_instructor, U_global.
 
-**Unique constraint:** `UNIQUE (entity_type, entity_id)`
+| Column         | Type          | Constraints                                                 |
+| -------------- | ------------- | ----------------------------------------------------------- |
+| `id`           | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key)                          |
+| `entity_type`  | `VARCHAR(16)` | `NOT NULL CHECK (entity_type IN ('instructor', 'student'))` |
+| `entity_id`    | `VARCHAR(36)` | `NOT NULL`                                                  |
+| `term_id`      | `VARCHAR(36)` | `NOT NULL REFERENCES terms(id) ON DELETE CASCADE`           |
+| `preferences`  | `JSONB`       | `NOT NULL`                                                  |
+| `submitted_at` | `TIMESTAMP`   | `DEFAULT NULL` (NULL = not yet submitted)                   |
+
+**Unique constraint:** `UNIQUE (entity_type, entity_id, term_id)`
 
 > **`preferences` JSON schema:**
 >
@@ -237,18 +252,21 @@ Soft constraint preferences submitted by faculty and students. Stored as structu
 
 ### 1.16 Generated Schedules
 
-Stores the active state and output of the current schedule generation task.
+Stores the active state and output of schedule generation runs per term.
 
-> **Transient Architecture:** The software operates in a strictly transient state and does not archive past schedules, terms, or academic years. There is only ever **at most one** active schedule in the database. Initiating a new generation run (`POST /api/schedule/generate`) completely wipes the previous scheduling state (via truncation/cascade delete) before starting.
+> **Schedule Archiving:** Schedules are generated and stored per Term. Multiple draft runs can exist for a term, but only one schedule is marked as `is_active = TRUE` (published) at any given time for that term.
 
 | Column         | Type          | Constraints                                                                |
 | -------------- | ------------- | -------------------------------------------------------------------------- |
-| `id`           | `INTEGER`     | `PRIMARY KEY AUTOINCREMENT`                                                |
-| `task_id`      | `VARCHAR(64)` | `NOT NULL UNIQUE`                                                          |
+| `id`           | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key)                                         |
+| `term_id`      | `VARCHAR(36)` | `NOT NULL REFERENCES terms(id) ON DELETE CASCADE`                          |
+| `created_at`   | `TIMESTAMP`   | `NOT NULL DEFAULT CURRENT_TIMESTAMP`                                       |
+| `label`        | `VARCHAR(64)` | `DEFAULT NULL` (e.g., "Draft 1", "Final Release")                          |
+| `is_active`    | `BOOLEAN`     | `NOT NULL DEFAULT FALSE`                                                   |
 | `status`       | `VARCHAR(16)` | `NOT NULL CHECK (status IN ('pending', 'running', 'completed', 'failed'))` |
-| `parameters`   | `JSONB`       | `NOT NULL` (algorithm settings: population size, cooling rate, weights)    |
-| `result`       | `JSONB`       | `DEFAULT NULL` (the full timetable matrix)                                 |
-| `energy_score` | `REAL`        | `DEFAULT NULL` (final system energy U(ω\*, g))                             |
+| `parameters`   | `JSONB`       | `DEFAULT NULL` (algorithm settings: population size, cooling rate, etc.)   |
+| `result`       | `JSONB`       | `DEFAULT NULL` (full timetable matrix summary)                             |
+| `energy_score` | `REAL`        | `DEFAULT NULL` (final system energy score)                                 |
 | `started_at`   | `TIMESTAMP`   | `DEFAULT NULL`                                                             |
 | `completed_at` | `TIMESTAMP`   | `DEFAULT NULL`                                                             |
 
@@ -256,54 +274,61 @@ Stores the active state and output of the current schedule generation task.
 
 ### 1.17 Schedule Entries
 
-Denormalized individual assignments from the current completed schedule, enabling direct per-entity queries without JSON parsing. Wiped and repopulated upon the completion of a successful scheduling run.
+Denormalized individual assignments from a completed schedule. Wiped and repopulated upon the completion of a schedule run.
 
-| Column        | Type          | Constraints                                                     |
-| ------------- | ------------- | --------------------------------------------------------------- |
-| `id`          | `INTEGER`     | `PRIMARY KEY AUTOINCREMENT`                                     |
-| `schedule_id` | `INTEGER`     | `NOT NULL REFERENCES generated_schedules(id) ON DELETE CASCADE` |
-| `section_id`  | `VARCHAR(16)` | `NOT NULL REFERENCES sections(id) ON DELETE RESTRICT`           |
-| `subject_id`  | `VARCHAR(16)` | `NOT NULL REFERENCES subjects(id) ON DELETE RESTRICT`           |
-| `faculty_id`  | `INTEGER`     | `NOT NULL REFERENCES faculty(id) ON DELETE RESTRICT`            |
-| `room_id`     | `VARCHAR(32)` | `NOT NULL REFERENCES rooms(id) ON DELETE RESTRICT`              |
-| `timeslot_id` | `INTEGER`     | `NOT NULL REFERENCES timeslots(id) ON DELETE RESTRICT`          |
+| Column          | Type          | Constraints                                                     |
+| --------------- | ------------- | --------------------------------------------------------------- |
+| `id`            | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key)                              |
+| `schedule_id`   | `VARCHAR(36)` | `NOT NULL REFERENCES generated_schedules(id) ON DELETE CASCADE` |
+| `cohort_id`     | `VARCHAR(36)` | `NOT NULL REFERENCES cohorts(id) ON DELETE RESTRICT`            |
+| `subject_id`    | `VARCHAR(36)` | `NOT NULL REFERENCES subjects(id) ON DELETE RESTRICT`           |
+| `instructor_id` | `VARCHAR(36)` | `NOT NULL REFERENCES instructors(id) ON DELETE RESTRICT`        |
+| `room_id`       | `VARCHAR(36)` | `NOT NULL REFERENCES rooms(id) ON DELETE RESTRICT`              |
+| `timeslot_id`   | `INTEGER`     | `NOT NULL REFERENCES timeslots(id) ON DELETE RESTRICT`          |
 
-**Unique constraint:** `UNIQUE (schedule_id, section_id, subject_id)` — each cohort-subject pair appears exactly once per schedule.
+**Unique constraints:**
+
+- `UNIQUE (schedule_id, cohort_id, subject_id)` — cohort takes a subject once per schedule
+- `UNIQUE (schedule_id, cohort_id, timeslot_id)` — cohort cannot be double-booked
+- `UNIQUE (schedule_id, instructor_id, timeslot_id)` — instructor cannot be double-booked
+- `UNIQUE (schedule_id, room_id, timeslot_id)` — room cannot be double-booked
 
 ---
 
 ### 1.18 Database Triggers & Role Exclusivity Constraints
 
-To guarantee the strict mutual exclusivity of roles (i.e., a single physical person cannot concurrently hold both student and faculty statuses), the database enforces this constraint using active triggers.
+To guarantee the strict mutual exclusivity of roles (i.e., a single physical person cannot concurrently hold both student and instructor statuses), the database enforces this constraint using active triggers checking for email collisions.
 
 #### 1.18.1 Student Role Exclusivity Trigger
 
-Enforces that a person cannot be added or updated to `students` if they already exist in the `faculty` table.
+Enforces that a person cannot be added or updated to `students` if they already exist in the `instructors` table.
 
 ```sql
 CREATE TRIGGER check_student_role_exclusivity
 BEFORE INSERT OR UPDATE ON students
 FOR EACH ROW
+WHEN NEW.email IS NOT NULL
 BEGIN
     SELECT CASE
-        WHEN EXISTS (SELECT 1 FROM faculty WHERE name_id = NEW.name_id)
-        THEN RAISE(ABORT, 'Integrity Error: This person is already registered as a faculty member.')
+        WHEN EXISTS (SELECT 1 FROM instructors WHERE email = NEW.email)
+        THEN RAISE(ABORT, 'Integrity Error: This email is already registered to an instructor.')
     END;
 END;
 ```
 
-#### 1.18.2 Faculty Role Exclusivity Trigger
+#### 1.18.2 Instructor Role Exclusivity Trigger
 
-Enforces that a person cannot be added or updated to `faculty` if they already exist in the `students` table.
+Enforces that a person cannot be added or updated to `instructors` if they already exist in the `students` table.
 
 ```sql
-CREATE TRIGGER check_faculty_role_exclusivity
-BEFORE INSERT OR UPDATE ON faculty
+CREATE TRIGGER check_instructor_role_exclusivity
+BEFORE INSERT OR UPDATE ON instructors
 FOR EACH ROW
+WHEN NEW.email IS NOT NULL
 BEGIN
     SELECT CASE
-        WHEN EXISTS (SELECT 1 FROM students WHERE name_id = NEW.name_id)
-        THEN RAISE(ABORT, 'Integrity Error: This person is already registered as a student.')
+        WHEN EXISTS (SELECT 1 FROM students WHERE email = NEW.email)
+        THEN RAISE(ABORT, 'Integrity Error: This email is already registered to a student.')
     END;
 END;
 ```
@@ -335,19 +360,16 @@ END;
 ## 2. Entity-Relationship Summary
 
 ```
-categories ──< rooms
-categories ──< subjects
-names      ──< students
-names      ──< faculty
-sections   ──< students
-sections   >──< subjects        (via section_subject_enrollment)
-students   >──< subjects        (via student_subject_additions)
-students   >──< subjects        (via student_subject_drops)
-faculty    >──< subjects        (via faculty_subject_assignment)
-faculty    >──< timeslots       (via faculty_time_availability)
-rooms      >──< timeslots       (via room_time_availability)
+modalities ──< rooms
+modalities ──< subjects
+cohorts    ──< students
+cohorts    >──< subjects        (via cohort_subject_enrollment)
+students   >──< subjects        (via student_subject_adjustments)
+instructors >──< subjects       (via instructor_subject_assignment)
+instructors >──< timeslots      (via instructor_blocked_timeslots)
+rooms      >──< timeslots       (via room_blocked_timeslots)
 generated_schedules ──< schedule_entries
-schedule_entries ──> sections, subjects, faculty, rooms, timeslots
+schedule_entries ──> cohorts, subjects, instructors, rooms, timeslots
 ```
 
 ---
