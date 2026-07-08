@@ -46,12 +46,16 @@ void Room::rem_availability(TimeslotId timeslot_id) {
   availabilities.erase(timeslot_id);
 }
 
-bool Assignment::overlaps(const ClassEvent &other_event,
-                          const StateCoord &other_state) const noexcept {
+bool Assignment::overlaps(
+    const ClassEvent &other_event, const StateCoord &other_state,
+    const std::vector<std::vector<bool>> &overlap_matrix) const noexcept {
   if (event.event_id == other_event.event_id) {
     return false;
   }
-  if (state != other_state.timeslot_id) {
+  uint32_t t1 = state.timeslot_id;
+  uint32_t t2 = other_state.timeslot_id;
+  if (t1 >= overlap_matrix.size() || t2 >= overlap_matrix.size() ||
+      !overlap_matrix[t1][t2]) {
     return false;
   }
   // Resource clashes leveraging StateCoord operator== overloads
@@ -67,8 +71,10 @@ bool Assignment::overlaps(const ClassEvent &other_event,
   return false;
 }
 
-bool Assignment::overlaps(const Assignment &other) const noexcept {
-  return overlaps(other.event, other.state);
+bool Assignment::overlaps(
+    const Assignment &other,
+    const std::vector<std::vector<bool>> &overlap_matrix) const noexcept {
+  return overlaps(other.event, other.state, overlap_matrix);
 }
 
 } // namespace kairos

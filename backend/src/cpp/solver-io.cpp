@@ -25,8 +25,11 @@ void SolverInput::validate() const {
         "scheduling.");
   }
 
-  std::unordered_set<TimeslotId> valid_slots(timeslots.begin(),
-                                             timeslots.end());
+  std::unordered_set<TimeslotId> valid_slots;
+  valid_slots.reserve(timeslots.size());
+  for (const auto &t : timeslots) {
+    valid_slots.insert(t.id);
+  }
 
   // Check faculty availabilities referential integrity
   for (const auto &[fac_id, fac] : faculty) {

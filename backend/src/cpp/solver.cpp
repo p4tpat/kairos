@@ -17,37 +17,49 @@ namespace kairos {
  * O(n²) hash map allocations. TimeslotId.value is the canonical bucket index.
  */
 static void calculate_hard_penalties_in_place(Timetable &timetable,
-                                              size_t num_timeslots) {
-  if (timetable.hard_penalties_valid) {
-    return;
-  }
-
+                                              const SolverState &state) {
+  // Reset existing penalties
   timetable.hard_total = 0.0;
-
-  // Reset all hard penalties
   for (auto &gene : timetable.assignments) {
     gene.hard_penalty = 0.0;
   }
 
-  // Pre-allocate slot buckets: TimeslotId IS the bucket index
+  // Pre-allocate slot buckets using matrix size
+  size_t matrix_size = state.timeslot_overlap_matrix.size();
   timetable.slot_assignments.clear();
-  timetable.slot_assignments.resize(num_timeslots);
+  timetable.slot_assignments.resize(matrix_size);
   for (size_t i = 0; i < timetable.assignments.size(); ++i) {
     uint32_t tid = timetable.assignments[i].state.timeslot_id;
-    if (tid < num_timeslots) {
+    if (tid < matrix_size) {
       timetable.slot_assignments[tid].push_back(i);
     }
   }
 
-  // Only compare assignments within the same timeslot
-  for (const auto &indices : timetable.slot_assignments) {
-    for (size_t a = 0; a < indices.size(); ++a) {
-      for (size_t b = a + 1; b < indices.size(); ++b) {
-        auto &gene_a = timetable.assignments[indices[a]];
-        auto &gene_b = timetable.assignments[indices[b]];
-        if (gene_a.overlaps(gene_b)) {
-          gene_a.hard_penalty += 1.0;
-          gene_b.hard_penalty += 1.0;
+  // Check overlaps using overlapping neighborhoods
+  for (size_t i = 0; i < timetable.assignments.size(); ++i) {
+    auto &gene_a = timetable.assignments[i];
+    uint32_t tid_a = gene_a.state.timeslot_id;
+    if (tid_a >= matrix_size) {
+      continue;
+    }
+
+    auto it = state.overlapping_timeslots.find(TimeslotId(tid_a));
+    if (it == state.overlapping_timeslots.end()) {
+      continue;
+    }
+
+    for (TimeslotId tid_b : it->second) {
+      uint32_t tb = static_cast<uint32_t>(tid_b);
+      if (tb >= matrix_size) {
+        continue;
+      }
+      for (size_t idx_b : timetable.slot_assignments[tb]) {
+        if (i < idx_b) { // Avoid self-comparison and double-counting
+          auto &gene_b = timetable.assignments[idx_b];
+          if (gene_a.overlaps(gene_b, state.timeslot_overlap_matrix)) {
+            gene_a.hard_penalty += 1.0;
+            gene_b.hard_penalty += 1.0;
+          }
         }
       }
     }
@@ -68,10 +80,10 @@ static void calculate_hard_penalties_in_place(Timetable &timetable,
  */
 static void update_timetable_assignment(Timetable &timetable, size_t gene_idx,
                                         const StateCoord &new_state,
-                                        size_t num_timeslots) {
+                                        const SolverState &state) {
   // If not already initialized, perform full initialization first
   if (!timetable.hard_penalties_valid) {
-    calculate_hard_penalties_in_place(timetable, num_timeslots);
+    calculate_hard_penalties_in_place(timetable, state);
   }
 
   auto &gene = timetable.assignments[gene_idx];
@@ -82,53 +94,78 @@ static void update_timetable_assignment(Timetable &timetable, size_t gene_idx,
 
   uint32_t old_tid = old_state.timeslot_id;
   uint32_t new_tid = new_state.timeslot_id;
+  size_t matrix_size = state.timeslot_overlap_matrix.size();
 
-  // 1. Subtract overlaps from the old timeslot
-  if (old_tid < num_timeslots) {
-    auto &vec = timetable.slot_assignments[old_tid];
-    for (size_t other_idx : vec) {
-      if (other_idx == gene_idx) {
-        continue;
-      }
-      auto &other = timetable.assignments[other_idx];
-      if (other.overlaps(gene.event, old_state)) {
-        other.hard_penalty = std::max(0.0, other.hard_penalty - 1.0);
-        gene.hard_penalty = std::max(0.0, gene.hard_penalty - 1.0);
-        timetable.hard_total = std::max(0.0, timetable.hard_total - 2.0);
+  // 1. Subtract overlaps from the old timeslot neighborhood
+  if (old_tid < matrix_size) {
+    auto neighbor_it = state.overlapping_timeslots.find(TimeslotId(old_tid));
+    if (neighbor_it != state.overlapping_timeslots.end()) {
+      for (TimeslotId neighbor_tid : neighbor_it->second) {
+        uint32_t tb = static_cast<uint32_t>(neighbor_tid);
+        if (tb >= matrix_size) {
+          continue;
+        }
+        auto &vec = timetable.slot_assignments[tb];
+        for (size_t other_idx : vec) {
+          if (other_idx == gene_idx) {
+            continue;
+          }
+          auto &other = timetable.assignments[other_idx];
+          if (other.overlaps(gene.event, old_state,
+                             state.timeslot_overlap_matrix)) {
+            other.hard_penalty = std::max(0.0, other.hard_penalty - 1.0);
+            gene.hard_penalty = std::max(0.0, gene.hard_penalty - 1.0);
+            timetable.hard_total = std::max(0.0, timetable.hard_total - 2.0);
+          }
+        }
       }
     }
     // Remove gene_idx from slot_assignments[old_tid]
+    auto &vec = timetable.slot_assignments[old_tid];
     vec.erase(std::remove(vec.begin(), vec.end(), gene_idx), vec.end());
   }
 
   // Update state
   gene.state = new_state;
 
-  // 2. Add overlaps in the new timeslot
-  if (new_tid < num_timeslots) {
-    auto &vec = timetable.slot_assignments[new_tid];
-    for (size_t other_idx : vec) {
-      auto &other = timetable.assignments[other_idx];
-      if (gene.overlaps(other)) {
-        other.hard_penalty += 1.0;
-        gene.hard_penalty += 1.0;
-        timetable.hard_total += 2.0;
+  // 2. Add overlaps in the new timeslot neighborhood
+  if (new_tid < matrix_size) {
+    timetable.slot_assignments[new_tid].push_back(gene_idx);
+
+    auto neighbor_it = state.overlapping_timeslots.find(TimeslotId(new_tid));
+    if (neighbor_it != state.overlapping_timeslots.end()) {
+      for (TimeslotId neighbor_tid : neighbor_it->second) {
+        uint32_t tb = static_cast<uint32_t>(neighbor_tid);
+        if (tb >= matrix_size) {
+          continue;
+        }
+        auto &vec = timetable.slot_assignments[tb];
+        for (size_t other_idx : vec) {
+          if (other_idx == gene_idx) {
+            continue;
+          }
+          auto &other = timetable.assignments[other_idx];
+          if (gene.overlaps(other, state.timeslot_overlap_matrix)) {
+            other.hard_penalty += 1.0;
+            gene.hard_penalty += 1.0;
+            timetable.hard_total += 2.0;
+          }
+        }
       }
     }
-    vec.push_back(gene_idx);
   }
 }
 
 /**
  * @brief Computes soft preference penalty for a single gene assignment.
  */
-static double
-calculate_soft_preference_penalty(const Assignment &gene,
-                                  const SchedulePreferences &preferences) {
+static double calculate_soft_preference_penalty(
+    const Assignment &gene, const SchedulePreferences &preferences,
+    const std::unordered_map<TimeslotId, Timeslot> &timeslots_map) {
   uint32_t timeslot = gene.state.timeslot_id;
-  // Discrete weekly slot structure: 5 days, 3 slots per day
-  uint32_t day = timeslot / 3;
-  uint32_t slot = timeslot % 3;
+  const auto &ts = timeslots_map.at(TimeslotId(timeslot));
+  uint32_t day = ts.day_of_week;
+  uint32_t slot = ts.slot_index;
 
   double day_rating = 1.0; // Default to neutral/most preferred if not found
   auto day_it = preferences.day_preferences.find(day);
@@ -162,17 +199,20 @@ static void calculate_unified_energy(
         &faculty_preferences,
     const std::unordered_map<SectionId, SchedulePreferences>
         &section_preferences,
-    size_t num_timeslots) {
+    const SolverState &state) {
   // 1. Compute hard overlap penalties
-  calculate_hard_penalties_in_place(timetable, num_timeslots);
+  calculate_hard_penalties_in_place(timetable, state);
 
   // 2. Reset soft totals
   timetable.soft_total = 0.0;
 
   // 3. Build section grids AND compute soft penalties in a single pass
-  // Each section maps to a 5×3 boolean grid (days × slots)
+  // Each section maps to a 7×12 boolean grid (days × slots)
   struct SectionGrid {
-    bool slots[5][3] = {};
+    bool slots[7][12] = {};
+    uint32_t active_count[7] = {};
+    uint32_t min_active[7] = {99, 99, 99, 99, 99, 99, 99};
+    uint32_t max_active[7] = {0, 0, 0, 0, 0, 0, 0};
   };
   std::unordered_map<uint32_t, SectionGrid> section_grids;
 
@@ -182,24 +222,35 @@ static void calculate_unified_energy(
     // Populate section grid for gap calculation
     uint32_t sec_val = gene.event.section_id;
     uint32_t timeslot = gene.state.timeslot_id;
-    uint32_t day = timeslot / 3;
-    uint32_t slot = timeslot % 3;
-    if (day < 5 && slot < 3) {
-      section_grids[sec_val].slots[day][slot] = true;
+
+    const auto &ts = state.timeslots_map.at(TimeslotId(timeslot));
+    uint32_t day = ts.day_of_week;
+    uint32_t slot = ts.slot_index;
+    if (day < 7 && slot < 12) {
+      if (!section_grids[sec_val].slots[day][slot]) {
+        section_grids[sec_val].slots[day][slot] = true;
+        section_grids[sec_val].active_count[day]++;
+        if (slot < section_grids[sec_val].min_active[day]) {
+          section_grids[sec_val].min_active[day] = slot;
+        }
+        if (slot > section_grids[sec_val].max_active[day]) {
+          section_grids[sec_val].max_active[day] = slot;
+        }
+      }
     }
 
     // Instructor soft preferences
     auto fac_it = faculty_preferences.find(gene.state.faculty_id);
     if (fac_it != faculty_preferences.end()) {
-      gene.soft_penalty +=
-          calculate_soft_preference_penalty(gene, fac_it->second);
+      gene.soft_penalty += calculate_soft_preference_penalty(
+          gene, fac_it->second, state.timeslots_map);
     }
 
     // Cohort/Section soft preferences
     auto sec_it = section_preferences.find(gene.event.section_id);
     if (sec_it != section_preferences.end()) {
-      gene.soft_penalty +=
-          calculate_soft_preference_penalty(gene, sec_it->second);
+      gene.soft_penalty += calculate_soft_preference_penalty(
+          gene, sec_it->second, state.timeslots_map);
     }
 
     // Dynamic aggregated score mapping:
@@ -217,10 +268,10 @@ static void calculate_unified_energy(
   // 4. Evaluate cohort idle gaps from pre-built grids (O(S) not O(S×N))
   for (const auto &[sec_id, grid] : section_grids) {
     double gap_counter = 0.0;
-    for (int day = 0; day < 5; ++day) {
-      // Gap check: if slot 0 and slot 2 are scheduled, but slot 1 is idle
-      if (grid.slots[day][0] && grid.slots[day][2] && !grid.slots[day][1]) {
-        gap_counter += 1.0;
+    for (int day = 0; day < 7; ++day) {
+      if (grid.active_count[day] > 1) {
+        gap_counter += (grid.max_active[day] - grid.min_active[day] + 1) -
+                       grid.active_count[day];
       }
     }
 
@@ -250,7 +301,8 @@ static void mutate_problematic_genes(
     const std::unordered_map<EventId, std::vector<StateCoord>>
         &global_viable_domains,
     const double temperature, const double mutation_threshold,
-    const double base_mutation_rate, size_t num_timeslots, std::mt19937 &rng) {
+    const double base_mutation_rate, const SolverState &state,
+    std::mt19937 &rng) {
   if (timetable.assignments.empty()) {
     return;
   }
@@ -288,7 +340,7 @@ static void mutate_problematic_genes(
                                                  domain_it->second.size() - 1);
       size_t random_idx = dist(rng);
       update_timetable_assignment(timetable, idx, domain_it->second[random_idx],
-                                  num_timeslots);
+                                  state);
     }
   }
 }
@@ -393,9 +445,9 @@ static void apply_fitness_sharing(std::vector<Timetable> &population,
 static void repair_conflicts(
     Timetable &child,
     const std::unordered_map<EventId, std::vector<StateCoord>> &viable_domains,
-    size_t num_timeslots, std::mt19937 &rng) {
+    const SolverState &state, std::mt19937 &rng) {
   // 1. Calculate initial hard penalties for the child
-  calculate_hard_penalties_in_place(child, num_timeslots);
+  calculate_hard_penalties_in_place(child, state);
 
   // 2. Iterate and resolve assignments with hard violations
   for (size_t gene_idx = 0; gene_idx < child.assignments.size(); ++gene_idx) {
@@ -418,16 +470,28 @@ static void repair_conflicts(
         if (candidate == gene.state)
           continue;
 
-        // Calculate potential collisions for this candidate state in O(k)
+        // Calculate potential collisions for this candidate state in
+        // overlapping slots
         double collisions = 0.0;
         uint32_t cid = candidate.timeslot_id;
-        if (cid < num_timeslots) {
-          for (size_t other_idx : child.slot_assignments[cid]) {
-            if (other_idx == gene_idx)
-              continue;
-            const auto &other = child.assignments[other_idx];
-            if (other.overlaps(gene.event, candidate)) {
-              collisions += 1.0;
+        size_t matrix_size = state.timeslot_overlap_matrix.size();
+        if (cid < matrix_size) {
+          auto neighbor_it = state.overlapping_timeslots.find(TimeslotId(cid));
+          if (neighbor_it != state.overlapping_timeslots.end()) {
+            for (TimeslotId neighbor_tid : neighbor_it->second) {
+              uint32_t tb = static_cast<uint32_t>(neighbor_tid);
+              if (tb >= matrix_size) {
+                continue;
+              }
+              for (size_t other_idx : child.slot_assignments[tb]) {
+                if (other_idx == gene_idx)
+                  continue;
+                const auto &other = child.assignments[other_idx];
+                if (other.overlaps(gene.event, candidate,
+                                   state.timeslot_overlap_matrix)) {
+                  collisions += 1.0;
+                }
+              }
             }
           }
         }
@@ -442,7 +506,7 @@ static void repair_conflicts(
 
       if (best_state != gene.state) {
         // Incrementally update the timetable assignment state
-        update_timetable_assignment(child, gene_idx, best_state, num_timeslots);
+        update_timetable_assignment(child, gene_idx, best_state, state);
       }
     }
   }
@@ -502,13 +566,43 @@ void SolverState::fail(const std::string &msg) {
 }
 
 void SolverState::init(const SolverInput &input) {
-  // 1. Generate domains
+  // 1. Populate timeslots_map
+  timeslots_map.clear();
+  for (const auto &t : input.timeslots) {
+    timeslots_map[t.id] = t;
+  }
+
+  // 2. Precompute the overlap matrix and neighboring sets
+  timeslot_overlap_matrix.clear();
+  uint32_t max_tid = 0;
+  for (const auto &t : input.timeslots) {
+    if (static_cast<uint32_t>(t.id) > max_tid) {
+      max_tid = static_cast<uint32_t>(t.id);
+    }
+  }
+  size_t matrix_size = max_tid + 1;
+  timeslot_overlap_matrix.resize(matrix_size,
+                                 std::vector<bool>(matrix_size, false));
+  overlapping_timeslots.clear();
+
+  for (const auto &t1 : input.timeslots) {
+    std::vector<TimeslotId> neighbors;
+    for (const auto &t2 : input.timeslots) {
+      if (t1.overlaps(t2)) {
+        timeslot_overlap_matrix[t1.id][t2.id] = true;
+        neighbors.push_back(t2.id);
+      }
+    }
+    overlapping_timeslots[t1.id] = std::move(neighbors);
+  }
+
+  // 3. Generate domains
   generate_viable_domains(input);
 
-  // 2. Record timeslot count (canonical IDs are 0..N-1)
+  // 4. Record timeslot count (canonical IDs are 0..N-1)
   num_timeslots = input.timeslots.size();
 
-  // 3. Precompute Zobrist table and event index mapping
+  // 5. Precompute Zobrist table and event index mapping
   zobrist_table.clear();
   event_to_idx.clear();
   std::mt19937_64 rng_64(std::random_device{}());
@@ -531,10 +625,10 @@ void SolverState::generate_viable_domains(const SolverInput &input) {
   all_possible_coordinates.clear();
   all_possible_coordinates.reserve(input.timeslots.size() * input.rooms.size() *
                                    input.faculty.size());
-  for (TimeslotId tid : input.timeslots) {
+  for (const auto &t : input.timeslots) {
     for (const auto &[rid, _] : input.rooms) {
       for (const auto &[fid, _] : input.faculty) {
-        all_possible_coordinates.push_back(StateCoord{tid, rid, fid});
+        all_possible_coordinates.push_back(StateCoord{t.id, rid, fid});
       }
     }
   }
@@ -631,7 +725,7 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
     // Calculate initial energy with starting lambda
     calculate_unified_energy(chrom, config_.lambda_initial,
                              input_.faculty_preferences,
-                             input_.section_preferences, state_.num_timeslots);
+                             input_.section_preferences, state_);
     // Compute initial Zobrist hash
     chrom.zobrist_hash =
         compute_zobrist_hash(chrom, state_.global_viable_domains,
@@ -774,7 +868,7 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
   const auto &fac_prefs = input_.faculty_preferences;
   const auto &sec_prefs = input_.section_preferences;
   const auto &viable_domains = state_.global_viable_domains;
-  const size_t num_timeslots = state_.num_timeslots;
+  const auto &state = state_;
   const auto &zobrist_table = state_.zobrist_table;
   const auto &event_to_idx = state_.event_to_idx;
   const double mut_threshold = config_.mutation_threshold;
@@ -786,24 +880,22 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
     auto &rng = thread_rngs[i];
 
     // SOLVE_007: Crossover conflict repair pass before SA refinement
-    repair_conflicts(child, viable_domains, num_timeslots, rng);
+    repair_conflicts(child, viable_domains, state, rng);
 
     // 4.1 Initial energy evaluation
-    calculate_unified_energy(child, lambda, fac_prefs, sec_prefs,
-                             num_timeslots);
+    calculate_unified_energy(child, lambda, fac_prefs, sec_prefs, state);
 
     // 4.2 Targeted Mutation
     mutate_problematic_genes(child, viable_domains, T, mut_threshold, mut_rate,
-                             num_timeslots, rng);
+                             state, rng);
 
     // 4.3 Simulated Annealing micro-iterations (Phase 3)
     for (uint32_t sa_iter = 0; sa_iter < sa_iters; ++sa_iter) {
       Timetable proposed = child;
       mutate_problematic_genes(proposed, viable_domains, T, 0.0, mut_rate,
-                               num_timeslots, rng);
+                               state, rng);
 
-      calculate_unified_energy(proposed, lambda, fac_prefs, sec_prefs,
-                               num_timeslots);
+      calculate_unified_energy(proposed, lambda, fac_prefs, sec_prefs, state);
 
       if (metropolis_acceptance(child.energy, proposed.energy, T, rng)) {
         child = std::move(proposed);

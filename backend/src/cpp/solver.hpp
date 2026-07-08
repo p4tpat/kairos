@@ -44,6 +44,11 @@ struct SolverState {
   std::vector<std::vector<uint64_t>> zobrist_table;
   std::unordered_map<EventId, size_t> event_to_idx;
 
+  // Time-aware lookup and overlap structures
+  std::unordered_map<TimeslotId, Timeslot> timeslots_map;
+  std::unordered_map<TimeslotId, std::vector<TimeslotId>> overlapping_timeslots;
+  std::vector<std::vector<bool>> timeslot_overlap_matrix;
+
   SolverStatus status = SolverStatus::Uninitialized;
   std::string error_message;
 

@@ -160,7 +160,12 @@ def test_solver_cancellation_flow(client):
     assert cancel_res.json()["status"] == "cancelled"
 
     # 3. Check State (should be failed due to user cancellation)
-    progress = client.get(f"/solvers/{solver_id}/progress").json()
+    for _ in range(50):
+        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        if progress["status"] == "failed":
+            break
+        time.sleep(0.01)
+
     assert progress["status"] == "failed"
     assert progress["error_message"] == "Solver execution canceled by user."
 
@@ -442,6 +447,57 @@ def test_pinned_and_resume_seeding(client):
     assert pinned_assignment["timeslot_id"] == 1
     assert pinned_assignment["room_id"] == 501
     assert pinned_assignment["faculty_id"] == 1001
+
+    # Cleanup
+    client.delete(f"/solvers/{solver_id}")
+
+
+def test_time_aware_overlap(client):
+    """Verify that different timeslot IDs that overlap in time trigger collisions."""
+    payload = {
+        "timeslots": [
+            {"id": 0, "day_of_week": 0, "slot_index": 0},
+            {
+                "id": 1,
+                "day_of_week": 0,
+                "slot_index": 0,
+            },  # Same slot index triggers collision
+        ],
+        "events": [
+            {"event_id": 101, "section_id": 1, "subject_id": 10},
+            {"event_id": 102, "section_id": 1, "subject_id": 20},
+        ],
+        "faculty": [
+            {"id": 1001, "subjects": [10, 20], "availabilities": [0, 1]},
+        ],
+        "rooms": [{"id": 501, "category_id": 1, "availabilities": [0, 1]}],
+        "subject_categories": {10: 1, 20: 1},
+        "config": {
+            "population_size": 10,
+            "max_generations": 50,
+        },
+    }
+
+    # Create solver
+    res = client.post("/solvers", json=payload)
+    assert res.status_code == 201
+    solver_id = res.json()["solver_id"]
+
+    # Start and wait until completion
+    client.post(f"/solvers/{solver_id}/start")
+    completed = False
+    for _ in range(100):
+        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        if progress["status"] in ["completed", "failed"]:
+            completed = True
+            break
+        time.sleep(0.05)
+
+    assert completed
+    assert progress["status"] == "completed"
+
+    # Since Section 1 has two events scheduled in overlapping slots, hard violations must be > 0!
+    assert progress["hard_violations"] > 0
 
     # Cleanup
     client.delete(f"/solvers/{solver_id}")

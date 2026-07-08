@@ -16,8 +16,9 @@ from . import (
     FacultyId,
     CategoryId,
     StateCoord,
+    Timeslot,
 )
-from .schemas import ScheduleRequestSchema, SolverConfigSchema
+from .schemas import ScheduleRequestSchema, SolverConfigSchema, TimeslotSchema
 
 
 def status_to_str(cpp_status: SolverStatus) -> str:
@@ -54,7 +55,25 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
     cpp_input = SolverInput()
 
     # 1. Timeslots
-    cpp_input.timeslots = [TimeslotId(t) for t in req.timeslots]
+    cpp_timeslots = []
+    for t in req.timeslots:
+        if isinstance(t, int):
+            cpp_timeslots.append(
+                Timeslot(
+                    TimeslotId(t),
+                    t // 3,
+                    t % 3,
+                )
+            )
+        else:
+            cpp_timeslots.append(
+                Timeslot(
+                    TimeslotId(t.id),
+                    t.day_of_week,
+                    t.slot_index,
+                )
+            )
+    cpp_input.timeslots = cpp_timeslots
 
     # 2. Events
     cpp_events = []

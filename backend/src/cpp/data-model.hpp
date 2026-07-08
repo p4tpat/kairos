@@ -60,6 +60,16 @@ using RoomId = StrongId<IdType::Room>;
 using FacultyId = StrongId<IdType::Faculty>;
 using CategoryId = StrongId<IdType::Category>;
 
+struct Timeslot {
+  TimeslotId id;
+  uint32_t day_of_week;
+  uint32_t slot_index; // precomputed daily order index (0, 1, 2...)
+
+  bool overlaps(const Timeslot &other) const noexcept {
+    return day_of_week == other.day_of_week && slot_index == other.slot_index;
+  }
+};
+
 // 2.2 State Coordinate (x_i = <t_i, r_i, f_i> in mathematical model)
 struct StateCoord {
   TimeslotId timeslot_id; // t_i (discrete weekly slot index, 0 to T_N-1)
@@ -118,14 +128,17 @@ struct Assignment {
    * @brief Checks if two scheduled assignments overlap on the same timeslot and
    * share the same resource (room, instructor, or student cohort).
    */
-  bool overlaps(const Assignment &other) const noexcept;
+  bool
+  overlaps(const Assignment &other,
+           const std::vector<std::vector<bool>> &overlap_matrix) const noexcept;
 
   /**
    * @brief Checks if this assignment overlaps with a hypothetical assignment
    * represented by a ClassEvent demand and a StateCoord coordinate.
    */
-  bool overlaps(const ClassEvent &other_event,
-                const StateCoord &other_state) const noexcept;
+  bool
+  overlaps(const ClassEvent &other_event, const StateCoord &other_state,
+           const std::vector<std::vector<bool>> &overlap_matrix) const noexcept;
 };
 
 // 2.4 Timetable (Timetable w: P -> X in mathematical model)

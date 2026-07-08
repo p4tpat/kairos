@@ -1,5 +1,4 @@
-from datetime import time
-from sqlalchemy import Integer, Time, CheckConstraint
+from sqlalchemy import Integer, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column, validates
 from .base import Base, UUIDv7Mixin
 
@@ -15,13 +14,12 @@ class Timeslot(Base, UUIDv7Mixin):
     # 0 = Monday, ..., 6 = Sunday (or 0 = Monday, ..., 4 = Friday based on formal model)
     day_of_week: Mapped[int] = mapped_column(Integer, nullable=False)
 
-    # Start and end times of the slot
-    start_time: Mapped[time] = mapped_column(Time, nullable=False)
-    end_time: Mapped[time] = mapped_column(Time, nullable=False)
+    # The computed ordinal slot index of the day (0, 1, 2...)
+    slot_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     __table_args__ = (
         CheckConstraint("day_of_week BETWEEN 0 AND 6", name="chk_timeslot_day_range"),
-        CheckConstraint("end_time > start_time", name="chk_timeslot_duration"),
+        CheckConstraint("slot_index >= 0", name="chk_timeslot_slot_index_range"),
     )
 
     @validates("day_of_week")
@@ -30,14 +28,13 @@ class Timeslot(Base, UUIDv7Mixin):
             raise ValueError(f"day_of_week must be between 0 and 6, got {value}")
         return value
 
-    @validates("end_time")
-    def validate_times(self, key: str, value: time) -> time:
-        if self.start_time and value <= self.start_time:
-            raise ValueError(f"end_time must be after start_time ({self.start_time})")
+    @validates("slot_index")
+    def validate_slot_index(self, key: str, value: int) -> int:
+        if value < 0:
+            raise ValueError(f"slot_index must be non-negative, got {value}")
         return value
 
     def __repr__(self) -> str:
         return (
-            f"Timeslot(id={self.id}, day={self.day_of_week}, "
-            f"time={self.start_time.strftime('%H:%M')}-{self.end_time.strftime('%H:%M')})"
+            f"Timeslot(id={self.id}, day={self.day_of_week}, index={self.slot_index})"
         )

@@ -7,7 +7,7 @@
 namespace kairos {
 
 struct SolverInput {
-  std::vector<TimeslotId>
+  std::vector<Timeslot>
       timeslots; // Master list of all valid timeslots in the scheduling horizon
   std::vector<ClassEvent> events;
   std::unordered_map<FacultyId, FacultyPersonnel> faculty;

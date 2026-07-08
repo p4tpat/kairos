@@ -1,5 +1,11 @@
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Union
 from pydantic import BaseModel, Field
+
+
+class TimeslotSchema(BaseModel):
+    id: int
+    day_of_week: int
+    slot_index: int = 0
 
 
 class ClassEventSchema(BaseModel):
@@ -95,8 +101,9 @@ class SolverConfigSchema(BaseModel):
 
 
 class ScheduleRequestSchema(BaseModel):
-    timeslots: List[int] = Field(
-        ..., description="Master list of all valid Timeslot IDs"
+    timeslots: List[Union[int, TimeslotSchema]] = Field(
+        ...,
+        description="Master list of all valid Timeslots (integer ID or full schema)",
     )
     events: List[ClassEventSchema]
     faculty: List[FacultyPersonnelSchema]

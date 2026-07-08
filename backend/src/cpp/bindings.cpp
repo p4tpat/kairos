@@ -80,6 +80,19 @@ PYBIND11_MODULE(scheduler_core, m) {
         return self == other;
       });
 
+  py::class_<Timeslot>(m, "Timeslot")
+      .def(py::init<TimeslotId, uint32_t, uint32_t>(), py::arg("id"),
+           py::arg("day_of_week"), py::arg("slot_index") = 0)
+      .def_readwrite("id", &Timeslot::id)
+      .def_readwrite("day_of_week", &Timeslot::day_of_week)
+      .def_readwrite("slot_index", &Timeslot::slot_index)
+      .def("overlaps", &Timeslot::overlaps)
+      .def("__repr__", [](const Timeslot &t) {
+        return "Timeslot(id=" + std::to_string(t.id) +
+               ", day=" + std::to_string(t.day_of_week) +
+               ", index=" + std::to_string(t.slot_index) + ")";
+      });
+
   py::class_<Assignment>(m, "Assignment")
       .def_readwrite("event", &Assignment::event)
       .def_readwrite("state", &Assignment::state)
