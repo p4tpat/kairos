@@ -42,6 +42,7 @@ def test_full_solving_lifecycle(client):
     # 1. Initialize Solver Task
     create_response = client.post("/solvers", json=payload)
     assert create_response.status_code == 201
+
     data = create_response.json()
     assert "solver_id" in data
     solver_id = data["solver_id"]
@@ -390,6 +391,57 @@ def test_early_stopping_hard_stagnation_unsolvable(client):
     assert progress["hard_violations"] > 0
     # Stagnation limit is 20, so it should stop very quickly
     assert progress["current_generation"] < 100
+
+    # Cleanup
+    client.delete(f"/solvers/{solver_id}")
+
+
+def test_pinned_and_resume_seeding(client):
+    payload = get_valid_payload()
+
+    # Let's pin the first event to a specific slot, room, and faculty
+    first_event = payload["events"][0]
+    first_event["is_pinned"] = True
+    first_event["pinned_timeslot"] = 1
+    first_event["pinned_room"] = 501
+    first_event["pinned_faculty"] = 1001
+
+    # Let's seed the second event with a starting state
+    second_event = payload["events"][1]
+    second_event["has_starting_state"] = True
+    second_event["starting_timeslot"] = 0
+    second_event["starting_room"] = 501
+    second_event["starting_faculty"] = 1001
+
+    # Create solver
+    res = client.post("/solvers", json=payload)
+    assert res.status_code == 201
+    solver_id = res.json()["solver_id"]
+
+    # Start and wait until completion
+    client.post(f"/solvers/{solver_id}/start")
+    completed = False
+    for _ in range(100):
+        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        if progress["status"] in ["completed", "failed"]:
+            completed = True
+            break
+        time.sleep(0.05)
+
+    assert completed
+    assert progress["status"] == "completed"
+
+    # Verify that the best schedule contains the pinned event at its exact pinned coordinates!
+    best_schedule = progress["best_schedule"]
+    assert best_schedule is not None
+    pinned_assignment = next(
+        a
+        for a in best_schedule["assignments"]
+        if a["event_id"] == first_event["event_id"]
+    )
+    assert pinned_assignment["timeslot_id"] == 1
+    assert pinned_assignment["room_id"] == 501
+    assert pinned_assignment["faculty_id"] == 1001
 
     # Cleanup
     client.delete(f"/solvers/{solver_id}")

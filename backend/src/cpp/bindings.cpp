@@ -43,18 +43,30 @@ PYBIND11_MODULE(scheduler_core, m) {
   py::class_<ClassEvent>(m, "ClassEvent")
       .def(py::init<EventId, SectionId, SubjectId>(), py::arg("event_id"),
            py::arg("section_id"), py::arg("subject_id"))
+      .def(py::init<EventId, SectionId, SubjectId, bool, StateCoord, StateCoord,
+                    bool>(),
+           py::arg("event_id"), py::arg("section_id"), py::arg("subject_id"),
+           py::arg("is_pinned"), py::arg("pinned_state"),
+           py::arg("starting_state"), py::arg("has_starting_state") = false)
       .def_readwrite("event_id", &ClassEvent::event_id)
       .def_readwrite("section_id", &ClassEvent::section_id)
       .def_readwrite("subject_id", &ClassEvent::subject_id)
+      .def_readwrite("is_pinned", &ClassEvent::is_pinned)
+      .def_readwrite("pinned_state", &ClassEvent::pinned_state)
+      .def_readwrite("starting_state", &ClassEvent::starting_state)
+      .def_readwrite("has_starting_state", &ClassEvent::has_starting_state)
       .def("__repr__", [](const ClassEvent &e) {
         return "ClassEvent(event=" + std::to_string(e.event_id) +
                ", section=" + std::to_string(e.section_id) +
-               ", subject=" + std::to_string(e.subject_id) + ")";
+               ", subject=" + std::to_string(e.subject_id) +
+               ", pinned=" + std::to_string(e.is_pinned) + ")";
       });
 
   py::class_<StateCoord>(m, "StateCoord")
+      .def(py::init<>())
       .def(py::init<TimeslotId, RoomId, FacultyId>(), py::arg("timeslot_id"),
            py::arg("room_id"), py::arg("faculty_id"))
+
       .def_readwrite("timeslot_id", &StateCoord::timeslot_id)
       .def_readwrite("room_id", &StateCoord::room_id)
       .def_readwrite("faculty_id", &StateCoord::faculty_id)

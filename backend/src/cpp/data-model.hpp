@@ -60,18 +60,6 @@ using RoomId = StrongId<IdType::Room>;
 using FacultyId = StrongId<IdType::Faculty>;
 using CategoryId = StrongId<IdType::Category>;
 
-// 2.1 Class Event (p_i in mathematical model)
-struct ClassEvent {
-  EventId event_id;     // Unique index i of the event demand
-  SectionId section_id; // Unique cohort identifier (e.g., BSCS-3A)
-  SubjectId subject_id; // Academic course code (e.g., CS101)
-
-  // C++20 direct ID comparison operator
-  bool operator==(EventId id) const noexcept { return event_id == id; }
-  bool operator==(SectionId id) const noexcept { return section_id == id; }
-  bool operator==(SubjectId id) const noexcept { return subject_id == id; }
-};
-
 // 2.2 State Coordinate (x_i = <t_i, r_i, f_i> in mathematical model)
 struct StateCoord {
   TimeslotId timeslot_id; // t_i (discrete weekly slot index, 0 to T_N-1)
@@ -85,6 +73,37 @@ struct StateCoord {
   bool operator==(TimeslotId id) const noexcept { return timeslot_id == id; }
   bool operator==(RoomId id) const noexcept { return room_id == id; }
   bool operator==(FacultyId id) const noexcept { return faculty_id == id; }
+};
+
+// 2.1 Class Event (p_i in mathematical model)
+struct ClassEvent {
+  EventId event_id;     // Unique index i of the event demand
+  SectionId section_id; // Unique cohort identifier (e.g., BSCS-3A)
+  SubjectId subject_id; // Academic course code (e.g., CS101)
+
+  bool is_pinned =
+      false; // Flag indicating if this event has a fixed assignment
+  StateCoord pinned_state;   // The fixed assignment coordinate (timeslot, room,
+                             // instructor)
+  StateCoord starting_state; // Optional starting assignment coordinate to seed
+                             // population
+  bool has_starting_state = false; // Flag indicating if starting_state is set
+
+  // Constructors
+  ClassEvent() = default;
+  ClassEvent(EventId ev, SectionId sec, SubjectId sub)
+      : event_id(ev), section_id(sec), subject_id(sub), is_pinned(false),
+        has_starting_state(false) {}
+  ClassEvent(EventId ev, SectionId sec, SubjectId sub, bool pinned,
+             StateCoord pin_st, StateCoord start_st, bool has_start = false)
+      : event_id(ev), section_id(sec), subject_id(sub), is_pinned(pinned),
+        pinned_state(pin_st), starting_state(start_st),
+        has_starting_state(has_start) {}
+
+  // C++20 direct ID comparison operator
+  bool operator==(EventId id) const noexcept { return event_id == id; }
+  bool operator==(SectionId id) const noexcept { return section_id == id; }
+  bool operator==(SubjectId id) const noexcept { return subject_id == id; }
 };
 
 // 2.3 Assignment (a_i = <p_i, x_i> in mathematical model)

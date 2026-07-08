@@ -544,21 +544,27 @@ void SolverState::generate_viable_domains(const SolverInput &input) {
   global_viable_domains.reserve(input.events.size());
   for (const auto &event : input.events) {
     std::vector<StateCoord> viable;
-    CategoryId cat_id = input.subject_categories.at(event.subject_id);
 
-    // Filter by Qualified Faculty
-    for (const auto &[fid, fac] : input.faculty) {
-      if (!fac.is_qualified(event.subject_id)) {
-        continue;
-      }
+    if (event.is_pinned) {
+      // If pinned, the domain is strictly restricted to the pinned state
+      viable.push_back(event.pinned_state);
+    } else {
+      CategoryId cat_id = input.subject_categories.at(event.subject_id);
 
-      // Filter by Faculty Availability
-      for (TimeslotId tid : fac.availabilities) {
+      // Filter by Qualified Faculty
+      for (const auto &[fid, fac] : input.faculty) {
+        if (!fac.is_qualified(event.subject_id)) {
+          continue;
+        }
 
-        // Filter by Room Compatibility and Availability
-        for (const auto &[rid, rm] : input.rooms) {
-          if (rm.is_compatible(cat_id) && rm.is_available(tid)) {
-            viable.push_back(StateCoord{tid, rid, fid});
+        // Filter by Faculty Availability
+        for (TimeslotId tid : fac.availabilities) {
+
+          // Filter by Room Compatibility and Availability
+          for (const auto &[rid, rm] : input.rooms) {
+            if (rm.is_compatible(cat_id) && rm.is_available(tid)) {
+              viable.push_back(StateCoord{tid, rid, fid});
+            }
           }
         }
       }
@@ -601,20 +607,27 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
   population_.clear();
   population_.resize(config_.population_size);
 
-  for (auto &chrom : population_) {
+  for (size_t i = 0; i < population_.size(); ++i) {
+    auto &chrom = population_[i];
     chrom.assignments.clear();
     chrom.assignments.reserve(input_.events.size());
     for (const auto &event : input_.events) {
       Assignment gene;
       gene.event = event;
 
-      // Assign a random viable starting coordinate
-      const auto &domain = state_.global_viable_domains.at(event.event_id);
-      std::uniform_int_distribution<size_t> dist(0, domain.size() - 1);
-      gene.state = domain[dist(rng_)];
+      // Seed candidate 0 with starting states if available
+      if (i == 0 && event.has_starting_state) {
+        gene.state = event.starting_state;
+      } else {
+        // Assign a random viable starting coordinate
+        const auto &domain = state_.global_viable_domains.at(event.event_id);
+        std::uniform_int_distribution<size_t> dist(0, domain.size() - 1);
+        gene.state = domain[dist(rng_)];
+      }
 
       chrom.assignments.push_back(std::move(gene));
     }
+
     // Calculate initial energy with starting lambda
     calculate_unified_energy(chrom, config_.lambda_initial,
                              input_.faculty_preferences,

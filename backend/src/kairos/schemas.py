@@ -7,6 +7,16 @@ class ClassEventSchema(BaseModel):
     section_id: int
     subject_id: int
 
+    is_pinned: bool = False
+    pinned_timeslot: Optional[int] = None
+    pinned_room: Optional[int] = None
+    pinned_faculty: Optional[int] = None
+
+    has_starting_state: bool = False
+    starting_timeslot: Optional[int] = None
+    starting_room: Optional[int] = None
+    starting_faculty: Optional[int] = None
+
 
 class FacultyPersonnelSchema(BaseModel):
     id: int

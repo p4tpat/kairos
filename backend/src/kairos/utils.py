@@ -15,6 +15,7 @@ from . import (
     RoomId,
     FacultyId,
     CategoryId,
+    StateCoord,
 )
 from .schemas import ScheduleRequestSchema, SolverConfigSchema
 
@@ -58,9 +59,33 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
     # 2. Events
     cpp_events = []
     for e in req.events:
+        pinned_st = (
+            StateCoord(
+                TimeslotId(e.pinned_timeslot),
+                RoomId(e.pinned_room),
+                FacultyId(e.pinned_faculty),
+            )
+            if e.is_pinned
+            else StateCoord()
+        )
+        starting_st = (
+            StateCoord(
+                TimeslotId(e.starting_timeslot),
+                RoomId(e.starting_room),
+                FacultyId(e.starting_faculty),
+            )
+            if e.has_starting_state
+            else StateCoord()
+        )
         cpp_events.append(
             ClassEvent(
-                EventId(e.event_id), SectionId(e.section_id), SubjectId(e.subject_id)
+                EventId(e.event_id),
+                SectionId(e.section_id),
+                SubjectId(e.subject_id),
+                e.is_pinned,
+                pinned_st,
+                starting_st,
+                e.has_starting_state,
             )
         )
     cpp_input.events = cpp_events
