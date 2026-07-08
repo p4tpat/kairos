@@ -12,13 +12,13 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from ..base import Base, UUIDv7Mixin
 
 
-class SchedulePreference(Base, UUIDv7Mixin):
+class TimetablePreference(Base, UUIDv7Mixin):
     """
     Soft constraint preferences submitted by instructors and students.
     Stored as structured JSON to accommodate dynamic preference configurations.
     """
 
-    __tablename__ = "schedule_preferences"
+    __tablename__ = "timetable_preferences"
 
     # Entity type submitting the preference: 'instructor' or 'student'
     entity_type: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -40,20 +40,20 @@ class SchedulePreference(Base, UUIDv7Mixin):
     )
 
     # Relationships
-    term: Mapped["Term"] = relationship("Term", backref="schedule_preferences")
+    term: Mapped["Term"] = relationship("Term", backref="timetable_preferences")
 
     __table_args__ = (
         CheckConstraint(
             "entity_type IN ('instructor', 'student')",
-            name="chk_preference_entity_type",
+            name="chk_timetable_pref_entity_type",
         ),
         UniqueConstraint(
-            "entity_type", "entity_id", "term_id", name="uq_preference_entity_term"
+            "entity_type", "entity_id", "term_id", name="uq_timetable_pref_entity_term"
         ),
     )
 
     def __repr__(self) -> str:
         return (
-            f"SchedulePreference(id={self.id}, entity='{self.entity_type}:{self.entity_id}', "
+            f"TimetablePreference(id={self.id}, entity='{self.entity_type}:{self.entity_id}', "
             f"term_id={self.term_id}, submitted_at={self.submitted_at})"
         )

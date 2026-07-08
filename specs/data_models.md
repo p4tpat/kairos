@@ -17,7 +17,7 @@ Shared instructional modality for rooms and subjects. Maps to the formal set K =
 
 ---
 
-### 1.3 Rooms
+### 1.2 Rooms
 
 Physical spaces where class events are held (e.g., "R201", "LAB-3"). Capacity is omitted — the formal model assumes Universal Capacity Feasibility (Axiom 2: for all c ∈ C, there exists viable rooms where capacity ≥ cohort size). Modality maps to K_R(r) → K.
 
@@ -29,7 +29,7 @@ Physical spaces where class events are held (e.g., "R201", "LAB-3"). Capacity is
 
 ---
 
-### 1.4 Subjects
+### 1.3 Subjects
 
 Academic courses. Modality maps to K_S(s) → K, enforcing the Spatial Capability invariant (K_R(r) = K_S(s)).
 
@@ -43,7 +43,7 @@ Academic courses. Modality maps to K_S(s) → K, enforcing the Spatial Capabilit
 
 ---
 
-### 1.5 Cohorts
+### 1.4 Cohorts
 
 Student groupings that move through the schedule as a unit. Maps to the formal set C = {0,1,...,C_N-1}.
 
@@ -54,7 +54,7 @@ Student groupings that move through the schedule as a unit. Maps to the formal s
 
 ---
 
-### 1.6 Students
+### 1.5 Students
 
 Individual students in the institution. The student ID is institution-provided (e.g., "2023-00142").
 
@@ -69,7 +69,7 @@ Individual students in the institution. The student ID is institution-provided (
 
 ---
 
-### 1.7 Cohort Assignments (Junction)
+### 1.6 Cohort Assignments (Junction)
 
 Maps student memberships to specific cohorts per academic term. Enforces that a student belongs to at most one cohort per term.
 
@@ -129,7 +129,7 @@ Discrete time windows in the weekly grid. Maps to the formal set T = {0,1,...,T_
 
 ---
 
-### 1.9 Instructor–Subject Assignment (Junction)
+### 1.10 Instructor–Subject Assignment (Junction)
 
 Maps which subjects each instructor is qualified to teach. Corresponds to the formal function F_S: F × S → {0,1} (Instructor Qualification mask).
 
@@ -156,7 +156,7 @@ Blacklist of timeslots in which an instructor is unavailable to teach for a spec
 
 ---
 
-### 1.11 Cohort–Subject Enrollment (Junction)
+### 1.12 Cohort–Subject Enrollment (Junction)
 
 Maps the base curriculum for each cohort — which subjects the cohort must take in a specific academic term. Corresponds to the formal enrollment mapping E: C × Term → P(S). This defines the **regular** curriculum; irregular students use the adjustments table.
 
@@ -170,7 +170,7 @@ Maps the base curriculum for each cohort — which subjects the cohort must take
 
 ---
 
-### 1.12 Student–Subject Adjustments (Junction)
+### 1.13 Student–Subject Adjustments (Junction)
 
 Tracks irregular student curriculum adjustments (adds and drops) for a specific academic term. These are applied to the student's base cohort curriculum to calculate their effective enrollment:
 `E_effective(s) = (E(cohort(s)) \ drops(s)) ∪ additions(s)`
@@ -201,9 +201,7 @@ Blacklist of timeslots in which a room is unavailable/blocked in for a specific 
 
 ---
 
-### 1.15 Schedule Preferences
-
-### 1.15 Schedule Preferences
+### 1.15 Timetable Preferences
 
 Soft constraint preferences submitted by instructors and students. Stored as structured JSON to accommodate the variable preference categories (work day preference, time-of-day bias, gap minimization). These feed into the soft energy components U_cohort, U_instructor, U_global.
 
@@ -222,80 +220,81 @@ Soft constraint preferences submitted by instructors and students. Stored as str
 >
 > ```json
 > {
->   "day_preferences": {
->     "0": 10,
->     "1": 8,
->     "2": 5,
->     "3": 0,
->     "4": 2
->   },
->   "slot_preferences": {
->     "0": 10,
->     "1": 6,
->     "2": 1
->   },
->   "gap_minimization": 8,
->   "weights": {
->     "day": 0.4,
->     "slot": 0.35,
->     "gap": 0.25
->   }
+>   "day_preferences": [
+>     { "day": 0, "score": 10 },
+>     { "day": 1, "score": 8 }
+>   ],
+>   "slot_preferences": [
+>     { "slot_id": 0, "score": 10 },
+>     { "slot_id": 1, "score": 6 }
+>   ],
+>   "gap_minimization": 8
 > }
 > ```
 >
-> - **`day_preferences`**: Keys are formal day indices `0` to `4` (computed via $d(t) = \lfloor t/3 \rfloor$). Values are desirability ratings $[0, 10]$.
-> - **`slot_preferences`**: Keys are intra-day slot indices `0` (morning), `1` (afternoon), `2` (evening) (computed via $t \pmod 3$). Values are desirability ratings $[0, 10]$.
-> - **`gap_minimization`**: Desirability rating $[0, 10]$ for minimizing consecutive class gaps.
-> - The `weights` object holds per-category stiffness coefficients $k_n$ that determine relative priority during soft penalty aggregation: $s(a_i, \omega) = \sum k_n \cdot S_n(a_i, \omega)$.
+> - **`day_preferences`**: List of day indices (0-6) with rating scores [0, 10].
+> - **`slot_preferences`**: List of slot indices with rating scores [0, 10].
+> - **`gap_minimization`**: Desirability rating [0, 10] for minimizing consecutive class gaps.
 
 ---
 
-### 1.16 Generated Schedules
+### 1.16 Timetables
 
-Stores the active state and output of schedule generation runs per term.
+Stores the active state of timetables per term, agnostic to whether they were automatically generated or manually created.
 
-> **Schedule Archiving:** Schedules are generated and stored per Term. Multiple draft runs can exist for a term, but only one schedule is marked as `is_active = TRUE` (published) at any given time for that term.
+> **Archiving:** Timetables are stored per Term. Multiple draft runs can exist for a term, but only one timetable is marked as `is_active = TRUE` (published) at any given time for that term.
+
+| Column          | Type          | Constraints                                               |
+| --------------- | ------------- | --------------------------------------------------------- |
+| `id`            | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key)                        |
+| `term_id`       | `VARCHAR(36)` | `NOT NULL REFERENCES terms(id) ON DELETE CASCADE`         |
+| `created_at`    | `TIMESTAMP`   | `NOT NULL DEFAULT CURRENT_TIMESTAMP`                      |
+| `is_active`     | `BOOLEAN`     | `NOT NULL DEFAULT FALSE`                                  |
+| `solver_run_id` | `VARCHAR(36)` | `REFERENCES timetable_solver_runs(id) ON DELETE SET NULL` |
+
+---
+
+### 1.17 Timetable Assignments
+
+Denormalized individual class assignments for a timetable. Wiped and repopulated upon the completion of a run.
+
+| Column          | Type          | Constraints                                              |
+| --------------- | ------------- | -------------------------------------------------------- |
+| `id`            | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key)                       |
+| `timetable_id`  | `VARCHAR(36)` | `NOT NULL REFERENCES timetables(id) ON DELETE CASCADE`   |
+| `cohort_id`     | `VARCHAR(36)` | `NOT NULL REFERENCES cohorts(id) ON DELETE RESTRICT`     |
+| `subject_id`    | `VARCHAR(36)` | `NOT NULL REFERENCES subjects(id) ON DELETE RESTRICT`    |
+| `instructor_id` | `VARCHAR(36)` | `NOT NULL REFERENCES instructors(id) ON DELETE RESTRICT` |
+| `room_id`       | `VARCHAR(36)` | `NOT NULL REFERENCES rooms(id) ON DELETE RESTRICT`       |
+| `timeslot_id`   | `INTEGER`     | `NOT NULL REFERENCES timeslots(id) ON DELETE RESTRICT`   |
+| `is_pinned`     | `BOOLEAN`     | `NOT NULL DEFAULT FALSE`                                 |
+
+**Unique constraints:**
+
+- `UNIQUE (timetable_id, cohort_id, subject_id)` — cohort takes a subject once per timetable
+- `UNIQUE (timetable_id, cohort_id, timeslot_id)` — cohort cannot be double-booked
+- `UNIQUE (timetable_id, instructor_id, timeslot_id)` — instructor cannot be double-booked
+- `UNIQUE (timetable_id, room_id, timeslot_id)` — room cannot be double-booked
+
+---
+
+### 1.18 Timetable Solver Runs
+
+Tracks execution status, input settings, energy metrics, and progress of the automatic timetabling solver runs.
 
 | Column         | Type          | Constraints                                                                |
 | -------------- | ------------- | -------------------------------------------------------------------------- |
 | `id`           | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key)                                         |
-| `term_id`      | `VARCHAR(36)` | `NOT NULL REFERENCES terms(id) ON DELETE CASCADE`                          |
-| `created_at`   | `TIMESTAMP`   | `NOT NULL DEFAULT CURRENT_TIMESTAMP`                                       |
-| `label`        | `VARCHAR(64)` | `DEFAULT NULL` (e.g., "Draft 1", "Final Release")                          |
-| `is_active`    | `BOOLEAN`     | `NOT NULL DEFAULT FALSE`                                                   |
 | `status`       | `VARCHAR(16)` | `NOT NULL CHECK (status IN ('pending', 'running', 'completed', 'failed'))` |
-| `parameters`   | `JSONB`       | `DEFAULT NULL` (algorithm settings: population size, cooling rate, etc.)   |
-| `result`       | `JSONB`       | `DEFAULT NULL` (full timetable matrix summary)                             |
-| `energy_score` | `REAL`        | `DEFAULT NULL` (final system energy score)                                 |
+| `parameters`   | `JSONB`       | `DEFAULT NULL` (GA/annealing cooling parameters, constraints, etc.)        |
+| `result`       | `JSONB`       | `DEFAULT NULL` (output metrics or summary stats of the run)                |
+| `energy_score` | `REAL`        | `DEFAULT NULL` (final energy/penalty score of the solution)                |
 | `started_at`   | `TIMESTAMP`   | `DEFAULT NULL`                                                             |
 | `completed_at` | `TIMESTAMP`   | `DEFAULT NULL`                                                             |
 
 ---
 
-### 1.17 Schedule Entries
-
-Denormalized individual assignments from a completed schedule. Wiped and repopulated upon the completion of a schedule run.
-
-| Column          | Type          | Constraints                                                     |
-| --------------- | ------------- | --------------------------------------------------------------- |
-| `id`            | `VARCHAR(36)` | `PRIMARY KEY` (UUIDv7 primary key)                              |
-| `schedule_id`   | `VARCHAR(36)` | `NOT NULL REFERENCES generated_schedules(id) ON DELETE CASCADE` |
-| `cohort_id`     | `VARCHAR(36)` | `NOT NULL REFERENCES cohorts(id) ON DELETE RESTRICT`            |
-| `subject_id`    | `VARCHAR(36)` | `NOT NULL REFERENCES subjects(id) ON DELETE RESTRICT`           |
-| `instructor_id` | `VARCHAR(36)` | `NOT NULL REFERENCES instructors(id) ON DELETE RESTRICT`        |
-| `room_id`       | `VARCHAR(36)` | `NOT NULL REFERENCES rooms(id) ON DELETE RESTRICT`              |
-| `timeslot_id`   | `INTEGER`     | `NOT NULL REFERENCES timeslots(id) ON DELETE RESTRICT`          |
-
-**Unique constraints:**
-
-- `UNIQUE (schedule_id, cohort_id, subject_id)` — cohort takes a subject once per schedule
-- `UNIQUE (schedule_id, cohort_id, timeslot_id)` — cohort cannot be double-booked
-- `UNIQUE (schedule_id, instructor_id, timeslot_id)` — instructor cannot be double-booked
-- `UNIQUE (schedule_id, room_id, timeslot_id)` — room cannot be double-booked
-
----
-
-### 1.18 Database Triggers & Role Exclusivity Constraints
+### 1.19 Database Triggers & Role Exclusivity Constraints
 
 To guarantee the strict mutual exclusivity of roles (i.e., a single physical person cannot concurrently hold both student and instructor statuses), the database enforces this constraint using active triggers checking for email collisions.
 
@@ -368,8 +367,9 @@ students   >──< subjects        (via student_subject_adjustments)
 instructors >──< subjects       (via instructor_subject_assignment)
 instructors >──< timeslots      (via instructor_blocked_timeslots)
 rooms      >──< timeslots       (via room_blocked_timeslots)
-generated_schedules ──< schedule_entries
-schedule_entries ──> cohorts, subjects, instructors, rooms, timeslots
+timetables ──< timetable_assignments
+timetables ──< timetable_solver_runs
+timetable_assignments ──> cohorts, subjects, instructors, rooms, timeslots
 ```
 
 ---

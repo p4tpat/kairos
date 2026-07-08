@@ -11,11 +11,12 @@ from .curriculum.cohort import Cohort
 from .curriculum.subject_enrollment import CohortSubjectEnrollment
 from .space.room import Room
 from .space.blocked_timeslot import RoomBlockedTimeslot
-from .scheduling.cohort_assignment import CohortAssignment
-from .scheduling.subject_adjustment import StudentSubjectAdjustment
-from .scheduling.preference import SchedulePreference
-from .scheduling.schedule import GeneratedSchedule
-from .scheduling.schedule_entry import ScheduleEntry
+from .timetabling.cohort_assignment import CohortAssignment
+from .timetabling.subject_adjustment import StudentSubjectAdjustment
+from .timetabling.preference import TimetablePreference
+from .timetabling.timetable import Timetable
+from .timetabling.solver_run import TimetableSolverRun
+from .timetabling.timetable_assignment import TimetableAssignment
 
 __all__ = [
     "Base",
@@ -34,7 +35,8 @@ __all__ = [
     "RoomBlockedTimeslot",
     "CohortAssignment",
     "StudentSubjectAdjustment",
-    "SchedulePreference",
-    "GeneratedSchedule",
-    "ScheduleEntry",
+    "TimetablePreference",
+    "Timetable",
+    "TimetableSolverRun",
+    "TimetableAssignment",
 ]

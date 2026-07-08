@@ -1,0 +1,1 @@
+# Timetabling subpackage init
