@@ -7,12 +7,23 @@
 let
   dir = lib.escapeShellArg "${config.devenv.root}/backend";
   cmds = {
-    compile = "cd ${dir} && uv pip install -e .";
+    compile = ''
+      cd ${dir}
+      uv pip install -e .
+      BUILD_DIR="${config.devenv.root}/.devenv/state/cxx-build"
+      if [ -f "$BUILD_DIR/compile_commands.json" ]; then
+        ln -sf "$BUILD_DIR/compile_commands.json" ${config.devenv.root}/backend/compile_commands.json
+        ln -sf "$BUILD_DIR/compile_commands.json" ${config.devenv.root}/compile_commands.json
+        echo "🔗 Symlinked C++ compile_commands.json successfully."
+      fi
+    '';
     run = "cd ${dir} && uv run uvicorn kairos.main:app --reload --port $BACKEND_PORT";
     clean = ''
-      rm -rf ${dir}/build
+      rm -rf ${config.devenv.root}/.devenv/state/cxx-build
       rm -f ${dir}/src/kairos/scheduler_core*.so
       rm -f ${dir}/src/kairos/scheduler_core*.pyd
+      rm -f ${dir}/compile_commands.json
+      rm -f ${config.devenv.root}/compile_commands.json
       find ${dir}/src -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
     '';
   };
@@ -55,6 +66,7 @@ in
   # Global environment variables
   env = {
     CMAKE_PREFIX_PATH = "${pkgs."or-tools"}:${pkgs.python3Packages.pybind11}";
+    SKBUILD_BUILD_DIR = "${config.devenv.root}/.devenv/state/cxx-build";
   };
 
   # Backend specific git hooks for C++ and Python formatting
@@ -112,6 +124,14 @@ in
     if [ ! -L ${config.devenv.root}/.venv ] && [ ! -d ${config.devenv.root}/.venv ]; then
       ln -sf ${config.devenv.root}/.devenv/state/venv ${config.devenv.root}/.venv
       echo "🔗 Created root .venv symlink pointing to devenv virtual environment."
+    fi
+
+    # Automatically symlink C++ compile_commands.json from the persistent build cache if it exists (instant, no compile overhead)
+    BUILD_DIR="${config.devenv.root}/.devenv/state/cxx-build"
+    mkdir -p "$BUILD_DIR"
+    if [ -f "$BUILD_DIR/compile_commands.json" ]; then
+      ln -sf "$BUILD_DIR/compile_commands.json" ${config.devenv.root}/backend/compile_commands.json 2>/dev/null || true
+      ln -sf "$BUILD_DIR/compile_commands.json" ${config.devenv.root}/compile_commands.json 2>/dev/null || true
     fi
   '';
 }
