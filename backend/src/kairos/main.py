@@ -24,6 +24,8 @@ from kairos import (
 from .schemas import ScheduleRequestSchema
 from .utils import status_to_str, serialize_timetable, to_cpp_input, to_cpp_config
 from .manager import SolverManager, SolverNotFoundError
+from .database import engine
+from .models import Base
 
 # ---------------------------------------------------------
 # 1. FastAPI Lifetime & Resource Management
@@ -33,6 +35,8 @@ solver_manager = SolverManager()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Initialize the database and create tables if they do not exist
+    Base.metadata.create_all(bind=engine)
     yield
     # Cleanup all active solvers and release resources on shutdown
     solver_manager.shutdown()

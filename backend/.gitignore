@@ -27,6 +27,10 @@ var/
 .coverage
 htmlcov/
 
+# --- SQLite & Local Databases ---
+*.db
+*.sqlite
+
 # --- C++ & CMake Compilation Artifacts ---
 build/
 src/kairos/scheduler_core*.so
