@@ -24,8 +24,14 @@ from kairos import (
 from .schemas import ScheduleRequestSchema
 from .utils import status_to_str, serialize_timetable, to_cpp_input, to_cpp_config
 from .manager import SolverManager, SolverNotFoundError
-from .database import engine
+from .database import engine, get_db
 from .models import Base
+
+# GraphQL Imports
+from strawberry.fastapi import GraphQLRouter, BaseContext
+from sqlalchemy.orm import Session
+from fastapi import Depends
+from .graphql import schema
 
 # ---------------------------------------------------------
 # 1. FastAPI Lifetime & Resource Management
@@ -66,6 +72,23 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ---------------------------------------------------------
+# 2. GraphQL Context & Endpoint Configuration
+# ---------------------------------------------------------
+class GraphQLContext(BaseContext):
+    def __init__(self, db: Session):
+        self.db = db
+        super().__init__()
+
+
+async def get_graphql_context(db: Session = Depends(get_db)) -> GraphQLContext:
+    return GraphQLContext(db=db)
+
+
+graphql_router = GraphQLRouter(schema, context_getter=get_graphql_context)
+app.include_router(graphql_router, prefix="/graphql")
 
 
 # ---------------------------------------------------------

@@ -9,9 +9,10 @@ description = "AI-Optimized Class Scheduling System with C++ Core"
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.139.2",
-    "httpx>=0.28.1",
+    "httpx2>=2.7.0",
     "pytest>=9.1.1",
     "sqlalchemy>=2.0.51",
+    "strawberry-graphql>=0.322.0",
     "uvicorn>=0.51.0",
 ]
 
