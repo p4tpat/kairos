@@ -1,6 +1,6 @@
 import uuid
 from sqlalchemy import ForeignKey
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, backref
 from ..base import Base
 
 
@@ -27,7 +27,9 @@ class RoomBlockedTimeslot(Base):
     )
 
     # Relationships
-    room: Mapped["Room"] = relationship("Room", backref="blocked_timeslots")
+    room: Mapped["Room"] = relationship(
+        "Room", backref=backref("blocked_timeslots", cascade="all, delete-orphan")
+    )
     timeslot: Mapped["Timeslot"] = relationship("Timeslot")
     term: Mapped["Term"] = relationship("Term", backref="room_blocked_timeslots")
 

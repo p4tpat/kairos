@@ -1,6 +1,6 @@
 import uuid
 from sqlalchemy import ForeignKey
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, backref
 from ..base import Base
 
 
@@ -23,10 +23,12 @@ class InstructorSubjectAssignment(Base):
 
     # Relationships
     instructor: Mapped["Instructor"] = relationship(
-        "Instructor", backref="subject_assignments"
+        "Instructor",
+        backref=backref("subject_assignments", cascade="all, delete-orphan"),
     )
     subject: Mapped["Subject"] = relationship(
-        "Subject", backref="instructor_assignments"
+        "Subject",
+        backref=backref("instructor_assignments", cascade="all, delete-orphan"),
     )
 
     def __repr__(self) -> str:

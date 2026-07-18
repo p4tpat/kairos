@@ -1,8 +1,34 @@
 import strawberry
 import uuid
-from typing import Optional
-from .types import RoomType, SubjectType, ModalityType, InstructorType, TermType
-from kairos.models import Room, Subject, Modality, Instructor, Term
+from datetime import datetime
+from typing import Optional, List
+from .types import (
+    RoomType,
+    SubjectType,
+    ModalityType,
+    InstructorType,
+    TermType,
+    CohortAssignmentType,
+    InstructorBlockedTimeslotType,
+    RoomBlockedTimeslotType,
+    StudentSubjectAdjustmentType,
+    TimetablePreferenceType,
+    TimetableAssignmentType,
+)
+from kairos.models import (
+    Room,
+    Subject,
+    Modality,
+    Instructor,
+    Term,
+    InstructorSubjectAssignment,
+    CohortAssignment,
+    InstructorBlockedTimeslot,
+    RoomBlockedTimeslot,
+    StudentSubjectAdjustment,
+    TimetablePreference,
+    TimetableAssignment,
+)
 
 
 @strawberry.type
@@ -77,6 +103,16 @@ class Mutation:
         db.commit()
         return subject
 
+    @strawberry.mutation
+    def delete_subject(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+        db = info.context.db
+        subject = db.get(Subject, uuid.UUID(str(id)))
+        if subject is None:
+            return False
+        db.delete(subject)
+        db.commit()
+        return True
+
     # --- Instructor Mutations ---
     @strawberry.mutation
     def create_instructor(
@@ -106,6 +142,32 @@ class Mutation:
         db.commit()
         return instructor
 
+    @strawberry.mutation
+    def delete_instructor(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+        db = info.context.db
+        instructor = db.get(Instructor, uuid.UUID(str(id)))
+        if instructor is None:
+            return False
+        db.delete(instructor)
+        db.commit()
+        return True
+
+    @strawberry.mutation
+    def assign_instructor_subject(
+        self,
+        info: strawberry.Info,
+        instructor_id: strawberry.ID,
+        subject_id: strawberry.ID,
+    ) -> bool:
+        db = info.context.db
+        assign = InstructorSubjectAssignment(
+            instructor_id=uuid.UUID(str(instructor_id)),
+            subject_id=uuid.UUID(str(subject_id)),
+        )
+        db.add(assign)
+        db.commit()
+        return True
+
     # --- Term Mutations ---
     @strawberry.mutation
     def create_term(
@@ -122,3 +184,201 @@ class Mutation:
         db.add(term)
         db.commit()
         return term
+
+    # --- Seasonal Assignments ---
+    @strawberry.mutation
+    def assign_cohort_student(
+        self,
+        info: strawberry.Info,
+        term_id: strawberry.ID,
+        student_id: strawberry.ID,
+        cohort_id: strawberry.ID,
+    ) -> CohortAssignmentType:
+        db = info.context.db
+        term_uuid = uuid.UUID(str(term_id))
+        cohort_uuid = uuid.UUID(str(cohort_id))
+        student_str = str(student_id)
+
+        # Enforce uniqueness constraint (one cohort assignment per student per term)
+        existing = (
+            db.query(CohortAssignment)
+            .filter_by(student_id=student_str, term_id=term_uuid)
+            .first()
+        )
+        if existing:
+            db.delete(existing)
+            db.flush()
+
+        assign = CohortAssignment(
+            student_id=student_str, cohort_id=cohort_uuid, term_id=term_uuid
+        )
+        db.add(assign)
+        db.commit()
+        return assign
+
+    # --- Blocked Timeslots ---
+    @strawberry.mutation
+    def set_instructor_blocked_timeslots(
+        self,
+        info: strawberry.Info,
+        term_id: strawberry.ID,
+        instructor_id: strawberry.ID,
+        timeslot_ids: List[strawberry.ID],
+    ) -> List[InstructorBlockedTimeslotType]:
+        db = info.context.db
+        term_uuid = uuid.UUID(str(term_id))
+        instructor_uuid = uuid.UUID(str(instructor_id))
+
+        # Clear existing
+        db.query(InstructorBlockedTimeslot).filter_by(
+            term_id=term_uuid, instructor_id=instructor_uuid
+        ).delete()
+        db.flush()
+
+        # Insert new
+        records = []
+        for ts_id in timeslot_ids:
+            rec = InstructorBlockedTimeslot(
+                term_id=term_uuid,
+                instructor_id=instructor_uuid,
+                timeslot_id=uuid.UUID(str(ts_id)),
+            )
+            db.add(rec)
+            records.append(rec)
+        db.commit()
+        return records
+
+    @strawberry.mutation
+    def set_room_blocked_timeslots(
+        self,
+        info: strawberry.Info,
+        term_id: strawberry.ID,
+        room_id: strawberry.ID,
+        timeslot_ids: List[strawberry.ID],
+    ) -> List[RoomBlockedTimeslotType]:
+        db = info.context.db
+        term_uuid = uuid.UUID(str(term_id))
+        room_uuid = uuid.UUID(str(room_id))
+
+        # Clear existing
+        db.query(RoomBlockedTimeslot).filter_by(
+            term_id=term_uuid, room_id=room_uuid
+        ).delete()
+        db.flush()
+
+        # Insert new
+        records = []
+        for ts_id in timeslot_ids:
+            rec = RoomBlockedTimeslot(
+                term_id=term_uuid, room_id=room_uuid, timeslot_id=uuid.UUID(str(ts_id))
+            )
+            db.add(rec)
+            records.append(rec)
+        db.commit()
+        return records
+
+    # --- Student Subject Adjustments ---
+    @strawberry.mutation
+    def adjust_student_enrollment(
+        self,
+        info: strawberry.Info,
+        term_id: strawberry.ID,
+        student_id: strawberry.ID,
+        subject_id: strawberry.ID,
+        is_addition: bool,
+        reason: Optional[str] = None,
+    ) -> StudentSubjectAdjustmentType:
+        db = info.context.db
+        term_uuid = uuid.UUID(str(term_id))
+        subject_uuid = uuid.UUID(str(subject_id))
+        student_str = str(student_id)
+
+        # Check for existing adjustment
+        adj = (
+            db.query(StudentSubjectAdjustment)
+            .filter_by(
+                student_id=student_str, subject_id=subject_uuid, term_id=term_uuid
+            )
+            .first()
+        )
+
+        if adj:
+            adj.is_addition = is_addition
+            adj.reason = reason
+        else:
+            adj = StudentSubjectAdjustment(
+                student_id=student_str,
+                subject_id=subject_uuid,
+                term_id=term_uuid,
+                is_addition=is_addition,
+                reason=reason,
+            )
+            db.add(adj)
+        db.commit()
+        return adj
+
+    # --- Soft Preferences ---
+    @strawberry.mutation
+    def save_preferences(
+        self,
+        info: strawberry.Info,
+        term_id: strawberry.ID,
+        entity_id: strawberry.ID,
+        entity_type: str,
+        day_ratings: strawberry.scalars.JSON,
+        slot_ratings: strawberry.scalars.JSON,
+        gap_desire: int,
+    ) -> TimetablePreferenceType:
+        if entity_type not in ["instructor", "student"]:
+            raise Exception("Invalid entity type")
+        db = info.context.db
+        term_uuid = uuid.UUID(str(term_id))
+        entity_str = str(entity_id)
+        preferences_json = {
+            "day_preferences": day_ratings,
+            "slot_preferences": slot_ratings,
+            "gap_minimization": gap_desire,
+        }
+
+        # Check for existing preference
+        pref = (
+            db.query(TimetablePreference)
+            .filter_by(entity_type=entity_type, entity_id=entity_str, term_id=term_uuid)
+            .first()
+        )
+
+        if pref:
+            pref.preferences = preferences_json
+            pref.submitted_at = datetime.now()
+        else:
+            pref = TimetablePreference(
+                entity_type=entity_type,
+                entity_id=entity_str,
+                term_id=term_uuid,
+                preferences=preferences_json,
+                submitted_at=datetime.now(),
+            )
+            db.add(pref)
+        db.commit()
+        return pref
+
+    # --- Pin Assignment Override ---
+    @strawberry.mutation
+    def pin_assignment(
+        self,
+        info: strawberry.Info,
+        assignment_id: strawberry.ID,
+        timeslot_id: strawberry.ID,
+        room_id: strawberry.ID,
+        instructor_id: strawberry.ID,
+    ) -> TimetableAssignmentType:
+        db = info.context.db
+        assign = db.get(TimetableAssignment, uuid.UUID(str(assignment_id)))
+        if assign is None:
+            raise Exception("Timetable assignment not found")
+        assign.timeslot_id = uuid.UUID(str(timeslot_id))
+        assign.room_id = uuid.UUID(str(room_id))
+        assign.instructor_id = uuid.UUID(str(instructor_id))
+        assign.is_pinned = True
+        db.commit()
+        return assign
