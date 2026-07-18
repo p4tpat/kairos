@@ -32,24 +32,24 @@ PYBIND11_MODULE(scheduler_core, m) {
 
   // 1. Register Strong ID wrappers
   register_strong_id<IdType::Event>(m, "EventId");
-  register_strong_id<IdType::Section>(m, "SectionId");
+  register_strong_id<IdType::Cohort>(m, "CohortId");
   register_strong_id<IdType::Subject>(m, "SubjectId");
   register_strong_id<IdType::Timeslot>(m, "TimeslotId");
   register_strong_id<IdType::Room>(m, "RoomId");
-  register_strong_id<IdType::Faculty>(m, "FacultyId");
-  register_strong_id<IdType::Category>(m, "CategoryId");
+  register_strong_id<IdType::Instructor>(m, "InstructorId");
+  register_strong_id<IdType::Modality>(m, "ModalityId");
 
   // 2. Register Domain Models
   py::class_<ClassEvent>(m, "ClassEvent")
-      .def(py::init<EventId, SectionId, SubjectId>(), py::arg("event_id"),
-           py::arg("section_id"), py::arg("subject_id"))
-      .def(py::init<EventId, SectionId, SubjectId, bool, StateCoord, StateCoord,
+      .def(py::init<EventId, CohortId, SubjectId>(), py::arg("event_id"),
+           py::arg("cohort_id"), py::arg("subject_id"))
+      .def(py::init<EventId, CohortId, SubjectId, bool, StateCoord, StateCoord,
                     bool>(),
-           py::arg("event_id"), py::arg("section_id"), py::arg("subject_id"),
+           py::arg("event_id"), py::arg("cohort_id"), py::arg("subject_id"),
            py::arg("is_pinned"), py::arg("pinned_state"),
            py::arg("starting_state"), py::arg("has_starting_state") = false)
       .def_readwrite("event_id", &ClassEvent::event_id)
-      .def_readwrite("section_id", &ClassEvent::section_id)
+      .def_readwrite("cohort_id", &ClassEvent::cohort_id)
       .def_readwrite("subject_id", &ClassEvent::subject_id)
       .def_readwrite("is_pinned", &ClassEvent::is_pinned)
       .def_readwrite("pinned_state", &ClassEvent::pinned_state)
@@ -57,24 +57,24 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def_readwrite("has_starting_state", &ClassEvent::has_starting_state)
       .def("__repr__", [](const ClassEvent &e) {
         return "ClassEvent(event=" + std::to_string(e.event_id) +
-               ", section=" + std::to_string(e.section_id) +
+               ", cohort=" + std::to_string(e.cohort_id) +
                ", subject=" + std::to_string(e.subject_id) +
                ", pinned=" + std::to_string(e.is_pinned) + ")";
       });
 
   py::class_<StateCoord>(m, "StateCoord")
       .def(py::init<>())
-      .def(py::init<TimeslotId, RoomId, FacultyId>(), py::arg("timeslot_id"),
-           py::arg("room_id"), py::arg("faculty_id"))
+      .def(py::init<TimeslotId, RoomId, InstructorId>(), py::arg("timeslot_id"),
+           py::arg("room_id"), py::arg("instructor_id"))
 
       .def_readwrite("timeslot_id", &StateCoord::timeslot_id)
       .def_readwrite("room_id", &StateCoord::room_id)
-      .def_readwrite("faculty_id", &StateCoord::faculty_id)
+      .def_readwrite("instructor_id", &StateCoord::instructor_id)
       .def("__repr__",
            [](const StateCoord &c) {
              return "StateCoord(timeslot=" + std::to_string(c.timeslot_id) +
                     ", room=" + std::to_string(c.room_id) +
-                    ", faculty=" + std::to_string(c.faculty_id) + ")";
+                    ", instructor=" + std::to_string(c.instructor_id) + ")";
            })
       .def("__eq__", [](const StateCoord &self, const StateCoord &other) {
         return self == other;
@@ -118,37 +118,37 @@ PYBIND11_MODULE(scheduler_core, m) {
                ", soft_violations=" + std::to_string(c.soft_total) + ")";
       });
 
-  py::class_<FacultyPersonnel>(m, "FacultyPersonnel")
-      .def(py::init([](FacultyId id) {
-             FacultyPersonnel f;
+  py::class_<Instructor>(m, "Instructor")
+      .def(py::init([](InstructorId id) {
+             Instructor f;
              f.id = id;
              return f;
            }),
            py::arg("id"))
-      .def_readwrite("id", &FacultyPersonnel::id)
-      .def_readwrite("subjects", &FacultyPersonnel::subjects)
-      .def_readwrite("availabilities", &FacultyPersonnel::availabilities)
-      .def("is_qualified", py::overload_cast<SubjectId>(
-                               &FacultyPersonnel::is_qualified, py::const_))
-      .def("is_available", &FacultyPersonnel::is_available)
-      .def("add_subject", &FacultyPersonnel::add_subject)
-      .def("rem_subject", &FacultyPersonnel::rem_subject)
-      .def("add_availability", &FacultyPersonnel::add_availability)
-      .def("rem_availability", &FacultyPersonnel::rem_availability)
-      .def("__repr__", [](const FacultyPersonnel &f) {
-        return "FacultyPersonnel(id=" + std::to_string(f.id) + ")";
+      .def_readwrite("id", &Instructor::id)
+      .def_readwrite("subjects", &Instructor::subjects)
+      .def_readwrite("availabilities", &Instructor::availabilities)
+      .def("is_qualified",
+           py::overload_cast<SubjectId>(&Instructor::is_qualified, py::const_))
+      .def("is_available", &Instructor::is_available)
+      .def("add_subject", &Instructor::add_subject)
+      .def("rem_subject", &Instructor::rem_subject)
+      .def("add_availability", &Instructor::add_availability)
+      .def("rem_availability", &Instructor::rem_availability)
+      .def("__repr__", [](const Instructor &f) {
+        return "Instructor(id=" + std::to_string(f.id) + ")";
       });
 
   py::class_<Room>(m, "Room")
-      .def(py::init([](RoomId id, CategoryId category_id) {
+      .def(py::init([](RoomId id, ModalityId modality_id) {
              Room r;
              r.id = id;
-             r.category_id = category_id;
+             r.modality_id = modality_id;
              return r;
            }),
-           py::arg("id"), py::arg("category_id"))
+           py::arg("id"), py::arg("modality_id"))
       .def_readwrite("id", &Room::id)
-      .def_readwrite("category_id", &Room::category_id)
+      .def_readwrite("modality_id", &Room::modality_id)
       .def_readwrite("availabilities", &Room::availabilities)
       .def("is_available", &Room::is_available)
       .def("is_compatible", &Room::is_compatible)
@@ -156,7 +156,7 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def("rem_availability", &Room::rem_availability)
       .def("__repr__", [](const Room &r) {
         return "Room(id=" + std::to_string(r.id) +
-               ", category=" + std::to_string(r.category_id) + ")";
+               ", modality=" + std::to_string(r.modality_id) + ")";
       });
 
   py::class_<SchedulePreferences>(m, "SchedulePreferences")
@@ -180,15 +180,16 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def(py::init<>())
       .def_readwrite("timeslots", &SolverInput::timeslots)
       .def_readwrite("events", &SolverInput::events)
-      .def_readwrite("faculty", &SolverInput::faculty)
+      .def_readwrite("instructors", &SolverInput::instructors)
       .def_readwrite("rooms", &SolverInput::rooms)
-      .def_readwrite("subject_categories", &SolverInput::subject_categories)
-      .def_readwrite("faculty_preferences", &SolverInput::faculty_preferences)
-      .def_readwrite("section_preferences", &SolverInput::section_preferences)
+      .def_readwrite("subject_modalities", &SolverInput::subject_modalities)
+      .def_readwrite("instructor_preferences",
+                     &SolverInput::instructor_preferences)
+      .def_readwrite("cohort_preferences", &SolverInput::cohort_preferences)
       .def("validate", &SolverInput::validate)
       .def("__repr__", [](const SolverInput &i) {
         return "SolverInput(events=" + std::to_string(i.events.size()) +
-               ", faculty=" + std::to_string(i.faculty.size()) +
+               ", instructors=" + std::to_string(i.instructors.size()) +
                ", rooms=" + std::to_string(i.rooms.size()) + ")";
       });
 
@@ -200,10 +201,10 @@ PYBIND11_MODULE(scheduler_core, m) {
       m_exc, "EmptyEventsError", base_exc);
   py::register_exception<exceptions::EmptyRoomsError>(m_exc, "EmptyRoomsError",
                                                       base_exc);
-  py::register_exception<exceptions::EmptyFacultyError>(
-      m_exc, "EmptyFacultyError", base_exc);
-  py::register_exception<exceptions::MissingSubjectCategoryError>(
-      m_exc, "MissingSubjectCategoryError", base_exc);
+  py::register_exception<exceptions::EmptyInstructorError>(
+      m_exc, "EmptyInstructorError", base_exc);
+  py::register_exception<exceptions::MissingSubjectModalityError>(
+      m_exc, "MissingSubjectModalityError", base_exc);
   py::register_exception<exceptions::InvalidPreferenceOwnerError>(
       m_exc, "InvalidPreferenceOwnerError", base_exc);
   py::register_exception<exceptions::PreferenceDayOutOfBoundsError>(

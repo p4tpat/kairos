@@ -17,16 +17,16 @@ def get_valid_payload():
     return {
         "timeslots": [0, 1, 2, 3, 4, 5],
         "events": [
-            {"event_id": 101, "section_id": 1, "subject_id": 10},
-            {"event_id": 102, "section_id": 1, "subject_id": 20},
-            {"event_id": 103, "section_id": 2, "subject_id": 10},
+            {"event_id": 101, "cohort_id": 1, "subject_id": 10},
+            {"event_id": 102, "cohort_id": 1, "subject_id": 20},
+            {"event_id": 103, "cohort_id": 2, "subject_id": 10},
         ],
-        "faculty": [
+        "instructors": [
             {"id": 1001, "subjects": [10], "availabilities": [0, 1, 2, 3, 4, 5]},
             {"id": 1002, "subjects": [20], "availabilities": [0, 1, 2, 3, 4, 5]},
         ],
-        "rooms": [{"id": 501, "category_id": 1, "availabilities": [0, 1, 2, 3, 4, 5]}],
-        "subject_categories": {10: 1, 20: 1},
+        "rooms": [{"id": 501, "modality_id": 1, "availabilities": [0, 1, 2, 3, 4, 5]}],
+        "subject_modalities": {10: 1, 20: 1},
         "config": {
             "population_size": 10,
             "max_generations": 50,  # Small generation count for rapid testing
@@ -97,13 +97,14 @@ def test_full_solving_lifecycle(client):
 
     for assign in assignments:
         assert "event_id" in assign
+        assert "cohort_id" in assign
         assert "room_id" in assign
         assert "timeslot_id" in assign
-        assert "faculty_id" in assign
+        assert "instructor_id" in assign
 
         room = assign["room_id"]
         timeslot = assign["timeslot_id"]
-        instructor = assign["faculty_id"]
+        instructor = assign["instructor_id"]
 
         # Check Room Double-Booking
         room_slot = (room, timeslot)
@@ -132,14 +133,14 @@ def test_full_solving_lifecycle(client):
 def test_invalid_solver_payload_rejection(client):
     invalid_payload = get_valid_payload()
     invalid_payload[
-        "subject_categories"
+        "subject_modalities"
     ] = {}  # Empty mapping should fail mapping validation
 
     response = client.post("/solvers", json=invalid_payload)
     assert response.status_code == 400
     data = response.json()
     assert "detail" in data
-    assert data["detail"]["error_type"] == "MissingSubjectCategoryError"
+    assert data["detail"]["error_type"] == "MissingSubjectModalityError"
 
 
 def test_solver_cancellation_flow(client):
@@ -177,16 +178,16 @@ def test_complex_predetermined_puzzle(client):
     """
     Tests the engine with a tightly constrained circular puzzle.
     Rooms:
-      - 501 (Cat 1): available [0, 1]
-      - 502 (Cat 2): available [1, 2]
-      - 503 (Cat 3): available [2, 0]
-    Faculty:
+      - 501 (Modality 1): available [0, 1]
+      - 502 (Modality 2): available [1, 2]
+      - 503 (Modality 3): available [2, 0]
+    Instructors:
       - 1001 (teaches Subject 10): available [0, 1]
       - 1002 (teaches Subject 20): available [1, 2]
       - 1003 (teaches Subject 30): available [2, 0]
     Events:
-      - Section 1: Event 101 (Subj 10), Event 103 (Subj 20), Event 105 (Subj 30)
-      - Section 2: Event 102 (Subj 10), Event 104 (Subj 20), Event 106 (Subj 30)
+      - Cohort 1: Event 101 (Subj 10), Event 103 (Subj 20), Event 105 (Subj 30)
+      - Cohort 2: Event 102 (Subj 10), Event 104 (Subj 20), Event 106 (Subj 30)
 
     This circular dependency has exactly two valid (0 hard-violation) timetables.
     Option A:
@@ -201,24 +202,24 @@ def test_complex_predetermined_puzzle(client):
     payload = {
         "timeslots": [0, 1, 2],
         "events": [
-            {"event_id": 101, "section_id": 1, "subject_id": 10},
-            {"event_id": 102, "section_id": 2, "subject_id": 10},
-            {"event_id": 103, "section_id": 1, "subject_id": 20},
-            {"event_id": 104, "section_id": 2, "subject_id": 20},
-            {"event_id": 105, "section_id": 1, "subject_id": 30},
-            {"event_id": 106, "section_id": 2, "subject_id": 30},
+            {"event_id": 101, "cohort_id": 1, "subject_id": 10},
+            {"event_id": 102, "cohort_id": 2, "subject_id": 10},
+            {"event_id": 103, "cohort_id": 1, "subject_id": 20},
+            {"event_id": 104, "cohort_id": 2, "subject_id": 20},
+            {"event_id": 105, "cohort_id": 1, "subject_id": 30},
+            {"event_id": 106, "cohort_id": 2, "subject_id": 30},
         ],
-        "faculty": [
+        "instructors": [
             {"id": 1001, "subjects": [10], "availabilities": [0, 1]},
             {"id": 1002, "subjects": [20], "availabilities": [1, 2]},
             {"id": 1003, "subjects": [30], "availabilities": [2, 0]},
         ],
         "rooms": [
-            {"id": 501, "category_id": 1, "availabilities": [0, 1]},
-            {"id": 502, "category_id": 2, "availabilities": [1, 2]},
-            {"id": 503, "category_id": 3, "availabilities": [2, 0]},
+            {"id": 501, "modality_id": 1, "availabilities": [0, 1]},
+            {"id": 502, "modality_id": 2, "availabilities": [1, 2]},
+            {"id": 503, "modality_id": 3, "availabilities": [2, 0]},
         ],
-        "subject_categories": {10: 1, 20: 2, 30: 3},
+        "subject_modalities": {10: 1, 20: 2, 30: 3},
         "config": {
             "population_size": 30,
             "max_generations": 1000,
@@ -284,12 +285,12 @@ def test_complex_predetermined_puzzle(client):
     assert assignments[106]["room_id"] == 503
 
     # Ensure instructor constraints are strictly matched
-    assert assignments[101]["faculty_id"] == 1001
-    assert assignments[102]["faculty_id"] == 1001
-    assert assignments[103]["faculty_id"] == 1002
-    assert assignments[104]["faculty_id"] == 1002
-    assert assignments[105]["faculty_id"] == 1003
-    assert assignments[106]["faculty_id"] == 1003
+    assert assignments[101]["instructor_id"] == 1001
+    assert assignments[102]["instructor_id"] == 1001
+    assert assignments[103]["instructor_id"] == 1002
+    assert assignments[104]["instructor_id"] == 1002
+    assert assignments[105]["instructor_id"] == 1003
+    assert assignments[106]["instructor_id"] == 1003
 
     # Check for Option A
     option_a = (
@@ -356,18 +357,18 @@ def test_early_stopping_soft_stagnation(client):
 
 def test_early_stopping_hard_stagnation_unsolvable(client):
     """Verify solver stops early due to hard constraint stagnation on an unsolvable puzzle."""
-    # Puzzle with 2 events for Section 1 but only 1 timeslot -> impossible to resolve overlaps
+    # Puzzle with 2 events for Cohort 1 but only 1 timeslot -> impossible to resolve overlaps
     payload = {
         "timeslots": [0],
         "events": [
-            {"event_id": 101, "section_id": 1, "subject_id": 10},
-            {"event_id": 102, "section_id": 1, "subject_id": 10},
+            {"event_id": 101, "cohort_id": 1, "subject_id": 10},
+            {"event_id": 102, "cohort_id": 1, "subject_id": 10},
         ],
-        "faculty": [
+        "instructors": [
             {"id": 1001, "subjects": [10], "availabilities": [0]},
         ],
-        "rooms": [{"id": 501, "category_id": 1, "availabilities": [0]}],
-        "subject_categories": {10: 1},
+        "rooms": [{"id": 501, "modality_id": 1, "availabilities": [0]}],
+        "subject_modalities": {10: 1},
         "config": {
             "population_size": 10,
             "max_generations": 1000,
@@ -404,19 +405,19 @@ def test_early_stopping_hard_stagnation_unsolvable(client):
 def test_pinned_and_resume_seeding(client):
     payload = get_valid_payload()
 
-    # Let's pin the first event to a specific slot, room, and faculty
+    # Let's pin the first event to a specific slot, room, and instructor
     first_event = payload["events"][0]
     first_event["is_pinned"] = True
     first_event["pinned_timeslot"] = 1
     first_event["pinned_room"] = 501
-    first_event["pinned_faculty"] = 1001
+    first_event["pinned_instructor"] = 1001
 
     # Let's seed the second event with a starting state
     second_event = payload["events"][1]
     second_event["has_starting_state"] = True
     second_event["starting_timeslot"] = 0
     second_event["starting_room"] = 501
-    second_event["starting_faculty"] = 1001
+    second_event["starting_instructor"] = 1001
 
     # Create solver
     res = client.post("/solvers", json=payload)
@@ -446,7 +447,7 @@ def test_pinned_and_resume_seeding(client):
     )
     assert pinned_assignment["timeslot_id"] == 1
     assert pinned_assignment["room_id"] == 501
-    assert pinned_assignment["faculty_id"] == 1001
+    assert pinned_assignment["instructor_id"] == 1001
 
     # Cleanup
     client.delete(f"/solvers/{solver_id}")
@@ -464,14 +465,14 @@ def test_time_aware_overlap(client):
             },  # Same slot index triggers collision
         ],
         "events": [
-            {"event_id": 101, "section_id": 1, "subject_id": 10},
-            {"event_id": 102, "section_id": 1, "subject_id": 20},
+            {"event_id": 101, "cohort_id": 1, "subject_id": 10},
+            {"event_id": 102, "cohort_id": 1, "subject_id": 20},
         ],
-        "faculty": [
+        "instructors": [
             {"id": 1001, "subjects": [10, 20], "availabilities": [0, 1]},
         ],
-        "rooms": [{"id": 501, "category_id": 1, "availabilities": [0, 1]}],
-        "subject_categories": {10: 1, 20: 1},
+        "rooms": [{"id": 501, "modality_id": 1, "availabilities": [0, 1]}],
+        "subject_modalities": {10: 1, 20: 1},
         "config": {
             "population_size": 10,
             "max_generations": 50,
@@ -496,7 +497,7 @@ def test_time_aware_overlap(client):
     assert completed
     assert progress["status"] == "completed"
 
-    # Since Section 1 has two events scheduled in overlapping slots, hard violations must be > 0!
+    # Since Cohort 1 has two events scheduled in overlapping slots, hard violations must be > 0!
     assert progress["hard_violations"] > 0
 
     # Cleanup

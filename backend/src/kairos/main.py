@@ -14,7 +14,7 @@ from kairos import (
     SolverInput,
     SolverConfig,
     ClassEvent,
-    FacultyPersonnel,
+    Instructor,
     Room,
     SchedulePreferences,
     SolverStatus,

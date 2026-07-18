@@ -10,11 +10,11 @@ struct SolverInput {
   std::vector<Timeslot>
       timeslots; // Master list of all valid timeslots in the scheduling horizon
   std::vector<ClassEvent> events;
-  std::unordered_map<FacultyId, FacultyPersonnel> faculty;
+  std::unordered_map<InstructorId, Instructor> instructors;
   std::unordered_map<RoomId, Room> rooms;
-  std::unordered_map<SubjectId, CategoryId> subject_categories;
-  std::unordered_map<FacultyId, SchedulePreferences> faculty_preferences;
-  std::unordered_map<SectionId, SchedulePreferences> section_preferences;
+  std::unordered_map<SubjectId, ModalityId> subject_modalities;
+  std::unordered_map<InstructorId, SchedulePreferences> instructor_preferences;
+  std::unordered_map<CohortId, SchedulePreferences> cohort_preferences;
 
   /**
    * @brief Validates referential integrity, bounds, and solvability invariants.

@@ -1,7 +1,6 @@
 ---
-name: "git-commit-standards"
-description: "Enforces professional Conventional Commit formatting and repository hygiene before pushing code."
-activation: "always_on"
+trigger: model_decision
+description: Enforces professional Conventional Commit formatting and repository hygiene before pushing code.
 ---
 
 # Kairos Coding & Git Committing Rules
@@ -24,7 +23,7 @@ Always compile the core FFI modules to ensure the build succeeds after making ch
 Use the devenv shell command:
 
 ```bash
-devenv shell compile-core
+devenv shell backend:compile
 ```
 
 **Option B: In a standard shell environment (without devenv)**

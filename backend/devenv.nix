@@ -9,7 +9,7 @@ let
   cmds = {
     compile = ''
       cd ${dir}
-      uv pip install -e .
+      uv pip install --no-build-isolation -e .
       BUILD_DIR="${config.devenv.root}/.devenv/state/cxx-build"
       if [ -f "$BUILD_DIR/compile_commands.json" ]; then
         ln -sf "$BUILD_DIR/compile_commands.json" ${config.devenv.root}/backend/compile_commands.json

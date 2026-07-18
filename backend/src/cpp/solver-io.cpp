@@ -19,9 +19,9 @@ void SolverInput::validate() const {
     throw exceptions::EmptyRoomsError(
         "Solvability violation: No rooms were provided for scheduling.");
   }
-  if (faculty.empty()) {
-    throw exceptions::EmptyFacultyError(
-        "Solvability violation: No faculty members were provided for "
+  if (instructors.empty()) {
+    throw exceptions::EmptyInstructorError(
+        "Solvability violation: No instructors were provided for "
         "scheduling.");
   }
 
@@ -31,12 +31,12 @@ void SolverInput::validate() const {
     valid_slots.insert(t.id);
   }
 
-  // Check faculty availabilities referential integrity
-  for (const auto &[fac_id, fac] : faculty) {
-    for (TimeslotId tid : fac.availabilities) {
+  // Check instructor availabilities referential integrity
+  for (const auto &[ins_id, ins] : instructors) {
+    for (TimeslotId tid : ins.availabilities) {
       if (valid_slots.count(tid) == 0) {
         std::stringstream ss;
-        ss << "Referential integrity violation: Faculty ID " << fac_id
+        ss << "Referential integrity violation: Instructor ID " << ins_id
            << " references non-existent Timeslot ID " << tid
            << " in its availabilities.";
         throw exceptions::InvalidTimeslotReferenceError(ss.str());
@@ -60,21 +60,21 @@ void SolverInput::validate() const {
   // 2. Referential Integrity Checks
   for (size_t idx = 0; idx < events.size(); ++idx) {
     const auto &event = events[idx];
-    if (subject_categories.count(event.subject_id) == 0) {
+    if (subject_modalities.count(event.subject_id) == 0) {
       std::stringstream ss;
       ss << "Referential integrity violation: Subject ID " << event.subject_id
          << " required by Event at index " << idx
-         << " is missing from subject_categories.";
-      throw exceptions::MissingSubjectCategoryError(ss.str());
+         << " is missing from subject_modalities.";
+      throw exceptions::MissingSubjectModalityError(ss.str());
     }
   }
 
-  for (const auto &[fac_id, pref] : faculty_preferences) {
-    if (faculty.count(fac_id) == 0) {
+  for (const auto &[ins_id, pref] : instructor_preferences) {
+    if (instructors.count(ins_id) == 0) {
       std::stringstream ss;
       ss << "Referential integrity violation: Preference belongs to "
-            "non-existent Faculty ID "
-         << fac_id << ".";
+            "non-existent Instructor ID "
+         << ins_id << ".";
       throw exceptions::InvalidPreferenceOwnerError(ss.str());
     }
   }
@@ -122,12 +122,12 @@ void SolverInput::validate() const {
     }
   };
 
-  for (const auto &[fac_id, pref] : faculty_preferences) {
-    validate_pref(pref, "faculty", fac_id);
+  for (const auto &[ins_id, pref] : instructor_preferences) {
+    validate_pref(pref, "instructor", ins_id);
   }
 
-  for (const auto &[sec_id, pref] : section_preferences) {
-    validate_pref(pref, "section", sec_id);
+  for (const auto &[coh_id, pref] : cohort_preferences) {
+    validate_pref(pref, "cohort", coh_id);
   }
 }
 

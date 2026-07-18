@@ -19,12 +19,12 @@ public:
   using InvalidSolverInputError::InvalidSolverInputError;
 };
 
-class EmptyFacultyError : public InvalidSolverInputError {
+class EmptyInstructorError : public InvalidSolverInputError {
 public:
   using InvalidSolverInputError::InvalidSolverInputError;
 };
 
-class MissingSubjectCategoryError : public InvalidSolverInputError {
+class MissingSubjectModalityError : public InvalidSolverInputError {
 public:
   using InvalidSolverInputError::InvalidSolverInputError;
 };

@@ -195,10 +195,9 @@ static double calculate_soft_preference_penalty(
  */
 static void calculate_unified_energy(
     Timetable &timetable, const double lambda_coefficient,
-    const std::unordered_map<FacultyId, SchedulePreferences>
-        &faculty_preferences,
-    const std::unordered_map<SectionId, SchedulePreferences>
-        &section_preferences,
+    const std::unordered_map<InstructorId, SchedulePreferences>
+        &instructor_preferences,
+    const std::unordered_map<CohortId, SchedulePreferences> &cohort_preferences,
     const SolverState &state) {
   // 1. Compute hard overlap penalties
   calculate_hard_penalties_in_place(timetable, state);
@@ -206,51 +205,51 @@ static void calculate_unified_energy(
   // 2. Reset soft totals
   timetable.soft_total = 0.0;
 
-  // 3. Build section grids AND compute soft penalties in a single pass
-  // Each section maps to a 7×12 boolean grid (days × slots)
-  struct SectionGrid {
+  // 3. Build cohort grids AND compute soft penalties in a single pass
+  // Each cohort maps to a 7×12 boolean grid (days × slots)
+  struct CohortGrid {
     bool slots[7][12] = {};
     uint32_t active_count[7] = {};
     uint32_t min_active[7] = {99, 99, 99, 99, 99, 99, 99};
     uint32_t max_active[7] = {0, 0, 0, 0, 0, 0, 0};
   };
-  std::unordered_map<uint32_t, SectionGrid> section_grids;
+  std::unordered_map<uint32_t, CohortGrid> cohort_grids;
 
   for (auto &gene : timetable.assignments) {
     gene.soft_penalty = 0.0;
 
-    // Populate section grid for gap calculation
-    uint32_t sec_val = gene.event.section_id;
+    // Populate cohort grid for gap calculation
+    uint32_t coh_val = gene.event.cohort_id;
     uint32_t timeslot = gene.state.timeslot_id;
 
     const auto &ts = state.timeslots_map.at(TimeslotId(timeslot));
     uint32_t day = ts.day_of_week;
     uint32_t slot = ts.slot_index;
     if (day < 7 && slot < 12) {
-      if (!section_grids[sec_val].slots[day][slot]) {
-        section_grids[sec_val].slots[day][slot] = true;
-        section_grids[sec_val].active_count[day]++;
-        if (slot < section_grids[sec_val].min_active[day]) {
-          section_grids[sec_val].min_active[day] = slot;
+      if (!cohort_grids[coh_val].slots[day][slot]) {
+        cohort_grids[coh_val].slots[day][slot] = true;
+        cohort_grids[coh_val].active_count[day]++;
+        if (slot < cohort_grids[coh_val].min_active[day]) {
+          cohort_grids[coh_val].min_active[day] = slot;
         }
-        if (slot > section_grids[sec_val].max_active[day]) {
-          section_grids[sec_val].max_active[day] = slot;
+        if (slot > cohort_grids[coh_val].max_active[day]) {
+          cohort_grids[coh_val].max_active[day] = slot;
         }
       }
     }
 
     // Instructor soft preferences
-    auto fac_it = faculty_preferences.find(gene.state.faculty_id);
-    if (fac_it != faculty_preferences.end()) {
+    auto ins_it = instructor_preferences.find(gene.state.instructor_id);
+    if (ins_it != instructor_preferences.end()) {
       gene.soft_penalty += calculate_soft_preference_penalty(
-          gene, fac_it->second, state.timeslots_map);
+          gene, ins_it->second, state.timeslots_map);
     }
 
-    // Cohort/Section soft preferences
-    auto sec_it = section_preferences.find(gene.event.section_id);
-    if (sec_it != section_preferences.end()) {
+    // Cohort/Cohort soft preferences
+    auto coh_it = cohort_preferences.find(gene.event.cohort_id);
+    if (coh_it != cohort_preferences.end()) {
       gene.soft_penalty += calculate_soft_preference_penalty(
-          gene, sec_it->second, state.timeslots_map);
+          gene, coh_it->second, state.timeslots_map);
     }
 
     // Dynamic aggregated score mapping:
@@ -266,7 +265,7 @@ static void calculate_unified_energy(
   }
 
   // 4. Evaluate cohort idle gaps from pre-built grids (O(S) not O(S×N))
-  for (const auto &[sec_id, grid] : section_grids) {
+  for (const auto &[coh_id, grid] : cohort_grids) {
     double gap_counter = 0.0;
     for (int day = 0; day < 7; ++day) {
       if (grid.active_count[day] > 1) {
@@ -277,10 +276,10 @@ static void calculate_unified_energy(
 
     // Scale gap penalty by cohort's preference coefficients
     double gap_scale = 1.0;
-    auto sec_it = section_preferences.find(SectionId(sec_id));
-    if (sec_it != section_preferences.end()) {
+    auto coh_it = cohort_preferences.find(CohortId(coh_id));
+    if (coh_it != cohort_preferences.end()) {
       gap_scale =
-          sec_it->second.gap_weight * sec_it->second.gap_minimization_desire;
+          coh_it->second.gap_weight * coh_it->second.gap_minimization_desire;
     }
 
     timetable.soft_total += gap_counter * gap_scale;
@@ -624,11 +623,11 @@ void SolverState::generate_viable_domains(const SolverInput &input) {
   // input.timeslots directly
   all_possible_coordinates.clear();
   all_possible_coordinates.reserve(input.timeslots.size() * input.rooms.size() *
-                                   input.faculty.size());
+                                   input.instructors.size());
   for (const auto &t : input.timeslots) {
     for (const auto &[rid, _] : input.rooms) {
-      for (const auto &[fid, _] : input.faculty) {
-        all_possible_coordinates.push_back(StateCoord{t.id, rid, fid});
+      for (const auto &[ins_id, _] : input.instructors) {
+        all_possible_coordinates.push_back(StateCoord{t.id, rid, ins_id});
       }
     }
   }
@@ -643,21 +642,21 @@ void SolverState::generate_viable_domains(const SolverInput &input) {
       // If pinned, the domain is strictly restricted to the pinned state
       viable.push_back(event.pinned_state);
     } else {
-      CategoryId cat_id = input.subject_categories.at(event.subject_id);
+      ModalityId mod_id = input.subject_modalities.at(event.subject_id);
 
-      // Filter by Qualified Faculty
-      for (const auto &[fid, fac] : input.faculty) {
-        if (!fac.is_qualified(event.subject_id)) {
+      // Filter by Qualified Instructor
+      for (const auto &[ins_id, ins] : input.instructors) {
+        if (!ins.is_qualified(event.subject_id)) {
           continue;
         }
 
-        // Filter by Faculty Availability
-        for (TimeslotId tid : fac.availabilities) {
+        // Filter by Instructor Availability
+        for (TimeslotId tid : ins.availabilities) {
 
           // Filter by Room Compatibility and Availability
           for (const auto &[rid, rm] : input.rooms) {
-            if (rm.is_compatible(cat_id) && rm.is_available(tid)) {
-              viable.push_back(StateCoord{tid, rid, fid});
+            if (rm.is_compatible(mod_id) && rm.is_available(tid)) {
+              viable.push_back(StateCoord{tid, rid, ins_id});
             }
           }
         }
@@ -669,7 +668,7 @@ void SolverState::generate_viable_domains(const SolverInput &input) {
       throw exceptions::SolvabilityConflictError(
           "Solvability conflict: Event ID " + std::to_string(event.event_id) +
           " (Subject: " + std::to_string(event.subject_id) +
-          ") has 0 viable timeslot/room/faculty combinations due to strict "
+          ") has 0 viable timeslot/room/instructor combinations due to strict "
           "unary constraints.");
     }
 
@@ -724,8 +723,8 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
 
     // Calculate initial energy with starting lambda
     calculate_unified_energy(chrom, config_.lambda_initial,
-                             input_.faculty_preferences,
-                             input_.section_preferences, state_);
+                             input_.instructor_preferences,
+                             input_.cohort_preferences, state_);
     // Compute initial Zobrist hash
     chrom.zobrist_hash =
         compute_zobrist_hash(chrom, state_.global_viable_domains,
@@ -865,8 +864,8 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
   }
 
   // Capture read-only references for the parallel lambda
-  const auto &fac_prefs = input_.faculty_preferences;
-  const auto &sec_prefs = input_.section_preferences;
+  const auto &ins_prefs = input_.instructor_preferences;
+  const auto &coh_prefs = input_.cohort_preferences;
   const auto &viable_domains = state_.global_viable_domains;
   const auto &state = state_;
   const auto &zobrist_table = state_.zobrist_table;
@@ -883,7 +882,7 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
     repair_conflicts(child, viable_domains, state, rng);
 
     // 4.1 Initial energy evaluation
-    calculate_unified_energy(child, lambda, fac_prefs, sec_prefs, state);
+    calculate_unified_energy(child, lambda, ins_prefs, coh_prefs, state);
 
     // 4.2 Targeted Mutation
     mutate_problematic_genes(child, viable_domains, T, mut_threshold, mut_rate,
@@ -895,7 +894,7 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
       mutate_problematic_genes(proposed, viable_domains, T, 0.0, mut_rate,
                                state, rng);
 
-      calculate_unified_energy(proposed, lambda, fac_prefs, sec_prefs, state);
+      calculate_unified_energy(proposed, lambda, ins_prefs, coh_prefs, state);
 
       if (metropolis_acceptance(child.energy, proposed.energy, T, rng)) {
         child = std::move(proposed);

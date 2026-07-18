@@ -10,21 +10,21 @@ class TimeslotSchema(BaseModel):
 
 class ClassEventSchema(BaseModel):
     event_id: int
-    section_id: int
+    cohort_id: int
     subject_id: int
 
     is_pinned: bool = False
     pinned_timeslot: Optional[int] = None
     pinned_room: Optional[int] = None
-    pinned_faculty: Optional[int] = None
+    pinned_instructor: Optional[int] = None
 
     has_starting_state: bool = False
     starting_timeslot: Optional[int] = None
     starting_room: Optional[int] = None
-    starting_faculty: Optional[int] = None
+    starting_instructor: Optional[int] = None
 
 
-class FacultyPersonnelSchema(BaseModel):
+class InstructorSchema(BaseModel):
     id: int
     subjects: List[int]
     availabilities: List[int]
@@ -32,13 +32,15 @@ class FacultyPersonnelSchema(BaseModel):
 
 class RoomSchema(BaseModel):
     id: int
-    category_id: int
+    modality_id: int
     availabilities: List[int]
 
 
 class SchedulePreferencesSchema(BaseModel):
     entity_id: int
-    entity_type: str = Field(..., description="Must be either 'faculty' or 'student'")
+    entity_type: str = Field(
+        ..., description="Must be either 'instructor' or 'student'"
+    )
     day_preferences: Dict[int, int] = Field(
         default_factory=dict, description="Day index (0-4) -> rating (0-10)"
     )
@@ -106,11 +108,11 @@ class ScheduleRequestSchema(BaseModel):
         description="Master list of all valid Timeslots (integer ID or full schema)",
     )
     events: List[ClassEventSchema]
-    faculty: List[FacultyPersonnelSchema]
+    instructors: List[InstructorSchema]
     rooms: List[RoomSchema]
-    subject_categories: Dict[int, int] = Field(
-        ..., description="Subject ID -> Category ID mapping"
+    subject_modalities: Dict[int, int] = Field(
+        ..., description="Subject ID -> Modality ID mapping"
     )
-    faculty_preferences: Optional[List[SchedulePreferencesSchema]] = None
-    section_preferences: Optional[List[SchedulePreferencesSchema]] = None
+    instructor_preferences: Optional[List[SchedulePreferencesSchema]] = None
+    cohort_preferences: Optional[List[SchedulePreferencesSchema]] = None
     config: Optional[SolverConfigSchema] = None

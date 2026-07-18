@@ -4,17 +4,17 @@ from . import (
     SolverInput,
     SolverConfig,
     ClassEvent,
-    FacultyPersonnel,
+    Instructor,
     Room,
     SchedulePreferences,
     SolverStatus,
     EventId,
-    SectionId,
+    CohortId,
     SubjectId,
     TimeslotId,
     RoomId,
-    FacultyId,
-    CategoryId,
+    InstructorId,
+    ModalityId,
     StateCoord,
     Timeslot,
 )
@@ -31,11 +31,11 @@ def serialize_timetable(chrom) -> dict:
         assignments.append(
             {
                 "event_id": int(g.event.event_id),
-                "section_id": int(g.event.section_id),
+                "cohort_id": int(g.event.cohort_id),
                 "subject_id": int(g.event.subject_id),
                 "timeslot_id": int(g.state.timeslot_id),
                 "room_id": int(g.state.room_id),
-                "faculty_id": int(g.state.faculty_id),
+                "instructor_id": int(g.state.instructor_id),
                 "hard_penalty": g.hard_penalty,
                 "soft_penalty": g.soft_penalty,
                 "aggregate_penalty": g.aggregate_penalty,
@@ -82,7 +82,7 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
             StateCoord(
                 TimeslotId(e.pinned_timeslot),
                 RoomId(e.pinned_room),
-                FacultyId(e.pinned_faculty),
+                InstructorId(e.pinned_instructor),
             )
             if e.is_pinned
             else StateCoord()
@@ -91,7 +91,7 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
             StateCoord(
                 TimeslotId(e.starting_timeslot),
                 RoomId(e.starting_room),
-                FacultyId(e.starting_faculty),
+                InstructorId(e.starting_instructor),
             )
             if e.has_starting_state
             else StateCoord()
@@ -99,7 +99,7 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
         cpp_events.append(
             ClassEvent(
                 EventId(e.event_id),
-                SectionId(e.section_id),
+                CohortId(e.cohort_id),
                 SubjectId(e.subject_id),
                 e.is_pinned,
                 pinned_st,
@@ -109,35 +109,35 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
         )
     cpp_input.events = cpp_events
 
-    # 3. Faculty
-    cpp_faculty = {}
-    for f in req.faculty:
-        fac = FacultyPersonnel(id=FacultyId(f.id))
+    # 3. Instructors
+    cpp_instructors = {}
+    for f in req.instructors:
+        fac = Instructor(id=InstructorId(f.id))
         for sub in f.subjects:
             fac.add_subject(SubjectId(sub))
         for avail in f.availabilities:
             fac.add_availability(TimeslotId(avail))
-        cpp_faculty[FacultyId(f.id)] = fac
-    cpp_input.faculty = cpp_faculty
+        cpp_instructors[InstructorId(f.id)] = fac
+    cpp_input.instructors = cpp_instructors
 
     # 4. Rooms
     cpp_rooms = {}
     for r in req.rooms:
-        rm = Room(id=RoomId(r.id), category_id=CategoryId(r.category_id))
+        rm = Room(id=RoomId(r.id), modality_id=ModalityId(r.modality_id))
         for avail in r.availabilities:
             rm.add_availability(TimeslotId(avail))
         cpp_rooms[RoomId(r.id)] = rm
     cpp_input.rooms = cpp_rooms
 
-    # 5. Subject Categories
-    cpp_input.subject_categories = {
-        SubjectId(sub): CategoryId(cat) for sub, cat in req.subject_categories.items()
+    # 5. Subject Modalities
+    cpp_input.subject_modalities = {
+        SubjectId(sub): ModalityId(mod) for sub, mod in req.subject_modalities.items()
     }
 
-    # 6. Faculty Preferences
-    cpp_fac_pref = {}
-    if req.faculty_preferences:
-        for p in req.faculty_preferences:
+    # 6. Instructor Preferences
+    cpp_ins_pref = {}
+    if req.instructor_preferences:
+        for p in req.instructor_preferences:
             pref = SchedulePreferences()
             pref.entity_id = p.entity_id
             pref.entity_type = p.entity_type
@@ -147,13 +147,13 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
             pref.slot_weight = p.slot_weight
             pref.gap_weight = p.gap_weight
             pref.gap_minimization_desire = p.gap_minimization_desire / 10.0
-            cpp_fac_pref[FacultyId(p.entity_id)] = pref
-    cpp_input.faculty_preferences = cpp_fac_pref
+            cpp_ins_pref[InstructorId(p.entity_id)] = pref
+    cpp_input.instructor_preferences = cpp_ins_pref
 
-    # 7. Section Preferences
-    cpp_sec_pref = {}
-    if req.section_preferences:
-        for p in req.section_preferences:
+    # 7. Cohort Preferences
+    cpp_coh_pref = {}
+    if req.cohort_preferences:
+        for p in req.cohort_preferences:
             pref = SchedulePreferences()
             pref.entity_id = p.entity_id
             pref.entity_type = p.entity_type
@@ -163,8 +163,8 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
             pref.slot_weight = p.slot_weight
             pref.gap_weight = p.gap_weight
             pref.gap_minimization_desire = p.gap_minimization_desire / 10.0
-            cpp_sec_pref[SectionId(p.entity_id)] = pref
-    cpp_input.section_preferences = cpp_sec_pref
+            cpp_coh_pref[CohortId(p.entity_id)] = pref
+    cpp_input.cohort_preferences = cpp_coh_pref
 
     return cpp_input
 

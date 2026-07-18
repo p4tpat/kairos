@@ -15,12 +15,12 @@ namespace kairos {
  */
 enum class IdType {
   Event,
-  Section,
+  Cohort,
   Subject,
   Timeslot,
   Room,
-  Faculty,
-  Category
+  Instructor,
+  Modality
 };
 
 /**
@@ -53,12 +53,12 @@ public:
 
 // Typedefs for the strong ID types using enum parameters
 using EventId = StrongId<IdType::Event>;
-using SectionId = StrongId<IdType::Section>;
+using CohortId = StrongId<IdType::Cohort>;
 using SubjectId = StrongId<IdType::Subject>;
 using TimeslotId = StrongId<IdType::Timeslot>;
 using RoomId = StrongId<IdType::Room>;
-using FacultyId = StrongId<IdType::Faculty>;
-using CategoryId = StrongId<IdType::Category>;
+using InstructorId = StrongId<IdType::Instructor>;
+using ModalityId = StrongId<IdType::Modality>;
 
 struct Timeslot {
   TimeslotId id;
@@ -72,9 +72,9 @@ struct Timeslot {
 
 // 2.2 State Coordinate (x_i = <t_i, r_i, f_i> in mathematical model)
 struct StateCoord {
-  TimeslotId timeslot_id; // t_i (discrete weekly slot index, 0 to T_N-1)
-  RoomId room_id;         // r_i (classroom/laboratory identifier)
-  FacultyId faculty_id;   // f_i (assigned instructor identifier)
+  TimeslotId timeslot_id;     // t_i (discrete weekly slot index, 0 to T_N-1)
+  RoomId room_id;             // r_i (classroom/laboratory identifier)
+  InstructorId instructor_id; // f_i (assigned instructor identifier)
 
   // Modern C++20 default member-wise comparison
   bool operator==(const StateCoord &other) const = default;
@@ -82,13 +82,15 @@ struct StateCoord {
   // C++20 direct ID comparison operators
   bool operator==(TimeslotId id) const noexcept { return timeslot_id == id; }
   bool operator==(RoomId id) const noexcept { return room_id == id; }
-  bool operator==(FacultyId id) const noexcept { return faculty_id == id; }
+  bool operator==(InstructorId id) const noexcept {
+    return instructor_id == id;
+  }
 };
 
 // 2.1 Class Event (p_i in mathematical model)
 struct ClassEvent {
   EventId event_id;     // Unique index i of the event demand
-  SectionId section_id; // Unique cohort identifier (e.g., BSCS-3A)
+  CohortId cohort_id;   // Unique cohort identifier (e.g., BSCS-3A)
   SubjectId subject_id; // Academic course code (e.g., CS101)
 
   bool is_pinned =
@@ -101,18 +103,18 @@ struct ClassEvent {
 
   // Constructors
   ClassEvent() = default;
-  ClassEvent(EventId ev, SectionId sec, SubjectId sub)
-      : event_id(ev), section_id(sec), subject_id(sub), is_pinned(false),
+  ClassEvent(EventId ev, CohortId coh, SubjectId sub)
+      : event_id(ev), cohort_id(coh), subject_id(sub), is_pinned(false),
         has_starting_state(false) {}
-  ClassEvent(EventId ev, SectionId sec, SubjectId sub, bool pinned,
+  ClassEvent(EventId ev, CohortId coh, SubjectId sub, bool pinned,
              StateCoord pin_st, StateCoord start_st, bool has_start = false)
-      : event_id(ev), section_id(sec), subject_id(sub), is_pinned(pinned),
+      : event_id(ev), cohort_id(coh), subject_id(sub), is_pinned(pinned),
         pinned_state(pin_st), starting_state(start_st),
         has_starting_state(has_start) {}
 
   // C++20 direct ID comparison operator
   bool operator==(EventId id) const noexcept { return event_id == id; }
-  bool operator==(SectionId id) const noexcept { return section_id == id; }
+  bool operator==(CohortId id) const noexcept { return cohort_id == id; }
   bool operator==(SubjectId id) const noexcept { return subject_id == id; }
 };
 
@@ -159,7 +161,7 @@ struct Timetable {
 
 // Inject std::hash specializations to allow these strong IDs to be keys in
 // std::unordered_map / std::unordered_set. CRITICAL: This MUST be declared
-// before any structs (like FacultyPersonnel) that instantiate unordered
+// before any structs (like Instructor) that instantiate unordered
 // containers using these IDs.
 namespace std {
 template <kairos::IdType Type> struct hash<kairos::StrongId<Type>> {
@@ -171,14 +173,16 @@ template <kairos::IdType Type> struct hash<kairos::StrongId<Type>> {
 
 namespace kairos {
 
-struct FacultyPersonnel {
-  FacultyId id;
+struct Instructor {
+  InstructorId id;
 
   std::unordered_set<SubjectId> subjects;
   std::unordered_set<TimeslotId> availabilities;
 
   // C++20 direct ID comparison operator
-  bool operator==(FacultyId other_id) const noexcept { return id == other_id; }
+  bool operator==(InstructorId other_id) const noexcept {
+    return id == other_id;
+  }
 
   // Helper methods for domain logic
   bool is_qualified(SubjectId subject_id) const noexcept;
@@ -194,18 +198,18 @@ struct FacultyPersonnel {
 
 struct Room {
   RoomId id;
-  CategoryId category_id;
+  ModalityId modality_id;
   std::unordered_set<TimeslotId> availabilities;
 
   // C++20 direct ID comparison operator
   bool operator==(RoomId other_id) const noexcept { return id == other_id; }
-  bool operator==(CategoryId subject_cat) const noexcept {
-    return is_compatible(subject_cat);
+  bool operator==(ModalityId subject_mod) const noexcept {
+    return is_compatible(subject_mod);
   }
 
   // Helper methods for domain logic
   bool is_available(TimeslotId timeslot_id) const noexcept;
-  bool is_compatible(CategoryId subject_cat) const noexcept;
+  bool is_compatible(ModalityId subject_mod) const noexcept;
 
   void add_availability(TimeslotId timeslot_id);
   void rem_availability(TimeslotId timeslot_id);

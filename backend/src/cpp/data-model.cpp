@@ -2,31 +2,31 @@
 
 namespace kairos {
 
-bool FacultyPersonnel::is_qualified(SubjectId subject_id) const noexcept {
+bool Instructor::is_qualified(SubjectId subject_id) const noexcept {
   return subjects.contains(subject_id);
 }
 
-bool FacultyPersonnel::is_qualified(const ClassEvent &event) const noexcept {
+bool Instructor::is_qualified(const ClassEvent &event) const noexcept {
   return is_qualified(event.subject_id);
 }
 
-bool FacultyPersonnel::is_available(TimeslotId timeslot_id) const noexcept {
+bool Instructor::is_available(TimeslotId timeslot_id) const noexcept {
   return availabilities.contains(timeslot_id);
 }
 
-void FacultyPersonnel::add_subject(SubjectId subject_id) {
+void Instructor::add_subject(SubjectId subject_id) {
   subjects.insert(subject_id);
 }
 
-void FacultyPersonnel::rem_subject(SubjectId subject_id) {
+void Instructor::rem_subject(SubjectId subject_id) {
   subjects.erase(subject_id);
 }
 
-void FacultyPersonnel::add_availability(TimeslotId timeslot_id) {
+void Instructor::add_availability(TimeslotId timeslot_id) {
   availabilities.insert(timeslot_id);
 }
 
-void FacultyPersonnel::rem_availability(TimeslotId timeslot_id) {
+void Instructor::rem_availability(TimeslotId timeslot_id) {
   availabilities.erase(timeslot_id);
 }
 
@@ -34,8 +34,8 @@ bool Room::is_available(TimeslotId timeslot_id) const noexcept {
   return availabilities.contains(timeslot_id);
 }
 
-bool Room::is_compatible(CategoryId subject_cat) const noexcept {
-  return category_id == subject_cat;
+bool Room::is_compatible(ModalityId subject_mod) const noexcept {
+  return modality_id == subject_mod;
 }
 
 void Room::add_availability(TimeslotId timeslot_id) {
@@ -62,10 +62,10 @@ bool Assignment::overlaps(
   if (state == other_state.room_id) {
     return true;
   }
-  if (state == other_state.faculty_id) {
+  if (state == other_state.instructor_id) {
     return true;
   }
-  if (event.section_id == other_event.section_id) {
+  if (event.cohort_id == other_event.cohort_id) {
     return true;
   }
   return false;
