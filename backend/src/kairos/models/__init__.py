@@ -40,3 +40,7 @@ __all__ = [
     "TimetableSolverRun",
     "TimetableAssignment",
 ]
+
+from .triggers import register_triggers
+
+register_triggers()

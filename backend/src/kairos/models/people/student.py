@@ -25,7 +25,7 @@ class Student(Base, NameMixin):
     def validate_email(self, key: str, value: str | None) -> str | None:
         if value is None:
             return None
-        email_regex = r"^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$"
+        email_regex = r"^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,4}$"
         if not re.match(email_regex, value):
             raise ValueError(f"Invalid email address: {value}")
         return value

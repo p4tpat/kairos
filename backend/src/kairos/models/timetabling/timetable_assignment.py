@@ -37,8 +37,8 @@ class TimetableAssignment(Base, UUIDv7Mixin):
         ForeignKey("rooms.id", ondelete="RESTRICT"), nullable=False
     )
 
-    # Foreign key referencing Timeslot (Integer index)
-    timeslot_id: Mapped[int] = mapped_column(
+    # Foreign key referencing Timeslot (UUIDv7)
+    timeslot_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("timeslots.id", ondelete="RESTRICT"), nullable=False
     )
 

@@ -16,8 +16,8 @@ class RoomBlockedTimeslot(Base):
         ForeignKey("rooms.id", ondelete="CASCADE"), primary_key=True
     )
 
-    # Foreign key referencing Timeslot (Integer index)
-    timeslot_id: Mapped[int] = mapped_column(
+    # Foreign key referencing Timeslot (UUIDv7)
+    timeslot_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("timeslots.id", ondelete="CASCADE"), primary_key=True
     )
 

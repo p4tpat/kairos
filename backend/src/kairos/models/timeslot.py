@@ -1,4 +1,4 @@
-from sqlalchemy import Integer, CheckConstraint
+from sqlalchemy import Integer, CheckConstraint, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, validates
 from .base import Base, UUIDv7Mixin
 
@@ -20,6 +20,7 @@ class Timeslot(Base, UUIDv7Mixin):
     __table_args__ = (
         CheckConstraint("day_of_week BETWEEN 0 AND 6", name="chk_timeslot_day_range"),
         CheckConstraint("slot_index >= 0", name="chk_timeslot_slot_index_range"),
+        UniqueConstraint("day_of_week", "slot_index", name="uq_timeslot_day_index"),
     )
 
     @validates("day_of_week")
