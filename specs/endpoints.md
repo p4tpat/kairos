@@ -1,128 +1,121 @@
-# 1. Master Data (Persistent Entities)
+# Kairos API Endpoints Specification
 
-## Faculty
+This document defines the unified API endpoints for the **Kairos Scheduling Engine**.
 
-GET /api/faculty
-Returns data about all faculty members
-POST /api/faculty
-Create a new faculty member
-GET /api/faculty/:faculty_id
-Returns data about the faculty member (id, name, subjects, availability)
-PUT /api/faculty/:faculty_id
-Update the faculty member's information (handles both full and partial updates)
-DELETE /api/faculty/:faculty_id
-Remove the faculty member
+Kairos utilizes a **Hybrid API Architecture** combining **GraphQL** (for relational CRUD data management) and **REST** (for stateful background execution controls).
 
-## Categories (Room & Subject Types)
+For the full detailed database schemas, entity properties, and relational constraints, see [data-flow.md](file:///home/tsukuyomi/dev/school/kairos/specs/data-flow.md) and [data_models.md](file:///home/tsukuyomi/dev/school/kairos/specs/data_models.md).
 
-GET /api/categories
-Returns the list of shared types (e.g., "Lecture", "Chemistry Lab", "Computer Lab")
-POST /api/categories
-Create a new category type
-PUT /api/categories/:id
-Update the category label
-DELETE /api/categories/:id
-Remove the category type
+---
 
-## Rooms
+## 1. Relational & Master Data API (GraphQL)
 
-GET /api/rooms
-Returns data about all rooms
-POST /api/rooms
-Create a new room (requires id and category_id)
-GET /api/rooms/:room_id
-Returns data about the room (id, category_id)
-PUT /api/rooms/:room_id
-Update the room's information (handles both full and partial updates)
-DELETE /api/rooms/:room_id
-Remove the room
+To support complex relational querying, hierarchical Gantt tree views, and human-in-the-loop updates, all master data CRUD operations and seasonal overrides are exposed under a single GraphQL endpoint.
 
-## Subjects
+- **Endpoint:** `POST /api/graphql`
+- **Documentation:** Interactive Playground (GraphiQL) is accessible at the same URI in development mode.
 
-GET /api/subjects
-Returns data about all subjects
-POST /api/subjects
-Create a new subject (requires code, description and category_id)
-GET /api/subjects/:subject_id
-Returns data about the subject (code, description, category_id)
-PUT /api/subjects/:subject_id
-Update the subject's information (handles both full and partial updates)
-DELETE /api/subjects/:subject_id
-Remove the subject
+### Available Queries & Mutations (Summary)
 
-## Cohorts
+See [data-flow.md#1-graphql-schema-strawberry-graphql](file:///home/tsukuyomi/dev/school/kairos/specs/data-flow.md) for the complete GraphQL schema definition.
 
-GET /api/sections
-Returns data about all sections
-POST /api/sections
-Create a new section (requires code)
-GET /api/sections/:section_id
-Returns data about the section (code)
-PUT /api/sections/:section_id
-Update the section's information (handles both full and partial updates)
-DELETE /api/sections/:section_id
-Remove the section
+- **Space & Curriculum Queries:** `rooms`, `subjects`, `instructors`, `modalities`, `terms`
+- **Seasonal Queries:** `students(termId)`, `cohorts(termId)`, `cohortAssignments(termId)`, `instructorBlockedTimeslots(termId, instructorId)`, `roomBlockedTimeslots(termId, roomId)`, `cohortEnrollments(termId, cohortId)`, `studentSubjectAdjustments(termId, studentId)`, `timetablePreferences(termId)`
+- **Master Data Mutations:** `createRoom`/`updateRoom`/`deleteRoom`, `createSubject`/`deleteSubject`, `createInstructor`/`deleteInstructor`, `assignInstructorSubject`
+- **Seasonal Mutations:** `createTerm`, `assignCohortStudent`, `setInstructorBlockedTimeslots`, `setRoomBlockedTimeslots`, `adjustStudentEnrollment`, `savePreferences`
+- **Override Mutations:** `pinAssignment` (manually locks a generated timetable assignment)
 
-## Students
+---
 
-GET /api/students
-Returns data about all students
-POST /api/students
-Create a new student
-GET /api/students/:student_id
-Returns data about the student (id, name, section_id, etc.)
-PUT /api/students/:student_id
-Update the student's information (handles both full and partial updates)
-DELETE /api/students/:student_id
-Remove the student
+## 2. Solver Engine Lifecycle Controls (REST)
 
-# 2. Generation Engine
+REST endpoints manage the stateful background thread pool lifecycle of the C++ solver instances.
 
-POST /api/schedule/generate
-Kicks off the C++ Thread Pool. Accepts generation parameters (e.g., target sections, algorithm weights, max generations).
-POST /api/schedule/cancel
-Gracefully interrupts a running schedule generation task, setting an atomic cancel flag in the C++ thread pool.
+### 2.1 Initialize Solver Context
 
-# 3. Output & Results
+- **Endpoint:** `POST /api/solvers`
+- **Purpose:** Queries the database for the given term, maps UUIDs to integer identifiers, records a `TimetableSolverRun` entry, and sets up a C++ solver instance.
+- **Request Body (`SolverRunRequestSchema`):**
+  ```json
+  {
+    "term_id": "UUID-string",
+    "respect_pins": true,
+    "starting_timetable_id": "UUID-string (Optional for seeding)",
+    "config": {
+      "population_size": 100,
+      "max_generations": 1000,
+      "stagnation_limit": 50,
+      "stagnate_on_hard_only": false,
+      "lambda_initial": 100.0,
+      "lambda_max": 10000.0,
+      "lambda_exponent": 2.0,
+      "temperature_initial": 100.0,
+      "cooling_rate": 0.95,
+      "sa_micro_iterations": 5,
+      "tournament_size": 3,
+      "mutation_threshold": 0.1,
+      "mutation_rate": 0.05,
+      "crossover_probability": 0.5,
+      "diversity_sharing_radius": 0.1
+    }
+  }
+  ```
+- **Response:**
+  ```json
+  {
+    "solver_id": "UUID-string",
+    "status": "ready",
+    "message": "Stateful Solver task initialized and ready for scheduling."
+  }
+  ```
 
-GET /api/schedule/status
-Polls the progress of the C++ algorithm in real-time (e.g., Generation 45/100, Status: Running, Energy: 0.85).
+### 2.2 Poll Solver Progress
 
-## Generated Timetables
+- **Endpoint:** `GET /api/solvers/{solver_id}/progress`
+- **Purpose:** Polls the real-time progress metrics of the active algorithm run. If the solver completes successfully, the results are serialized and persisted back to the database as `Timetable` and `TimetableAssignment` records.
+- **Response:**
+  ```json
+  {
+    "status": "ready | running | completed | paused | failed",
+    "current_generation": 45,
+    "best_energy": 0.85,
+    "hard_violations": 0,
+    "stagnation": 2,
+    "error_message": null,
+    "best_schedule": {
+      "energy": 12.3,
+      "adjusted_energy": 12.3,
+      "hard_violations": 0,
+      "soft_violations": 4,
+      "assignments": [
+        {
+          "event_id": 1,
+          "cohort_id": 0,
+          "subject_id": 0,
+          "timeslot_id": 4,
+          "room_id": 1,
+          "instructor_id": 2,
+          "hard_penalty": 0.0,
+          "soft_penalty": 1.0,
+          "aggregate_penalty": 0.1
+        }
+      ]
+    }
+  }
+  ```
 
-All result endpoints return data derived from the denormalized `schedule_entries` table.
+### 2.3 Control Commands
 
-GET /api/schedule/result/all
-Retrieves the complete optimized timetable matrix.
-GET /api/schedule/result/faculty/:faculty_id
-Retrieves the generated schedule specific to a faculty member.
-GET /api/schedule/result/student/:student_id
-Retrieves the generated schedule specific to a student.
-GET /api/schedule/result/room/:room_id
-Retrieves the generated schedule specific to a room.
-GET /api/schedule/result/section/:section_id
-Retrieves the generated schedule specific to a section/cohort.
-DELETE /api/schedule/result
-Completely clears/wipes the active generated schedule (truncates the generated_schedules and schedule_entries tables).
+- **Start Solver:** `POST /api/solvers/{solver_id}/start`
+  - _Purpose:_ Dispatches the solver execution loop to a background thread.
+- **Pause Solver:** `POST /api/solvers/{solver_id}/pause`
+  - _Purpose:_ Safely pauses the generation loop.
+- **Resume Solver:** `POST /api/solvers/{solver_id}/resume`
+  - _Purpose:_ Resumes execution from the paused state.
+- **Cancel Solver:** `POST /api/solvers/{solver_id}/cancel`
+  - _Purpose:_ Gracefully interrupts execution (the solver terminates and updates status to `failed` due to user cancellation).
 
-> **Result Entry JSON Payload:**
->
-> ```json
-> [
->   {
->     "section_id": "BSCS-3A",
->     "subject_id": "CS101",
->     "faculty_id": 4,
->     "room_id": "R201",
->     "timeslot_id": 0,
->     "details": {
->       "subject_description": "Introduction to Computer Science",
->       "faculty_name": "Dr. John Doe",
->       "day_of_week": 0,
->       "start_time": "08:00:00",
->       "end_time": "11:00:00"
->     }
->   },
->   ...
-> ]
-> ```
+### 2.4 Cleanup Solver Context
+
+- **Endpoint:** `DELETE /api/solvers/{solver_id}`
+- **Purpose:** Destroys the stateful C++ FFI solver instance, frees the associated metadata mappings, and releases system memory references.
