@@ -12,7 +12,6 @@ export default defineConfig({
         target: `http://localhost:${process.env.BACKEND_PORT || "5174"}`,
         changeOrigin: true,
         ws: true,
-        rewrite: (path) => path.replace(/^\/api/, ""),
       },
     },
   },

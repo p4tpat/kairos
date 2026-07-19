@@ -116,3 +116,10 @@ class ScheduleRequestSchema(BaseModel):
     instructor_preferences: Optional[List[SchedulePreferencesSchema]] = None
     cohort_preferences: Optional[List[SchedulePreferencesSchema]] = None
     config: Optional[SolverConfigSchema] = None
+
+
+class SolverRunRequestSchema(BaseModel):
+    term_id: str
+    config: Optional[SolverConfigSchema] = None
+    starting_timetable_id: Optional[str] = None
+    respect_pins: bool = True

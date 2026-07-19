@@ -40,7 +40,7 @@ def test_full_solving_lifecycle(client):
     payload = get_valid_payload()
 
     # 1. Initialize Solver Task
-    create_response = client.post("/solvers", json=payload)
+    create_response = client.post("/api/solvers", json=payload)
     assert create_response.status_code == 201
 
     data = create_response.json()
@@ -49,14 +49,14 @@ def test_full_solving_lifecycle(client):
     assert data["status"] == "ready"
 
     # 2. Check Initial Progress (Should be in 'ready' state)
-    progress_response = client.get(f"/solvers/{solver_id}/progress")
+    progress_response = client.get(f"/api/solvers/{solver_id}/progress")
     assert progress_response.status_code == 200
     progress = progress_response.json()
     assert progress["status"] == "ready"
     assert progress["best_schedule"] is None
 
     # 3. Start Solver Asynchronously
-    start_response = client.post(f"/solvers/{solver_id}/start")
+    start_response = client.post(f"/api/solvers/{solver_id}/start")
     assert start_response.status_code == 200
     assert start_response.json()["status"] == "running"
 
@@ -66,7 +66,7 @@ def test_full_solving_lifecycle(client):
     completed = False
 
     for _ in range(int(max_poll_seconds / poll_interval)):
-        progress_response = client.get(f"/solvers/{solver_id}/progress")
+        progress_response = client.get(f"/api/solvers/{solver_id}/progress")
         assert progress_response.status_code == 200
         progress = progress_response.json()
 
@@ -121,12 +121,12 @@ def test_full_solving_lifecycle(client):
         instructor_occupancy[instructor_slot] = assign["event_id"]
 
     # 6. Delete & Free Resources
-    delete_response = client.delete(f"/solvers/{solver_id}")
+    delete_response = client.delete(f"/api/solvers/{solver_id}")
     assert delete_response.status_code == 200
     assert delete_response.json()["status"] == "deleted"
 
     # 7. Verify deletion cleans up solver reference
-    poll_deleted = client.get(f"/solvers/{solver_id}/progress")
+    poll_deleted = client.get(f"/api/solvers/{solver_id}/progress")
     assert poll_deleted.status_code == 404
 
 
@@ -136,7 +136,7 @@ def test_invalid_solver_payload_rejection(client):
         "subject_modalities"
     ] = {}  # Empty mapping should fail mapping validation
 
-    response = client.post("/solvers", json=invalid_payload)
+    response = client.post("/api/solvers", json=invalid_payload)
     assert response.status_code == 400
     data = response.json()
     assert "detail" in data
@@ -149,20 +149,20 @@ def test_solver_cancellation_flow(client):
     payload["config"]["max_generations"] = 10000
 
     # 1. Create & Start
-    solver_id = client.post("/solvers", json=payload).json()["solver_id"]
-    client.post(f"/solvers/{solver_id}/start")
+    solver_id = client.post("/api/solvers", json=payload).json()["solver_id"]
+    client.post(f"/api/solvers/{solver_id}/start")
 
     # Wait briefly to let it start running
     time.sleep(0.05)
 
     # 2. Immediately Cancel
-    cancel_res = client.post(f"/solvers/{solver_id}/cancel")
+    cancel_res = client.post(f"/api/solvers/{solver_id}/cancel")
     assert cancel_res.status_code == 200
     assert cancel_res.json()["status"] == "cancelled"
 
     # 3. Check State (should be failed due to user cancellation)
     for _ in range(50):
-        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        progress = client.get(f"/api/solvers/{solver_id}/progress").json()
         if progress["status"] == "failed":
             break
         time.sleep(0.01)
@@ -171,7 +171,7 @@ def test_solver_cancellation_flow(client):
     assert progress["error_message"] == "Solver execution canceled by user."
 
     # Cleanup
-    client.delete(f"/solvers/{solver_id}")
+    client.delete(f"/api/solvers/{solver_id}")
 
 
 def test_complex_predetermined_puzzle(client):
@@ -232,12 +232,12 @@ def test_complex_predetermined_puzzle(client):
     }
 
     # 1. Create Solver
-    create_res = client.post("/solvers", json=payload)
+    create_res = client.post("/api/solvers", json=payload)
     assert create_res.status_code == 201
     solver_id = create_res.json()["solver_id"]
 
     # 2. Start Solving
-    start_res = client.post(f"/solvers/{solver_id}/start")
+    start_res = client.post(f"/api/solvers/{solver_id}/start")
     assert start_res.status_code == 200
 
     # 3. Poll for completion
@@ -246,7 +246,7 @@ def test_complex_predetermined_puzzle(client):
     completed = False
 
     for _ in range(int(max_poll_seconds / poll_interval)):
-        progress_res = client.get(f"/solvers/{solver_id}/progress")
+        progress_res = client.get(f"/api/solvers/{solver_id}/progress")
         assert progress_res.status_code == 200
         progress = progress_res.json()
         if progress["status"] in ["completed", "failed"]:
@@ -316,7 +316,7 @@ def test_complex_predetermined_puzzle(client):
     )
 
     # 5. Cleanup
-    delete_res = client.delete(f"/solvers/{solver_id}")
+    delete_res = client.delete(f"/api/solvers/{solver_id}")
     assert delete_res.status_code == 200
 
 
@@ -331,15 +331,15 @@ def test_early_stopping_soft_stagnation(client):
     }
 
     # Create & Start
-    res = client.post("/solvers", json=payload)
+    res = client.post("/api/solvers", json=payload)
     assert res.status_code == 201
     solver_id = res.json()["solver_id"]
-    client.post(f"/solvers/{solver_id}/start")
+    client.post(f"/api/solvers/{solver_id}/start")
 
     # Poll until done
     completed = False
     for _ in range(100):
-        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        progress = client.get(f"/api/solvers/{solver_id}/progress").json()
         if progress["status"] in ["completed", "failed"]:
             completed = True
             break
@@ -352,7 +352,7 @@ def test_early_stopping_soft_stagnation(client):
     assert progress["current_generation"] < 400
 
     # Cleanup
-    client.delete(f"/solvers/{solver_id}")
+    client.delete(f"/api/solvers/{solver_id}")
 
 
 def test_early_stopping_hard_stagnation_unsolvable(client):
@@ -378,15 +378,15 @@ def test_early_stopping_hard_stagnation_unsolvable(client):
     }
 
     # Create & Start
-    res = client.post("/solvers", json=payload)
+    res = client.post("/api/solvers", json=payload)
     assert res.status_code == 201
     solver_id = res.json()["solver_id"]
-    client.post(f"/solvers/{solver_id}/start")
+    client.post(f"/api/solvers/{solver_id}/start")
 
     # Poll until done
     completed = False
     for _ in range(100):
-        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        progress = client.get(f"/api/solvers/{solver_id}/progress").json()
         if progress["status"] in ["completed", "failed"]:
             completed = True
             break
@@ -399,7 +399,7 @@ def test_early_stopping_hard_stagnation_unsolvable(client):
     assert progress["current_generation"] < 100
 
     # Cleanup
-    client.delete(f"/solvers/{solver_id}")
+    client.delete(f"/api/solvers/{solver_id}")
 
 
 def test_pinned_and_resume_seeding(client):
@@ -420,15 +420,15 @@ def test_pinned_and_resume_seeding(client):
     second_event["starting_instructor"] = 1001
 
     # Create solver
-    res = client.post("/solvers", json=payload)
+    res = client.post("/api/solvers", json=payload)
     assert res.status_code == 201
     solver_id = res.json()["solver_id"]
 
     # Start and wait until completion
-    client.post(f"/solvers/{solver_id}/start")
+    client.post(f"/api/solvers/{solver_id}/start")
     completed = False
     for _ in range(100):
-        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        progress = client.get(f"/api/solvers/{solver_id}/progress").json()
         if progress["status"] in ["completed", "failed"]:
             completed = True
             break
@@ -450,7 +450,7 @@ def test_pinned_and_resume_seeding(client):
     assert pinned_assignment["instructor_id"] == 1001
 
     # Cleanup
-    client.delete(f"/solvers/{solver_id}")
+    client.delete(f"/api/solvers/{solver_id}")
 
 
 def test_time_aware_overlap(client):
@@ -480,15 +480,15 @@ def test_time_aware_overlap(client):
     }
 
     # Create solver
-    res = client.post("/solvers", json=payload)
+    res = client.post("/api/solvers", json=payload)
     assert res.status_code == 201
     solver_id = res.json()["solver_id"]
 
     # Start and wait until completion
-    client.post(f"/solvers/{solver_id}/start")
+    client.post(f"/api/solvers/{solver_id}/start")
     completed = False
     for _ in range(100):
-        progress = client.get(f"/solvers/{solver_id}/progress").json()
+        progress = client.get(f"/api/solvers/{solver_id}/progress").json()
         if progress["status"] in ["completed", "failed"]:
             completed = True
             break
@@ -501,4 +501,4 @@ def test_time_aware_overlap(client):
     assert progress["hard_violations"] > 0
 
     # Cleanup
-    client.delete(f"/solvers/{solver_id}")
+    client.delete(f"/api/solvers/{solver_id}")

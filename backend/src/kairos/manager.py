@@ -32,6 +32,7 @@ class SolverManager:
     def __init__(self):
         self.__pool: Optional[ThreadPool] = None
         self.__solvers: Dict[str, Solver] = {}
+        self.__metadata: Dict[str, dict] = {}
         self.__lock = threading.Lock()
 
     def __get_pool(self) -> ThreadPool:
@@ -89,6 +90,7 @@ class SolverManager:
             # Safe cancel to stop any active thread pool execution before destruction
             solver.cancel()
             self._check_and_hibernate()
+            self.__metadata.pop(solver_id, None)
 
     def get_solvers_count(self) -> int:
         """
@@ -116,5 +118,20 @@ class SolverManager:
             for solver in self.__solvers.values():
                 solver.cancel()
             self.__solvers.clear()
+            self.__metadata.clear()
             self.__pool = None
             logger.info("SolverManager shut down successfully. ThreadPool released.")
+
+    def set_metadata(self, solver_id: str, metadata: dict):
+        """
+        Stores metadata (e.g. database keys, IDs) mapping to the given solver_id.
+        """
+        with self.__lock:
+            self.__metadata[solver_id] = metadata
+
+    def get_metadata(self, solver_id: str) -> Optional[dict]:
+        """
+        Retrieves metadata associated with the given solver_id.
+        """
+        with self.__lock:
+            return self.__metadata.get(solver_id)

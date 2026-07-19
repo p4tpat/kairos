@@ -31,7 +31,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # 1. Test Modality Mutation & Query
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": """
         mutation {
@@ -48,7 +48,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # 2. Test Room CRUD
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -68,7 +68,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # Query room
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": """
         query {
@@ -91,7 +91,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # Update room
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -108,7 +108,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # 3. Test Subject CRUD
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -125,7 +125,7 @@ def test_graphql_endpoint_queries_and_mutations():
     subj_id = res.json()["data"]["createSubject"]["id"]
 
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -139,7 +139,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # 4. Test Instructor mutations
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": """
         mutation {
@@ -158,7 +158,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # Re-create subject for assignment
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -173,7 +173,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # Assign Instructor Subject
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -187,7 +187,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # 5. Test Term & Blocked Timeslots
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": """
         mutation {
@@ -213,7 +213,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # Set Instructor Blocked Timeslots
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -230,7 +230,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # Query blocked timeslots
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         query {{
@@ -247,7 +247,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # Set Room Blocked Timeslots
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -279,7 +279,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # Assign Cohort Student
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -298,7 +298,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # 7. Student Subject Adjustments
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -318,7 +318,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # 8. Save Timetable Preferences
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -365,7 +365,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # Pin Assignment
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -390,7 +390,7 @@ def test_graphql_endpoint_queries_and_mutations():
 
     # 10. Deletions
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
@@ -403,7 +403,7 @@ def test_graphql_endpoint_queries_and_mutations():
     assert res.json()["data"]["deleteRoom"] is True
 
     res = client.post(
-        "/graphql",
+        "/api/graphql",
         json={
             "query": f"""
         mutation {{
