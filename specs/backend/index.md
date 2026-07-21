@@ -2,7 +2,14 @@
 
 ## 1. Executive Summary & System Context
 
-**Kairos** is an AI-Optimized Class Scheduling System engineered to solve complex NP-hard timetabling problems. The backend couples a rapid-development **Python Web Application** with a bare-metal **C++ Algorithmic Core** via a memory-safe `pybind11` Foreign Function Interface (FFI) bridge.
+**Kairos** is an AI-Optimized Class Scheduling System engineered to solve complex, NP-hard timetabling problems under multi-variable academic constraints.
+
+### Core Intent & System Mission
+
+- **Automated Complexity Reduction**: Convert intractable timetabling search spaces into structured optimization envelopes that generate conflict-free schedules in seconds.
+- **Full Human Agency & Manual Overrides**: Ensure humans retain absolute authority over final schedules. Users can directly create, edit, move, or override any class event assignment on the interactive UI canvas.
+- **Human-in-the-Loop Co-Optimization & Locking**: When users manually lock ("pin") critical assignments (`is_pinned = True`), the solver respects them as immutable hard domain bounds, optimizing remaining unpinned events around human-enforced constraints.
+- **Zero-Latency Telemetry**: Maintain real-time pipeline visibility and responsiveness during multi-minute background solver executions without blocking the web application.
 
 ```mermaid
 flowchart TD
@@ -37,6 +44,14 @@ flowchart TD
   2. **C++ Algorithmic Core (`scheduler_core`)**: Implements bare-metal mathematical optimization structures, vector-indexed constraint evaluations, and work-stealing thread parallelism.
   3. **Pybind11 FFI Bridge**: Exposes C++ solver classes and strongly-typed primitives to Python, releasing the GIL during optimization runs.
 
+### Trade-off Analysis Matrix
+
+| Design Choice                      | Benefits                                               | Costs / Risks                                                | Mitigation Strategy                                                       |
+| :--------------------------------- | :----------------------------------------------------- | :----------------------------------------------------------- | :------------------------------------------------------------------------ |
+| **Hybrid Polyglot (Python + C++)** | Bare-metal search speed; rapid web/DB API development. | Memory safety risk across FFI boundary; complex compilation. | Strict C++ boundary guards (`guard_init`); CMake/devenv build automation. |
+| **Pure Python (FastAPI + DEAP)**   | Simple single-language codebase; rapid prototyping.    | Severe GIL lock contention; slow loop evaluation.            | Rejected due to performance limits on large university datasets.          |
+| **Pure C++ (Drogon/Crow + C++)**   | Unified single-language executable; zero FFI overhead. | High friction for GraphQL/ORM database integrations.         | Rejected due to high development overhead for web/database features.      |
+
 ---
 
 ## 3. End-to-End System Data Flow & Guided Rerun Lifecycle
@@ -69,10 +84,11 @@ sequenceDiagram
 ### Guided Rerun & Human-in-the-Loop Optimization
 
 1. **Initial Generation**: User initiates schedule generation for an active term. The backend queries term data, constructs `SolverInput`, and executes background optimization.
-2. **Review & Pinning**: User reviews the generated Gantt layout in the UI and can manually lock ("pin") specific assignments (`is_pinned = True`).
-3. **Seeded Rerun**: When re-running the solver:
-   - Existing assignments are passed as `starting_state` (seeding initial GA candidate population).
-   - Pinned assignments are flagged with `is_pinned = True` (strictly locking domain coordinates in C++ bounds).
+2. **Review & Manual Overrides**: The user reviews the generated timetable on the interactive Gantt UI and can manually move, reassign, or override any class event to a preferred timeslot, room, or instructor.
+3. **Assignment Pinning**: The user can explicitly lock ("pin") any assignment (whether generated automatically by the AI solver engine or placed manually by the user) by setting `is_pinned = True`.
+4. **Seeded Co-Optimization Rerun**: When re-running the solver:
+   - All current assignments are passed as `starting_state` (seeding initial candidate population to preserve human edits).
+   - Pinned assignments (`is_pinned = True`) strictly lock domain coordinates in C++, guaranteeing the algorithm will never alter human-pinned decisions.
    - The solver optimizes remaining unpinned events around human-enforced constraints.
 
 ---
@@ -81,12 +97,12 @@ sequenceDiagram
 
 The backend functionality is divided into **4 distinct, decoupled subsystems**:
 
-| Subsystem                        | Primary Responsibility                                                     | Specification Reference                                      |
-| :------------------------------- | :------------------------------------------------------------------------- | :----------------------------------------------------------- |
-| **1. API / Web Layer**           | GraphQL data queries/mutations & REST solver process lifecycle controls    | [API Subsystem Spec](api.md)                                 |
-| **2. Persistence & Data Models** | SQLAlchemy ORM entities, master vs. term data, constraints, & cascades     | [Persistence & Data Models Spec](persistence-data-models.md) |
-| **3. FFI Bridge Subsystem**      | `pybind11` binding surface, strong ID marshalling, & `SolverManager`       | [FFI Bridge Spec](ffi-bridge.md)                             |
-| **4. Algorithmic Solver Core**   | Native C++ Tripartite Memetic Engine, `ThreadPool`, & exception safeguards | [Algorithmic Solver Core Spec](algorithmic-solver-core.md)   |
+| Subsystem                        | Core Intent & Responsibility                                                                    | Specification Reference                                      |
+| :------------------------------- | :---------------------------------------------------------------------------------------------- | :----------------------------------------------------------- |
+| **1. API / Web Layer**           | Decouple GraphQL data manipulation from non-blocking REST solver execution controls             | [API Subsystem Spec](api.md)                                 |
+| **2. Persistence & Data Models** | Partition master assets from term data; enforce relational validation at database boundary      | [Persistence & Data Models Spec](persistence-data-models.md) |
+| **3. FFI Bridge Subsystem**      | Provide zero-overhead, type-safe C++/Python interop with resource-conserving thread hibernation | [FFI Bridge Spec](ffi-bridge.md)                             |
+| **4. Algorithmic Solver Core**   | Execute 3-phase hybrid search (CP+GA+SA) with lock-free concurrency and fast-fail pruning       | [Algorithmic Solver Core Spec](algorithmic-solver-core.md)   |
 
 ---
 

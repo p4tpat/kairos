@@ -1,8 +1,14 @@
 # Subsystem 3: FFI Bridge Subsystem Specification
 
-## Overview
+## Overview & Subsystem Intent
 
-The **FFI Bridge Subsystem** links the Python Web Layer with the native C++ Algorithmic Core via **`pybind11`**. It provides zero-overhead primitive marshalling, exposes C++ domain structs directly to Python, and manages background task execution through `SolverManager`.
+The **FFI Bridge Subsystem** provides a zero-overhead, memory-safe Foreign Function Interface bridging the Python Web Layer and the native C++ Algorithmic Core via **`pybind11`**.
+
+### Core Intent & Design Objectives
+
+- **Zero-Overhead Primitive Type Safety**: Prevent raw integer type-mixing across language boundaries by wrapping domain identifiers in zero-overhead template structures (`StrongId<Tag>`) exposed as distinct Python classes.
+- **GIL-Free Execution Release**: Release Python's Global Interpreter Lock (GIL) during heavy C++ optimization runs, allowing the FastAPI web server to handle concurrent client requests without execution starvation.
+- **Resource-Conserving Lifecycle Orchestration**: Manage native C++ solver memory lifetimes safely via Python's `SolverManager`. Dynamically initialize the native `ThreadPool` on demand and hibernate it when no active solver tasks remain.
 
 ---
 
@@ -53,7 +59,7 @@ PYBIND11_MODULE(kairos, m) {
 
 ## 2. Primitive Marshalling & Strong Typing (`StrongId<T>`)
 
-To prevent type-mixing errors (e.g. passing a `RoomId` integer where an `InstructorId` is expected), C++ domain IDs are encapsulated using a zero-overhead template wrapper:
+To prevent type-mixing errors (e.g. accidentally passing a `RoomId` integer where an `InstructorId` is required), C++ domain IDs are encapsulated using a zero-overhead template wrapper:
 
 ```cpp
 template <typename Tag>
@@ -64,7 +70,7 @@ struct StrongId {
 };
 ```
 
-These strong IDs are bound as distinct Python types to ensure boundary safety.
+These strong IDs are registered as distinct types within the pybind11 module to enforce strict boundary type safety at runtime.
 
 ---
 
@@ -79,8 +85,9 @@ flowchart TD
     Create --> Inst["Instantiate C++ Solver<br/>(Registered by UUID)"]
 ```
 
-### Key Responsibilities:
+### Key Responsibilities & Safeguards
 
 1. **Lazy Thread Pool Instantiation**: The native `ThreadPool` (sized to `multiprocessing.cpu_count()`) is initialized on demand when the first solver task is created.
-2. **Registry Management**: Holds a thread-safe registry (`self.__solvers: Dict[str, Solver]`) mapping UUID strings to active C++ solver objects.
-3. **Resource Hibernation**: When all registered solver instances are deleted, `SolverManager` safely hibernates the native `ThreadPool` to conserve system CPU/memory.
+2. **Registry Management**: Holds a thread-safe registry (`self.__solvers: Dict[str, Solver]`) mapping UUID strings to active C++ solver objects under a reentrant lock (`threading.Lock`).
+3. **Resource Hibernation**: When all registered solver instances are deleted, `SolverManager` safely hibernates the native `ThreadPool` to conserve system CPU and memory resources.
+4. **Self-Reference Protection**: `Solver::start()` captures a C++ `shared_from_this()` reference to prevent Python garbage collection from destroying an active solver object while worker threads are executing.

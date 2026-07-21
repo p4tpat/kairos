@@ -1,11 +1,16 @@
 # Subsystem 1: API / Web Layer Specification
 
-## Overview
+## Overview & Subsystem Intent
 
-The **API / Web Subsystem** handles HTTP request routing, JSON serialization/deserialization, application middleware, and client communication. It follows a **Hybrid API Architecture**:
+The **API / Web Subsystem** serves as the public communication boundary for Kairos.
 
-1. **GraphQL API (`strawberry-graphql`)**: Served at `/api/graphql` for rich CRUD queries and mutations over relational domain entities.
-2. **REST API (`FastAPI`)**: Served at `/api/solvers/*` for asynchronous solver process lifecycle controls and progress telemetry.
+### Core Architectural Intent
+
+- **Protocol Decoupling**: Separate complex relational data manipulation from background process execution controls.
+  - **GraphQL (`strawberry-graphql`)**: Served at `/api/graphql` to allow the React UI to query deeply nested relational trees (e.g. Cohort -> Subject -> Instructor) in a single request without over-fetching or roundtrips.
+  - **REST (`FastAPI`)**: Served at `/api/solvers/*` to handle imperative process lifecycle commands (`start`, `pause`, `resume`, `cancel`) and polling telemetry.
+- **Non-Blocking Execution Guarantee**: Ensure solver lifecycle dispatches yield instantly to web workers, keeping the API responsive during multi-minute background solver workloads.
+- **Standardized Fault Boundary**: Translate native C++ engine exception hierarchies into structured, client-friendly HTTP responses.
 
 ---
 
@@ -16,10 +21,11 @@ All solver management endpoints are prefixed with `/api/solvers`.
 ### 1.1 Create & Initialize Solver Run
 
 - **Endpoint:** `POST /api/solvers`
+- **Intent:** Queries term resources from DB, maps SQLAlchemy entities to C++ `SolverInput`, instantiates a stateful C++ `Solver` instance, and registers a tracking record in `TimetableSolverRun`.
 - **Request Body (`SolverRunRequestSchema`):**
   ```json
   {
-    "term_id": "UUID-string",
+    "term_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
     "config": {
       "population_size": 100,
       "max_generations": 500,
@@ -45,6 +51,7 @@ All solver management endpoints are prefixed with `/api/solvers`.
 ### 1.2 Poll Solver Progress & Telemetry
 
 - **Endpoint:** `GET /api/solvers/{solver_id}/progress`
+- **Intent:** Fetches real-time generation, energy, and violation metrics from the active background C++ solver without acquiring heavy execution locks.
 - **Response (200 OK):**
   ```json
   {
@@ -107,11 +114,26 @@ All solver management endpoints are prefixed with `/api/solvers`.
 
 ---
 
-## 2. GraphQL Data API (`/api/graphql`)
+## 2. C++ Exception to HTTP Mapping Matrix
+
+When REST endpoint logic interacts with `kairos::exceptions`, errors are mapped to explicit HTTP status codes:
+
+| Exception Class               | Base Type                 | HTTP Status         | Trigger Rationale                                         |
+| :---------------------------- | :------------------------ | :------------------ | :-------------------------------------------------------- |
+| `EmptyEventsError`            | `InvalidSolverInputError` | `400 Bad Request`   | Reject empty payload before solver initialization.        |
+| `MissingSubjectModalityError` | `InvalidSolverInputError` | `400 Bad Request`   | Unmapped curriculum modality constraint failure.          |
+| `SolvabilityConflictError`    | `SolverError`             | `422 Unprocessable` | CP-SAT unary precomposition eliminated all valid domains. |
+| `SolverUninitializedError`    | `SolverError`             | `400 Bad Request`   | Attempted execution command before calling `init()`.      |
+| `SolverNotReadyError`         | `SolverError`             | `409 Conflict`      | Command invalid for current solver lifecycle state.       |
+| `SolverRunningError`          | `SolverError`             | `409 Conflict`      | Attempted duplicate start/init while loop is active.      |
+
+---
+
+## 3. GraphQL Data API (`/api/graphql`)
 
 All master data and term-scoped data entities are queried and mutated over `/api/graphql`.
 
-### 2.1 Queries
+### 3.1 Queries
 
 ```graphql
 type Query {
@@ -126,7 +148,7 @@ type Query {
 }
 ```
 
-### 2.2 Mutations
+### 3.2 Mutations
 
 ```graphql
 type Mutation {

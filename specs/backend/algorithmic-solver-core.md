@@ -1,8 +1,15 @@
 # Subsystem 4: Algorithmic Solver Core Specification
 
-## Overview
+## Overview & Subsystem Intent
 
-The **Algorithmic Solver Core Subsystem** is a high-performance, native C++ optimization engine (`namespace kairos`). It implements a **Tripartite Memetic Algorithm** combining Constraint Programming (CP-SAT), Genetic Algorithms (GA), and Simulated Annealing (SA) to solve NP-hard timetabling tasks.
+The **Algorithmic Solver Core Subsystem** is a high-performance, native C++ optimization engine (`namespace kairos`).
+
+### Core Intent & Design Objectives
+
+- **Maximum Search Efficiency**: Solve NP-hard timetabling optimization problems by coupling global population-level exploration with intensive local micro-refinement in a **Tripartite Memetic Algorithm (CP + GA + SA)**.
+- **Fast-Fail Constraint Pruning**: Prune impossible domain coordinates early (`Solver::init`) using CP-SAT unary constraint filtering. Throw `SolvabilityConflictError` immediately if an event has 0 valid domain choices, preventing wasted computation on unresolvable tasks.
+- **Cache-Optimized Memory Locality**: Replaced $O(N^2)$ dynamic map allocations with contiguous pre-allocated vector-indexed buckets (`slot_assignments`) and incremental $O(k)$ delta updates (`update_timetable_assignment`) for $O(1)$ collision detection.
+- **Lock-Free Thread Concurrency**: Scale optimization across all CPU cores using a custom work-stealing `ThreadPool` with thread-local deterministic RNG seeding (`std::mt19937`) to eliminate mutex locks during parallel loop steps.
 
 ---
 
@@ -26,20 +33,20 @@ flowchart TD
     IterationLoop -->|Repeat until Max Gens or Stagnation| IterationLoop
 ```
 
-### 1.1 Initialization Phase (`Solver::init`)
+### 1.1 Phase 1: CP-SAT Unary Precomposition (`Solver::init`)
 
 - Executed synchronously during `Solver::init(input, config)`.
-- **CP-SAT Unary Precomposition**: Computes valid spatial coordinates $\langle t_i, r_i, f_i \rangle$ for each class event by checking qualified resources against room modalities and availability blocks (`global_viable_domains`).
+- **Constraint Domain Pruning**: Computes valid spatial coordinates $\langle t_i, r_i, f_i \rangle$ for each class event by checking qualified resources against room modalities and availability blocks (`global_viable_domains`).
 - **Solvability Validation**: If any event has 0 viable coordinate choices, `exceptions::SolvabilityConflictError` is thrown immediately before allocating population memory.
 - **Population Seeding**: Initializes `population_` (seeding starting states if provided) and builds the Zobrist hashing table.
 
-### 1.2 Evolutionary Search Phase (`Solver::step_internal` - GA Operators)
+### 1.2 Phase 2: Evolutionary Search Phase (`Solver::step_internal` - GA Operators)
 
 - **Fitness Sharing (`apply_fitness_sharing`)**: Calculates niche sharing distance ($\sigma_{\text{share}}$) to adjust chromosome energy and preserve population diversity.
 - **Tournament Selection**: Selects parent chromosomes (`tournament_size`) based on sharing-adjusted energy.
 - **Uniform Crossover**: Swaps event assignments between parent pairs while strictly preserving pinned domain coordinates (`is_pinned = True`).
 
-### 1.3 Memetic Refinement & SA Micro-iterations (`Solver::step_internal` - C++ ThreadPool)
+### 1.3 Phase 3: Memetic Refinement & SA Micro-iterations (`Solver::step_internal` - C++ ThreadPool)
 
 - **Conflict Repair (`repair_conflicts`)**: Scans offspring for hard penalty collisions (room double-booking, instructor overlap) and samples alternative viable domain slots to repair collisions resulting from crossover.
 - **Targeted Mutation (`mutate_problematic_genes`)**: Selectively mutates genes contributing to high penalty scores rather than uniform random flipping.
@@ -98,7 +105,7 @@ classDiagram
 
 ### Exception Mapping Matrix
 
-| Exception Class               | Base Type                 | HTTP Code | Description                                          |
+| Exception Class               | Base Type                 | HTTP Code | Trigger Description                                  |
 | :---------------------------- | :------------------------ | :-------- | :--------------------------------------------------- |
 | `EmptyEventsError`            | `InvalidSolverInputError` | `400`     | Event list in solver input is empty.                 |
 | `MissingSubjectModalityError` | `InvalidSolverInputError` | `400`     | Modality mapping missing for class event.            |

@@ -1,13 +1,15 @@
 # Subsystem 2: Persistence & Data Models Specification
 
-## Overview
+## Overview & Subsystem Intent
 
-The **Persistence & Data Model Subsystem** manages the database schema, entity relationships, validation triggers, and object-relational mapping via **SQLAlchemy**.
+The **Persistence & Data Model Subsystem** governs relational data schemas, ORM mappings via **SQLAlchemy**, and database-level constraint enforcement.
 
-The system partitions data into two primary scopes:
+### Core Intent & Design Objectives
 
-1. **Persistent Master Data**: Long-term resources independent of active terms.
-2. **Seasonal Term-Based Data**: Resources and overrides scoped to specific academic terms.
+- **Structural Boundary Partitioning**: Partition data into two distinct scopes to isolate long-term physical/academic assets from term-specific schedule configurations.
+  1. **Persistent Master Data**: Long-term resources independent of active academic terms.
+  2. **Seasonal Term-Based Data**: Scoped configurations, availability blocks, cohorts, and generated timetable runs tied to specific academic terms.
+- **Fail-Fast Boundary Invariants**: Enforce role exclusivity and timeslot overlap constraints directly at the database layer (via triggers and unique constraints) to reject invalid data states _before_ constructing solver input payloads.
 
 ---
 
@@ -82,7 +84,8 @@ erDiagram
 
 ---
 
-## 3. Triggers & Invariants
+## 3. Database Invariants & Validation Triggers
 
 1. **Role Exclusivity**: Enforces that an entity cannot concurrently act as both an instructor and a student section within the same timeslot.
 2. **Timeslot Overlap Guards**: Prevents double-booking a single `RoomId` or `InstructorId` across overlapping timeslot boundaries.
+3. **Cascade Safeguards**: Restricts deletion of master entities (`Modality`, `Room`, `Subject`, `Instructor`) if active term timetable assignments reference them.
