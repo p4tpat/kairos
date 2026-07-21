@@ -1,0 +1,437 @@
+import { useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Button,
+  Switch,
+  Label,
+  Slider,
+} from "../components/ui";
+import { useAppContext } from "../context/AppContext";
+import {
+  Info,
+  AlertCircle,
+  Save,
+  CheckCircle,
+  Calendar,
+  BookOpen,
+} from "lucide-react";
+import { SchedulePreview } from "./SchedulePreview";
+import * as Tabs from "@radix-ui/react-tabs";
+
+const DAYS = ["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const SLOTS = [
+  { id: "morning", label: "7:30 AM - 11:00 AM" },
+  { id: "midday", label: "11:00 AM - 2:30 PM" },
+  { id: "afternoon", label: "2:30 PM - 6:00 PM" },
+];
+
+export function StudentDashboard() {
+  const { subjects, isSchedulePublished, sections, students, updateStudent } =
+    useAppContext();
+
+  // Mock finding current student context
+  const currentStudent = students[0];
+  const currentSection = sections.find(
+    (s) => s.id === currentStudent?.sectionId,
+  );
+  const studentSubjects = subjects.filter(
+    (s) => s.sectionId === currentSection?.id,
+  );
+
+  const [preferencesFilled, setPreferencesFilled] = useState(
+    currentStudent?.preferencesFilled || false,
+  );
+
+  // Preference UI state
+  const [enabledDays, setEnabledDays] = useState<Record<string, boolean>>(
+    currentStudent?.preferences?.workDays || {},
+  );
+  const renderSlider = (value: number, onChange: (val: number) => void) => {
+    const priority =
+      value <= 4
+        ? { text: "Low Priority", color: "text-green-600 dark:text-green-400" }
+        : value <= 7
+          ? {
+              text: "Medium Priority",
+              color: "text-yellow-600 dark:text-yellow-400",
+            }
+          : { text: "High Priority", color: "text-red-600 dark:text-red-400" };
+    return (
+      <div className="flex-1 flex flex-col gap-2 pt-2 animate-in fade-in duration-300">
+        <div className="flex items-center gap-4">
+          <Slider
+            value={[value]}
+            max={10}
+            min={1}
+            step={1}
+            onValueChange={(val) => onChange(val[0] ?? 0)}
+            className="flex-1"
+          />
+        </div>
+        <div className="flex justify-between items-center px-1">
+          <span className="text-xs text-neutral-400">1</span>
+          <span className={`text-xs font-semibold ${priority.color}`}>
+            {value} - {priority.text}
+          </span>
+          <span className="text-xs text-neutral-400">10</span>
+        </div>
+      </div>
+    );
+  };
+
+  const [dayPrefs, setDayPrefs] = useState<Record<string, number>>(
+    currentStudent?.preferences?.weights?.workDays || {
+      Tuesday: 5,
+      Wednesday: 5,
+      Thursday: 5,
+      Friday: 5,
+      Saturday: 5,
+    },
+  );
+
+  const [enabledTimes, setEnabledTimes] = useState<Record<string, boolean>>(
+    currentStudent?.preferences?.timeOfDay || {},
+  );
+  const [timePrefs, setTimePrefs] = useState<Record<string, number>>(
+    currentStudent?.preferences?.weights?.timeOfDay || {
+      morning: 5,
+      midday: 5,
+      afternoon: 5,
+    },
+  );
+
+  const [minGapHours, setMinGapHours] = useState(
+    currentStudent?.preferences?.gapMinimization?.["Minimize Dead Hours"] ||
+      false,
+  );
+  const [gapHoursWeight, setGapHoursWeight] = useState(
+    currentStudent?.preferences?.weights?.gapMinimization?.[
+      "Minimize Dead Hours"
+    ] || 5,
+  );
+
+  const [minGapDays, setMinGapDays] = useState(
+    currentStudent?.preferences?.gapMinimization?.["Minimize Dead Days"] ||
+      false,
+  );
+  const [gapDaysWeight, setGapDaysWeight] = useState(
+    currentStudent?.preferences?.weights?.gapMinimization?.[
+      "Minimize Dead Days"
+    ] || 5,
+  );
+
+  const handleSavePreferences = () => {
+    if (currentStudent) {
+      updateStudent(currentStudent.id, {
+        preferencesFilled: true,
+        preferences: {
+          workDays: enabledDays,
+          timeOfDay: enabledTimes,
+          gapMinimization: {
+            "Minimize Dead Days": minGapDays,
+            "Minimize Dead Hours": minGapHours,
+          },
+          weights: {
+            workDays: dayPrefs,
+            timeOfDay: timePrefs,
+            gapMinimization: {
+              "Minimize Dead Days": gapDaysWeight,
+              "Minimize Dead Hours": gapHoursWeight,
+            },
+          },
+        },
+      });
+    }
+    setPreferencesFilled(true);
+    alert("Preferences and weights saved successfully!");
+  };
+
+  const renderPreferencesTab = () => (
+    <div className="space-y-6 pb-12 animate-in fade-in duration-300">
+      {!preferencesFilled && (
+        <div className="bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-300 p-4 rounded-lg flex items-start gap-3 border border-red-200 dark:border-red-800/50 mb-6">
+          <AlertCircle
+            className="flex-shrink-0 mt-0.5 text-red-600 dark:text-red-400"
+            size={20}
+          />
+          <div>
+            <h4 className="font-semibold text-sm">Action Required</h4>
+            <p className="text-sm mt-1 opacity-90">
+              You have not yet submitted your schedule preferences. Please fill
+              out the form below so your constraints can be considered during
+              schedule generation.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {preferencesFilled && (
+        <div className="bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-300 p-4 rounded-lg flex items-center gap-3 border border-green-200 dark:border-green-800/50 mb-6">
+          <CheckCircle
+            className="flex-shrink-0 text-green-600 dark:text-green-400"
+            size={20}
+          />
+          <div>
+            <h4 className="font-semibold text-sm">Preferences Submitted</h4>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-blue-50 dark:bg-blue-900/20 text-blue-800 dark:text-blue-300 p-4 rounded-lg flex gap-3 border border-blue-100 dark:border-blue-800">
+        <Info className="flex-shrink-0 mt-0.5" size={20} />
+        <div>
+          <h4 className="font-semibold text-sm">
+            Note regarding Soft Constraints
+          </h4>
+          <p className="text-sm mt-1 opacity-90">
+            These preferences are treated as soft constraints by the scheduling
+            system. While the AI will attempt to optimize the schedule according
+            to your suggestions, their full implementation is not guaranteed due
+            to structural requirements.
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Work Day Preference</CardTitle>
+            <p className="text-sm text-neutral-500">
+              Specify your request for certain days to have classes assigned.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {DAYS.map((day) => (
+              <div
+                key={day}
+                className="space-y-3 pb-4 border-b border-neutral-100 dark:border-neutral-800 last:border-0 last:pb-0"
+              >
+                <div className="flex items-center justify-between">
+                  <Label className="text-base font-medium">{day}</Label>
+                  <Switch
+                    checked={enabledDays[day] || false}
+                    onCheckedChange={(checked) =>
+                      setEnabledDays((prev) => ({ ...prev, [day]: checked }))
+                    }
+                  />
+                </div>
+                {enabledDays[day] &&
+                  renderSlider(dayPrefs[day] ?? 5, (val) =>
+                    setDayPrefs((prev) => ({ ...prev, [day]: val })),
+                  )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Time-of-Day Bias</CardTitle>
+            <p className="text-sm text-neutral-500">
+              Preference for morning sessions versus afternoon sessions.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {SLOTS.map((slot) => (
+              <div
+                key={slot.id}
+                className="space-y-3 pb-4 border-b border-neutral-100 dark:border-neutral-800 last:border-0 last:pb-0"
+              >
+                <div className="flex items-center justify-between">
+                  <Label className="text-base font-medium">{slot.label}</Label>
+                  <Switch
+                    checked={enabledTimes[slot.id] || false}
+                    onCheckedChange={(checked) =>
+                      setEnabledTimes((prev) => ({
+                        ...prev,
+                        [slot.id]: checked,
+                      }))
+                    }
+                  />
+                </div>
+                {enabledTimes[slot.id] &&
+                  renderSlider(timePrefs[slot.id] ?? 5, (val) =>
+                    setTimePrefs((prev) => ({ ...prev, [slot.id]: val })),
+                  )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">
+              Gap Minimization (Compactness)
+            </CardTitle>
+            <p className="text-sm text-neutral-500">
+              Control "dead hours" and "dead days" between classes.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-base">Minimize Dead Hours</Label>
+                  <p className="text-sm text-neutral-500 mt-1">
+                    Reduce empty slots between classes on the same day.
+                  </p>
+                </div>
+                <Switch
+                  checked={minGapHours}
+                  onCheckedChange={setMinGapHours}
+                />
+              </div>
+              {minGapHours && renderSlider(gapHoursWeight, setGapHoursWeight)}
+            </div>
+
+            <div className="space-y-4 pt-4 border-t border-neutral-100 dark:border-neutral-800">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-base">Minimize Dead Days</Label>
+                  <p className="text-sm text-neutral-500 mt-1">
+                    Reduce days with no classes scheduled between active days.
+                  </p>
+                </div>
+                <Switch checked={minGapDays} onCheckedChange={setMinGapDays} />
+              </div>
+              {minGapDays && renderSlider(gapDaysWeight, setGapDaysWeight)}
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="flex justify-end pt-4">
+          <Button
+            size="lg"
+            onClick={handleSavePreferences}
+            className="gap-2 bg-blue-600 hover:bg-blue-700 text-white"
+          >
+            <Save size={18} />
+            Save Preferences
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6 h-full flex flex-col max-w-5xl mx-auto">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            Student Dashboard
+          </h1>
+          <p className="text-neutral-500 dark:text-neutral-400 mt-1">
+            Welcome back, {currentStudent?.name}
+          </p>
+        </div>
+      </div>
+
+      <Tabs.Root defaultValue="subjects" className="flex-1 flex flex-col">
+        <Tabs.List className="flex border-b border-neutral-200 dark:border-neutral-800 w-full overflow-x-auto mb-6 shrink-0">
+          <Tabs.Trigger
+            value="subjects"
+            className="flex items-center gap-2 px-6 py-3 text-sm font-medium border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 text-neutral-500 hover:text-neutral-700 whitespace-nowrap"
+          >
+            <BookOpen size={16} /> Enrolled Subjects
+          </Tabs.Trigger>
+          <Tabs.Trigger
+            value="preferences"
+            className="flex items-center gap-2 px-6 py-3 text-sm font-medium border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 text-neutral-500 hover:text-neutral-700 whitespace-nowrap"
+          >
+            <AlertCircle
+              size={16}
+              className={!preferencesFilled ? "text-red-500" : ""}
+            />{" "}
+            Schedule Preferences
+          </Tabs.Trigger>
+          <Tabs.Trigger
+            value="schedule"
+            className="flex items-center gap-2 px-6 py-3 text-sm font-medium border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 text-neutral-500 hover:text-neutral-700 whitespace-nowrap"
+          >
+            <Calendar size={16} /> My Schedule
+          </Tabs.Trigger>
+        </Tabs.List>
+
+        <Tabs.Content
+          value="subjects"
+          className="flex-1 animate-in fade-in duration-300"
+        >
+          <Card>
+            <CardHeader>
+              <CardTitle>Section {currentSection?.name}</CardTitle>
+              <p className="text-sm text-neutral-500">
+                {currentSection?.course} • {currentSection?.yearLevel}
+              </p>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-3">
+                {studentSubjects.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="flex items-center p-4 rounded-lg bg-neutral-50 dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800"
+                  >
+                    <div className="flex-1">
+                      <div className="font-semibold flex items-center gap-2">
+                        {sub.code}
+                        <span className="px-2 py-0.5 rounded text-[10px] bg-neutral-200 dark:bg-neutral-800">
+                          {sub.category}
+                        </span>
+                      </div>
+                      <div className="text-sm text-neutral-500 mt-1">
+                        {sub.name}
+                      </div>
+                    </div>
+                    <div className="text-sm font-medium bg-white dark:bg-neutral-950 px-3 py-1 rounded shadow-sm">
+                      {sub.units} Units
+                    </div>
+                  </div>
+                ))}
+                {studentSubjects.length === 0 && (
+                  <div className="text-center py-8 text-neutral-500">
+                    No subjects currently assigned.
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </Tabs.Content>
+
+        <Tabs.Content value="preferences" className="flex-1">
+          {renderPreferencesTab()}
+        </Tabs.Content>
+
+        <Tabs.Content
+          value="schedule"
+          className="flex-1 animate-in fade-in duration-300"
+        >
+          {isSchedulePublished ? (
+            <Card className="shadow-none border-neutral-200 dark:border-neutral-800 min-h-[600px] flex flex-col">
+              <CardContent className="p-0 flex-1 relative bg-white dark:bg-neutral-950">
+                <SchedulePreview stage="3" isModal={false} />
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="border-dashed border-neutral-300 dark:border-neutral-700 bg-transparent shadow-none">
+              <CardContent className="flex flex-col items-center justify-center p-12 text-center h-[400px]">
+                <Calendar
+                  size={48}
+                  className="text-neutral-300 dark:text-neutral-700 mb-4"
+                />
+                <h3 className="text-xl font-semibold mb-2">
+                  Schedule Not Released Yet
+                </h3>
+                <p className="text-neutral-500 max-w-md">
+                  The administration has not yet published the official class
+                  schedule for the upcoming term. Please check back later.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </Tabs.Content>
+      </Tabs.Root>
+    </div>
+  );
+}
