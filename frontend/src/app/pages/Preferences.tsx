@@ -9,7 +9,7 @@ import {
   Dialog,
   DialogContent,
 } from "../components/ui";
-import { useAppContext, Faculty, Section } from "../context/AppContext";
+import { useAppContext, Instructor, Section } from "../context/AppContext";
 import {
   Search,
   Filter,
@@ -80,11 +80,12 @@ const SquareLegend = (props: any) => {
 };
 
 export function Preferences() {
-  const { faculty, sections, students } = useAppContext();
+  const { instructors, sections, students } = useAppContext();
 
-  const [facultySearch, setFacultySearch] = useState("");
-  const [facultyFilter, setFacultyFilter] = useState("All");
-  const [selectedFaculty, setSelectedFaculty] = useState<Faculty | null>(null);
+  const [instructorSearch, setInstructorSearch] = useState("");
+  const [instructorFilter, setInstructorFilter] = useState("All");
+  const [selectedInstructor, setSelectedInstructor] =
+    useState<Instructor | null>(null);
 
   const [selectedSection, setSelectedSection] = useState<Section | null>(null);
   const [isStudentListOpen, setIsStudentListOpen] = useState(false);
@@ -98,20 +99,22 @@ export function Preferences() {
     );
   };
 
-  let filteredFaculty = faculty;
-  if (facultySearch) {
-    const q = facultySearch.toLowerCase();
-    filteredFaculty = filteredFaculty.filter(
+  let filteredInstructors = instructors;
+  if (instructorSearch) {
+    const q = instructorSearch.toLowerCase();
+    filteredInstructors = filteredInstructors.filter(
       (f) =>
         f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q),
     );
   }
-  if (facultyFilter !== "All") {
-    if (["Full-time", "Part-time"].includes(facultyFilter)) {
-      filteredFaculty = filteredFaculty.filter((f) => f.type === facultyFilter);
+  if (instructorFilter !== "All") {
+    if (["Full-time", "Part-time"].includes(instructorFilter)) {
+      filteredInstructors = filteredInstructors.filter(
+        (f) => f.type === instructorFilter,
+      );
     } else {
-      filteredFaculty = filteredFaculty.filter(
-        (f) => f.category === facultyFilter,
+      filteredInstructors = filteredInstructors.filter(
+        (f) => f.category === instructorFilter,
       );
     }
   }
@@ -246,7 +249,7 @@ export function Preferences() {
     };
   }, [scoreData, selectedSection, studentsAnswered]);
 
-  const renderFacultyList = () => (
+  const renderInstructorList = () => (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row gap-4 items-center">
         <div className="relative flex-1 w-full">
@@ -255,18 +258,18 @@ export function Preferences() {
             size={16}
           />
           <Input
-            placeholder="Search faculty..."
+            placeholder="Search instructors..."
             className="pl-9 w-full max-w-sm"
-            value={facultySearch}
-            onChange={(e) => setFacultySearch(e.target.value)}
+            value={instructorSearch}
+            onChange={(e) => setInstructorSearch(e.target.value)}
           />
         </div>
         <div className="flex items-center gap-3 self-end md:self-auto w-full md:w-auto">
           <Filter className="text-neutral-400" size={16} />
           <select
             className="h-10 rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-950 focus:outline-none"
-            value={facultyFilter}
-            onChange={(e) => setFacultyFilter(e.target.value)}
+            value={instructorFilter}
+            onChange={(e) => setInstructorFilter(e.target.value)}
           >
             <option value="All">All Types</option>
             <option value="Full-time">Full-time</option>
@@ -278,11 +281,11 @@ export function Preferences() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {filteredFaculty.map((fac) => (
+        {filteredInstructors.map((fac) => (
           <div
             key={fac.id}
             className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer transition-colors"
-            onClick={() => setSelectedFaculty(fac)}
+            onClick={() => setSelectedInstructor(fac)}
           >
             <div className="flex justify-between items-start mb-2">
               <h3 className="font-semibold text-lg line-clamp-1">{fac.name}</h3>
@@ -306,26 +309,26 @@ export function Preferences() {
     </div>
   );
 
-  const renderFacultyPreferences = () => (
+  const renderInstructorPreferences = () => (
     <div className="space-y-6 max-w-4xl mx-auto pb-12">
       <Button
         variant="ghost"
-        onClick={() => setSelectedFaculty(null)}
+        onClick={() => setSelectedInstructor(null)}
         className="-ml-4 mb-2 text-neutral-500"
       >
-        <ChevronLeft size={16} className="mr-1" /> Back to Faculty List
+        <ChevronLeft size={16} className="mr-1" /> Back to Instructors List
       </Button>
 
       <div>
         <h1 className="text-2xl font-bold tracking-tight">
-          {selectedFaculty?.name}'s Preferences
+          {selectedInstructor?.name}'s Preferences
         </h1>
         <p className="text-neutral-500 dark:text-neutral-400 mt-1">
-          {selectedFaculty?.email}
+          {selectedInstructor?.email}
         </p>
       </div>
 
-      {!selectedFaculty?.preferencesFilled ? (
+      {!selectedInstructor?.preferencesFilled ? (
         <Card className="border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-900/10">
           <CardContent className="p-6 flex flex-col items-center text-center space-y-4">
             <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
@@ -336,7 +339,7 @@ export function Preferences() {
                 Preferences Not Submitted
               </h3>
               <p className="text-amber-600/80 dark:text-amber-400/80 max-w-md mx-auto mt-1">
-                This professor has not yet entered their schedule preferences.
+                This instructor has not yet entered their schedule preferences.
                 You can send them an email reminder to fill it out.
               </p>
             </div>
@@ -364,9 +367,10 @@ export function Preferences() {
             <CardContent className="space-y-4">
               {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map(
                 (day) => {
-                  const isYes = selectedFaculty!.preferences?.workDays?.[day];
+                  const isYes =
+                    selectedInstructor!.preferences?.workDays?.[day];
                   const weight =
-                    selectedFaculty!.preferences?.weights?.workDays?.[day];
+                    selectedInstructor!.preferences?.weights?.workDays?.[day];
                   return (
                     <div
                       key={day}
@@ -396,9 +400,10 @@ export function Preferences() {
             </CardHeader>
             <CardContent className="space-y-4">
               {["Morning", "Afternoon", "Evening"].map((time) => {
-                const isYes = selectedFaculty!.preferences?.timeOfDay?.[time];
+                const isYes =
+                  selectedInstructor!.preferences?.timeOfDay?.[time];
                 const weight =
-                  selectedFaculty!.preferences?.weights?.timeOfDay?.[time];
+                  selectedInstructor!.preferences?.weights?.timeOfDay?.[time];
                 return (
                   <div
                     key={time}
@@ -428,9 +433,11 @@ export function Preferences() {
             <CardContent className="space-y-4">
               {["Minimize Dead Days", "Minimize Dead Hours"].map((gap) => {
                 const isYes =
-                  selectedFaculty!.preferences?.gapMinimization?.[gap];
+                  selectedInstructor!.preferences?.gapMinimization?.[gap];
                 const weight =
-                  selectedFaculty!.preferences?.weights?.gapMinimization?.[gap];
+                  selectedInstructor!.preferences?.weights?.gapMinimization?.[
+                    gap
+                  ];
                 return (
                   <div
                     key={gap}
@@ -1037,13 +1044,13 @@ export function Preferences() {
         </div>
       </div>
 
-      <Tabs.Root defaultValue="faculty" className="w-full">
+      <Tabs.Root defaultValue="instructors" className="w-full">
         <Tabs.List className="flex border-b border-neutral-200 dark:border-neutral-800 w-full overflow-x-auto mb-6">
           <Tabs.Trigger
-            value="faculty"
+            value="instructors"
             className="px-6 py-3 text-sm font-medium border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 text-neutral-500 hover:text-neutral-700 whitespace-nowrap"
           >
-            Faculty Preferences
+            Instructor Preferences
           </Tabs.Trigger>
           <Tabs.Trigger
             value="students"
@@ -1054,10 +1061,12 @@ export function Preferences() {
         </Tabs.List>
 
         <Tabs.Content
-          value="faculty"
+          value="instructors"
           className="animate-in fade-in duration-300"
         >
-          {selectedFaculty ? renderFacultyPreferences() : renderFacultyList()}
+          {selectedInstructor
+            ? renderInstructorPreferences()
+            : renderInstructorList()}
         </Tabs.Content>
 
         <Tabs.Content

@@ -14,13 +14,13 @@ export function AdminDashboard() {
   const {
     sections,
     subjects,
-    faculty,
+    instructors,
     rooms,
     isSchedulePublished,
     publishSchedule,
     deleteSection,
     deleteSubject,
-    deleteFaculty,
+    deleteInstructor,
     deleteRoom,
   } = useAppContext();
   const [versions, setVersions] = useState<number[]>([]);
@@ -136,7 +136,7 @@ export function AdminDashboard() {
                 {[
                   { label: "Total Sections", value: sections.length },
                   { label: "Total Subjects", value: subjects.length },
-                  { label: "Total Instructors", value: faculty.length },
+                  { label: "Total Instructors", value: instructors.length },
                   { label: "Total Rooms", value: rooms.length },
                 ].map((stat) => (
                   <div
@@ -157,7 +157,7 @@ export function AdminDashboard() {
                   onClick={() => {
                     sections.forEach((s) => deleteSection(s.id));
                     subjects.forEach((s) => deleteSubject(s.id));
-                    faculty.forEach((f) => deleteFaculty(f.id));
+                    instructors.forEach((f) => deleteInstructor(f.id));
                     rooms.forEach((r) => deleteRoom(r.id));
                   }}
                   className="w-full text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-red-900/30 dark:hover:bg-red-900/20 dark:hover:text-red-400 mt-2"

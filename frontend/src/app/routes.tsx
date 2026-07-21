@@ -3,7 +3,7 @@ import { Layout } from "./components/Layout";
 import { DashboardWrapper } from "./pages/DashboardWrapper";
 import { Sections } from "./pages/Sections";
 import { Subjects } from "./pages/Subjects";
-import { FacultyList } from "./pages/Faculty";
+import { InstructorsList } from "./pages/Instructors";
 import { RoomsList } from "./pages/Rooms";
 import { Preferences } from "./pages/Preferences";
 import { Settings } from "./pages/Settings";
@@ -21,7 +21,7 @@ export const router = createBrowserRouter([
       { index: true, Component: DashboardWrapper },
       { path: "sections", Component: Sections },
       { path: "subjects", Component: Subjects },
-      { path: "faculty", Component: FacultyList },
+      { path: "instructors", Component: InstructorsList },
       { path: "rooms", Component: RoomsList },
       { path: "preferences", Component: Preferences },
       { path: "settings", Component: Settings },

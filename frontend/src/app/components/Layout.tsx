@@ -21,7 +21,7 @@ export function cn(...inputs: ClassValue[]) {
 const generateNavItems = [
   { path: "/sections", icon: BookOpen, label: "Sections" },
   { path: "/subjects", icon: BookOpen, label: "Subjects" },
-  { path: "/faculty", icon: Users, label: "Instructors" },
+  { path: "/instructors", icon: Users, label: "Instructors" },
   { path: "/rooms", icon: DoorOpen, label: "Rooms" },
   { path: "/preferences", icon: Settings2, label: "Preferences" },
 ];

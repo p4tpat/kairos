@@ -39,7 +39,7 @@ export type Student = {
   preferences?: PreferencesAnswers | undefined;
 };
 
-export type Faculty = {
+export type Instructor = {
   id: string;
   name: string;
   email: string;
@@ -61,7 +61,7 @@ export type Room = {
 interface AppState {
   sections: Section[];
   subjects: Subject[];
-  faculty: Faculty[];
+  instructors: Instructor[];
   rooms: Room[];
   students: Student[];
   courses: string[];
@@ -75,9 +75,9 @@ interface AppState {
   updateSubject: (id: string, updates: Partial<Subject>) => void;
   deleteSubject: (id: string) => void;
 
-  addFaculty: (faculty: Omit<Faculty, "id">) => void;
-  updateFaculty: (id: string, updates: Partial<Faculty>) => void;
-  deleteFaculty: (id: string) => void;
+  addInstructor: (instructor: Omit<Instructor, "id">) => void;
+  updateInstructor: (id: string, updates: Partial<Instructor>) => void;
+  deleteInstructor: (id: string) => void;
 
   addRoom: (room: Omit<Room, "id">) => void;
   updateRoom: (id: string, updates: Partial<Room>) => void;
@@ -89,14 +89,14 @@ interface AppState {
 
   addCourse: (course: string) => void;
 
-  assignSubjectToFaculty: (facultyId: string, subjectId: string) => void;
+  assignSubjectToInstructor: (instructorId: string, subjectId: string) => void;
   toggleRoomAvailability: (roomId: string, slotKey: string) => void;
-  toggleFacultyAvailability: (facultyId: string, slotKey: string) => void;
+  toggleInstructorAvailability: (instructorId: string, slotKey: string) => void;
 
   publishSchedule: () => void;
 
-  userRole: "admin" | "faculty" | "student";
-  setUserRole: (role: "admin" | "faculty" | "student") => void;
+  userRole: "admin" | "instructor" | "student";
+  setUserRole: (role: "admin" | "instructor" | "student") => void;
 
   theme: "light" | "dark";
   setTheme: (theme: "light" | "dark") => void;
@@ -269,16 +269,18 @@ const defaultSubjects: Subject[] = [
   },
 ];
 
-const defaultFaculty: Faculty[] = Array.from({ length: 15 }).map((_, i) => ({
-  id: `fac${i + 1}`,
-  name: `Professor ${i + 1}`,
-  email: `prof${i + 1}@iacademy.edu.ph`,
-  type: i % 3 === 0 ? "Part-time" : "Full-time",
-  category: i % 2 === 0 ? "General Education" : "Specialized Education",
-  subjectIds: i === 0 ? ["sub1", "sub3"] : i === 1 ? ["sub2", "sub4"] : [],
-  preferencesFilled: i % 2 === 0,
-  preferences: i % 2 === 0 ? mockPreferences() : undefined,
-}));
+const defaultInstructors: Instructor[] = Array.from({ length: 15 }).map(
+  (_, i) => ({
+    id: `fac${i + 1}`,
+    name: `Professor ${i + 1}`,
+    email: `prof${i + 1}@iacademy.edu.ph`,
+    type: i % 3 === 0 ? "Part-time" : "Full-time",
+    category: i % 2 === 0 ? "General Education" : "Specialized Education",
+    subjectIds: i === 0 ? ["sub1", "sub3"] : i === 1 ? ["sub2", "sub4"] : [],
+    preferencesFilled: i % 2 === 0,
+    preferences: i % 2 === 0 ? mockPreferences() : undefined,
+  }),
+);
 
 const defaultStudents: Student[] = [
   ...Array.from({ length: 10 }).map((_, i) => ({
@@ -320,7 +322,7 @@ const defaultCourses = ["BS Computer Science", "BS Information Technology"];
 const defaultState: AppState = {
   sections: defaultSections,
   subjects: defaultSubjects,
-  faculty: defaultFaculty,
+  instructors: defaultInstructors,
   rooms: [
     { id: "r1", name: "Room 801", type: "Classroom", availability: {} },
     { id: "r2", name: "Lab 1004", type: "Laboratory", availability: {} },
@@ -337,9 +339,9 @@ const defaultState: AppState = {
   addSubject: () => {},
   updateSubject: () => {},
   deleteSubject: () => {},
-  addFaculty: () => {},
-  updateFaculty: () => {},
-  deleteFaculty: () => {},
+  addInstructor: () => {},
+  updateInstructor: () => {},
+  deleteInstructor: () => {},
   addRoom: () => {},
   updateRoom: () => {},
   deleteRoom: () => {},
@@ -347,9 +349,9 @@ const defaultState: AppState = {
   updateStudent: () => {},
   deleteStudent: () => {},
   addCourse: () => {},
-  assignSubjectToFaculty: () => {},
+  assignSubjectToInstructor: () => {},
   toggleRoomAvailability: () => {},
-  toggleFacultyAvailability: () => {},
+  toggleInstructorAvailability: () => {},
   publishSchedule: () => {},
   theme: "light",
   setTheme: () => {},
@@ -360,14 +362,16 @@ export const AppContext = createContext<AppState>(defaultState);
 export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [sections, setSections] = useState<Section[]>(defaultState.sections);
   const [subjects, setSubjects] = useState<Subject[]>(defaultState.subjects);
-  const [faculty, setFaculty] = useState<Faculty[]>(defaultState.faculty);
+  const [instructors, setInstructors] = useState<Instructor[]>(
+    defaultState.instructors,
+  );
   const [rooms, setRooms] = useState<Room[]>(defaultState.rooms);
   const [students, setStudents] = useState<Student[]>(defaultState.students);
   const [courses, setCourses] = useState<string[]>(defaultState.courses);
   const [isSchedulePublished, setIsSchedulePublished] = useState(
     defaultState.isSchedulePublished,
   );
-  const [userRole, setUserRole] = useState<"admin" | "faculty" | "student">(
+  const [userRole, setUserRole] = useState<"admin" | "instructor" | "student">(
     defaultState.userRole,
   );
   const [theme, setTheme] = useState<"light" | "dark">(defaultState.theme);
@@ -414,7 +418,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteSubject = (id: string) => {
     setSubjects((prev) => prev.filter((s) => s.id !== id));
-    setFaculty((prev) =>
+    setInstructors((prev) =>
       prev.map((f) => ({
         ...f,
         subjectIds: f.subjectIds.filter((sid) => sid !== id),
@@ -422,8 +426,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     );
   };
 
-  const addFaculty = (fac: Omit<Faculty, "id">) => {
-    setFaculty((prev) => [
+  const addInstructor = (fac: Omit<Instructor, "id">) => {
+    setInstructors((prev) => [
       ...prev,
       {
         ...fac,
@@ -433,14 +437,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     ]);
   };
 
-  const updateFaculty = (id: string, updates: Partial<Faculty>) => {
-    setFaculty((prev) =>
+  const updateInstructor = (id: string, updates: Partial<Instructor>) => {
+    setInstructors((prev) =>
       prev.map((f) => (f.id === id ? { ...f, ...updates } : f)),
     );
   };
 
-  const deleteFaculty = (id: string) => {
-    setFaculty((prev) => prev.filter((f) => f.id !== id));
+  const deleteInstructor = (id: string) => {
+    setInstructors((prev) => prev.filter((f) => f.id !== id));
   };
 
   const addRoom = (room: Omit<Room, "id">) => {
@@ -487,10 +491,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const assignSubjectToFaculty = (facultyId: string, subjectId: string) => {
-    setFaculty((prev) =>
+  const assignSubjectToInstructor = (
+    instructorId: string,
+    subjectId: string,
+  ) => {
+    setInstructors((prev) =>
       prev.map((f) => {
-        if (f.id === facultyId) {
+        if (f.id === instructorId) {
           if (f.subjectIds.includes(subjectId)) return f;
           return { ...f, subjectIds: [...f.subjectIds, subjectId] };
         }
@@ -516,10 +523,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     );
   };
 
-  const toggleFacultyAvailability = (facultyId: string, slotKey: string) => {
-    setFaculty((prev) =>
+  const toggleInstructorAvailability = (
+    instructorId: string,
+    slotKey: string,
+  ) => {
+    setInstructors((prev) =>
       prev.map((f) => {
-        if (f.id === facultyId) {
+        if (f.id === instructorId) {
           const avail = f.availability || {};
           return {
             ...f,
@@ -541,7 +551,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       value={{
         sections,
         subjects,
-        faculty,
+        instructors,
         rooms,
         students,
         courses,
@@ -552,9 +562,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         addSubject,
         updateSubject,
         deleteSubject,
-        addFaculty,
-        updateFaculty,
-        deleteFaculty,
+        addInstructor,
+        updateInstructor,
+        deleteInstructor,
         addRoom,
         updateRoom,
         deleteRoom,
@@ -562,9 +572,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         updateStudent,
         deleteStudent,
         addCourse,
-        assignSubjectToFaculty,
+        assignSubjectToInstructor,
         toggleRoomAvailability,
-        toggleFacultyAvailability,
+        toggleInstructorAvailability,
         publishSchedule,
         userRole,
         setUserRole,

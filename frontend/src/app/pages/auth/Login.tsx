@@ -14,7 +14,7 @@ import { useAppContext } from "../../context/AppContext";
 export function Login() {
   const navigate = useNavigate();
   const { setUserRole } = useAppContext();
-  const [role, setRole] = useState<"admin" | "student" | "faculty" | null>(
+  const [role, setRole] = useState<"admin" | "student" | "instructor" | null>(
     null,
   );
 
@@ -39,9 +39,9 @@ export function Login() {
             <Button
               variant="outline"
               className="w-full justify-start h-14 text-lg"
-              onClick={() => setRole("faculty")}
+              onClick={() => setRole("instructor")}
             >
-              Faculty
+              Instructor
             </Button>
             <Button
               variant="outline"

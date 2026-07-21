@@ -28,23 +28,23 @@ const SLOTS = [
   { id: "afternoon", label: "2:30 PM - 6:00 PM" },
 ];
 
-export function FacultyDashboard() {
-  const { subjects, isSchedulePublished, faculty, updateFaculty } =
+export function InstructorDashboard() {
+  const { subjects, isSchedulePublished, instructors, updateInstructor } =
     useAppContext();
 
-  // Mock finding current faculty context
-  const currentFaculty = faculty[0];
-  const facultySubjects = subjects.filter((s) =>
-    currentFaculty?.subjectIds.includes(s.id),
+  // Mock finding current instructor context
+  const currentInstructor = instructors[0];
+  const instructorSubjects = subjects.filter((s) =>
+    currentInstructor?.subjectIds.includes(s.id),
   );
 
   const [preferencesFilled, setPreferencesFilled] = useState(
-    currentFaculty?.preferencesFilled || false,
+    currentInstructor?.preferencesFilled || false,
   );
 
   // Preference UI state
   const [enabledDays, setEnabledDays] = useState<Record<string, boolean>>(
-    currentFaculty?.preferences?.workDays || {},
+    currentInstructor?.preferences?.workDays || {},
   );
   const renderSlider = (value: number, onChange: (val: number) => void) => {
     const priority =
@@ -80,7 +80,7 @@ export function FacultyDashboard() {
   };
 
   const [dayPrefs, setDayPrefs] = useState<Record<string, number>>(
-    currentFaculty?.preferences?.weights?.workDays || {
+    currentInstructor?.preferences?.weights?.workDays || {
       Tuesday: 5,
       Wednesday: 5,
       Thursday: 5,
@@ -90,10 +90,10 @@ export function FacultyDashboard() {
   );
 
   const [enabledTimes, setEnabledTimes] = useState<Record<string, boolean>>(
-    currentFaculty?.preferences?.timeOfDay || {},
+    currentInstructor?.preferences?.timeOfDay || {},
   );
   const [timePrefs, setTimePrefs] = useState<Record<string, number>>(
-    currentFaculty?.preferences?.weights?.timeOfDay || {
+    currentInstructor?.preferences?.weights?.timeOfDay || {
       morning: 5,
       midday: 5,
       afternoon: 5,
@@ -101,28 +101,28 @@ export function FacultyDashboard() {
   );
 
   const [minGapHours, setMinGapHours] = useState(
-    currentFaculty?.preferences?.gapMinimization?.["Minimize Dead Hours"] ||
+    currentInstructor?.preferences?.gapMinimization?.["Minimize Dead Hours"] ||
       false,
   );
   const [gapHoursWeight, setGapHoursWeight] = useState(
-    currentFaculty?.preferences?.weights?.gapMinimization?.[
+    currentInstructor?.preferences?.weights?.gapMinimization?.[
       "Minimize Dead Hours"
     ] || 5,
   );
 
   const [minGapDays, setMinGapDays] = useState(
-    currentFaculty?.preferences?.gapMinimization?.["Minimize Dead Days"] ||
+    currentInstructor?.preferences?.gapMinimization?.["Minimize Dead Days"] ||
       false,
   );
   const [gapDaysWeight, setGapDaysWeight] = useState(
-    currentFaculty?.preferences?.weights?.gapMinimization?.[
+    currentInstructor?.preferences?.weights?.gapMinimization?.[
       "Minimize Dead Days"
     ] || 5,
   );
 
   const handleSavePreferences = () => {
-    if (currentFaculty) {
-      updateFaculty(currentFaculty.id, {
+    if (currentInstructor) {
+      updateInstructor(currentInstructor.id, {
         preferencesFilled: true,
         preferences: {
           workDays: enabledDays,
@@ -318,10 +318,10 @@ export function FacultyDashboard() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            Faculty Dashboard
+            Instructor Dashboard
           </h1>
           <p className="text-neutral-500 dark:text-neutral-400 mt-1">
-            Welcome back, {currentFaculty?.name}
+            Welcome back, {currentInstructor?.name}
           </p>
         </div>
       </div>
@@ -366,7 +366,7 @@ export function FacultyDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="grid gap-3">
-                  {facultySubjects.map((sub) => (
+                  {instructorSubjects.map((sub) => (
                     <div
                       key={sub.id}
                       className="flex items-center p-4 rounded-lg bg-neutral-50 dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800"
@@ -387,7 +387,7 @@ export function FacultyDashboard() {
                       </div>
                     </div>
                   ))}
-                  {facultySubjects.length === 0 && (
+                  {instructorSubjects.length === 0 && (
                     <div className="text-center py-8 text-neutral-500">
                       No subjects currently assigned.
                     </div>

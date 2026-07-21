@@ -12,7 +12,7 @@ import { useNavigate } from "react-router";
 
 export function Register() {
   const navigate = useNavigate();
-  const [role, setRole] = useState<"student" | "faculty">("student");
+  const [role, setRole] = useState<"student" | "instructor">("student");
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-neutral-950 p-4">
@@ -31,11 +31,11 @@ export function Register() {
               Student
             </Button>
             <Button
-              variant={role === "faculty" ? "primary" : "ghost"}
-              className={`flex-1 ${role === "faculty" ? "shadow-sm" : "text-neutral-500 hover:text-neutral-900 dark:hover:text-white"}`}
-              onClick={() => setRole("faculty")}
+              variant={role === "instructor" ? "primary" : "ghost"}
+              className={`flex-1 ${role === "instructor" ? "shadow-sm" : "text-neutral-500 hover:text-neutral-900 dark:hover:text-white"}`}
+              onClick={() => setRole("instructor")}
             >
-              Faculty
+              Instructor
             </Button>
           </div>
 

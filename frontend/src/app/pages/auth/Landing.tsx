@@ -57,7 +57,7 @@ export function Landing() {
               <CardContent>
                 <p className="text-neutral-500">
                   Generates initial feasible schedules strictly adhering to hard
-                  constraints like room capacities and faculty availability.
+                  constraints like room capacities and instructor availability.
                 </p>
               </CardContent>
             </Card>

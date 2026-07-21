@@ -7,7 +7,8 @@
 let
   dir = lib.escapeShellArg "${config.devenv.root}/frontend";
   cmds = {
-    run = "cd ${dir} && bun run dev -- --port $FRONTEND_PORT";
+    serve = "cd ${dir} && bun run dev -- --port $FRONTEND_PORT";
+    build = "cd ${dir} && bun run build";
     clean = "rm -rf ${dir}/dist";
   };
 in
@@ -39,13 +40,14 @@ in
 
   # Helper scripts for frontend
   scripts = {
-    "frontend:run".exec = cmds.run;
+    "frontend:serve".exec = cmds.serve;
+    "frontend:build".exec = cmds.build;
     "frontend:clean".exec = cmds.clean;
   };
 
   # Background processes
   processes = {
-    frontend.exec = cmds.run;
+    frontend.exec = cmds.serve;
   };
 
   enterShell = ''
