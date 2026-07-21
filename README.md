@@ -12,7 +12,7 @@ Kairos splits responsibilities across language boundaries to achieve maximum per
 - **Algorithmic Core (C++23):** Implements a high-performance optimization engine (Constraint Programming via Google OR-Tools, Genetic Algorithms, and Simulated Annealing).
 - **FFI Bridge (`pybind11`):** Seamlessly bridges the two environments, executing intensive mathematical loops outside the Python Global Interpreter Lock (GIL) via a native C++ worker thread pool to keep the web API fully responsive.
 
-For detailed architectural justifications, refer to [ADR 001: Backend Architecture](specs/ADR_001_Backend_Architecture.md).
+For detailed architectural justifications, refer to [Backend Architecture Specification](specs/backend/index.md).
 
 ```mermaid
 graph LR
@@ -55,9 +55,12 @@ The repository is structured as a clean, composable monorepo separating concerns
 │   ├── src/                  # React dashboard, charts, context
 │   └── vite.config.js        # Vite bundler config
 ├── specs/                    # Architectural Specifications & Formal Verification
-│   ├── ADR_001_Backend_Architecture.md
-│   ├── cpp_function_specs.md
-│   ├── data_models.md
+│   ├── backend/              # Reconciled Backend Architecture & Subsystem Specifications
+│   │   ├── index.md          # Primary Master Spec & System Context
+│   │   ├── api.md            # Subsystem 1: REST & GraphQL API Specs
+│   │   ├── persistence-data-models.md # Subsystem 2: SQLAlchemy ORM Models
+│   │   ├── ffi-bridge.md     # Subsystem 3: Pybind11 FFI & SolverManager
+│   │   └── algorithmic-solver-core.md # Subsystem 4: C++ Engine & Concurrency
 │   └── formal/               # Typst-based formal specification
 ├── devenv.yaml               # Composable devenv root (imports ./backend and ./frontend)
 ├── devenv.lock               # Nix dependencies lockfile
