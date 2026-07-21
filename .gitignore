@@ -25,3 +25,8 @@ compile_commands.json
 *.db
 *.sqlite
 
+# --- Compiled Typst Output ---
+docs/*.pdf
+docs/thesis/main.pdf
+docs/theory/main.pdf
+

@@ -160,11 +160,15 @@ A single *Timetable* $omega$ is a total function that projects the set of events
 $ omega: upright(bold(P)) -> upright(bold(X)) $ <eq-timetable>
 
 Operationally, $omega$ is a set of exactly $|upright(bold(P))|$ assignments:
-$ omega = { chevron.l p_i, x_i chevron.r in upright(bold(P)) times upright(bold(X)) } $
+$
+  omega = { chevron.l p_i, x_i chevron.r in upright(bold(P)) times upright(bold(X)) }
+$
 where for every $p_i$, there exists an assignment $x_i = chevron.l t_i, r_i, f_i chevron.r$.
 
 We further define a *Partial Timetable* $omega_{partial}$ as a subset of assignments where the mapping is not yet total:
-$ omega_partial subset omega : |omega_partial| < |upright(bold(P))| $ <eq-partial-timetable>
+$
+  omega_partial subset omega : |omega_partial| < |upright(bold(P))|
+$ <eq-partial-timetable>
 This represents the intermediate state of the timetable during constructive search or backtracking.
 
 === Solution Space
@@ -219,7 +223,9 @@ The CP engine maintains the integrity of the state space by treating $H_"col"$ a
 
 === The Global Viable Domain ($D_"global"$)
 Computed exactly once during the initial pre-computation phase, the *Global Viable Domain* establishes the fundamental boundaries of the problem by enforcing intrinsic invariants:
-$ D_"global" (p_i) = { x_i in upright(bold(X)) mid(|) H_"int" (p_i, x_i) = 0 } $ <eq-global-domain>
+$
+  D_"global" (p_i) = { x_i in upright(bold(X)) mid(|) H_"int" (p_i, x_i) = 0 }
+$ <eq-global-domain>
 
 === The Contextual Domain ($D_omega$)
 The *Contextual Domain* is the local, stateful domain specific to a particular partial timetable $omega_"partial"$ during the GA repair phase. It is initialized as a clone of the global domain ($D_omega (p_i) arrow.l D_"global" (p_i)$) and undergoes mutation as assignments are made.
@@ -229,14 +235,18 @@ An arc $(p_i, p_j)$ is contextually consistent if for every $x_i in D_omega (p_i
 === The Reduction Operator ($Psi$)
 We enforce consistency by purging invalid states from the local contextual domain:
 
-$ D_omega (p_i) arrow.l D_omega (p_i) minus { x_i,... : H_"col"(a_i, a_j) != 0 } $ <eq-reduction-op>
+$
+  D_omega (p_i) arrow.l D_omega (p_i) minus { x_i,... : H_"col"(a_i, a_j) != 0 }
+$ <eq-reduction-op>
 
 This operator purges "Ghost States" from the domain—potential assignments that involve no intrinsic violations but render the rest of the schedule logically unsolvable. By removing states that lack a valid counterpart in neighboring event variables, the CP engine ensures that every remaining state in $D_omega(p_i)$ is part of at least one locally consistent configuration.
 
 === Propagation Cascade ($Phi_"cascade"$)
 When an assignment $a_i arrow.r x^*$ is made in chromosome $omega$, the contextual domain collapses ($D_omega (p_i) = {x^*}$). The *Propagation Cascade* $Phi_"cascade"$ is the recursive application of $Psi$ across all topological neighbors:
 
-$ Phi_"cascade" (omega) : D_omega (p_j) arrow.l Psi(p_i, p_j) $ <eq-prop-cascade>
+$
+  Phi_"cascade" (omega) : D_omega (p_j) arrow.l Psi(p_i, p_j)
+$ <eq-prop-cascade>
 
 The engine iterates $Phi_"cascade"$ until the system reaches a steady-state (a fixed point where no further domains are reduced). Termination is guaranteed: each application of $Psi$ can only remove values from $D_omega (p_j)$ (monotone contraction), so the fixed point is reached with probability monotonically increasing toward 1 as iterations progress. The implementation follows the AC-3 algorithm (Mackworth, 1977), yielding a worst-case complexity of $O(e dot d^3)$, where $e = |upright(bold(P))|^2$ is the arc count and $d = max_i |D_omega (p_i)|$ is the maximum domain cardinality.
 
@@ -261,7 +271,9 @@ For each offspring, $N_"parents"$ individuals are sampled without replacement ac
 
 === Multi-Parent State Merging
 To ensure a valid probability distribution during the state-merge, we calculate the *Normalized Local Weight* $w_k$ for each selected parent. This represents the parent's relative influence on the offspring, derived from its global rank-weight $W_{r, k}$:
-$ w_k = frac(W_{r,k}, sum_(j=1)^(N_"parents") W_{r,j}) $ <eq-local-parent-weight>
+$
+  w_k = frac(W_{r,k}, sum_(j=1)^(N_"parents") W_{r,j})
+$ <eq-local-parent-weight>
 
 The state selection for the offspring is sampled from the union of parental assignments $\{x_i^((1)), ..., x_i^((N_"parents"))\}$:
 
@@ -309,7 +321,9 @@ $ H (omega) = 1/(|upright(bold(P))|) sum h(a_i, omega) $ <eq-agg-hard>
 $ S (omega) = 1/(|upright(bold(P))|) sum s(a_i, omega) $ <eq-agg-soft>
 
 The *Absolute Zero-Generation Penalty* $P(omega)$ determines the normalized, generation-independent quality of the week:
-$ P(omega) = cases(1 + H(omega) quad & H > 0, S(omega) quad & H = 0) $ <eq-abs-fitness>
+$
+  P(omega) = cases(1 + H(omega) quad & H > 0, S(omega) quad & H = 0)
+$ <eq-abs-fitness>
 
 #pagebreak()
 
@@ -325,7 +339,9 @@ $ cal(H)(omega) = plus.o_(a_i in omega) bold(Z)(p_i, x_i) $ <eq-zobrist-digest>
 A new offspring $omega'$ is rejected as a *Phenotypic Duplicate* if its digest exists in the population $Pi$. This detection is *probabilistic*: distinct timetables may produce identical digests (hash collision). For a population of $|Pi|$ individuals with 64-bit digests, the birthday-bound false-negative probability is $approx |Pi|^2 slash 2^64$, which is negligible for practical population sizes ($< 10^(-14)$ for $|Pi| = 100$).
 
 *Symmetry Breaking*: Timetabling problems exhibit inherent symmetries (e.g., swapping identical classes between equivalent rooms at the exact same time produces the same pedagogical reality). Because the Zobrist digest XOR-folds over independent keys, symmetric schedules generate disparate digests and artificially bypass the speciation penalty. To break symmetry, we define a *Room Equivalence Relation* $tilde.op$ over $cal(R)$:
-$ r_1 tilde.op r_2 arrow.l.r.double cal(K)_cal(R)(r_1) = cal(K)_cal(R)(r_2) $ <eq-room-equiv>
+$
+  r_1 tilde.op r_2 arrow.l.r.double cal(K)_cal(R)(r_1) = cal(K)_cal(R)(r_2)
+$ <eq-room-equiv>
 
 The *Canonical Projection* $"Canonical" : upright(bold(X)) -> upright(bold(X))$ maps each state to its equivalence class representative by replacing the room with the minimum-index member of its equivalence class:
 $
@@ -336,26 +352,38 @@ Functionally equivalent states are thus mapped to a single *Canonical Equivalenc
 
 === Phenotypic Distance & Speciation ($sigma_"share"$)
 To measure the structural variety of the population and group individuals into niches, we employ the *Structural Hamming Distance*:
-$ D_"pheno" (omega_1, omega_2) = | { p_i : x_i^((1)) != x_i^((2)) } | $ <eq-hamming-dist>
+$
+  D_"pheno" (omega_1, omega_2) = | { p_i : x_i^((1)) != x_i^((2)) } |
+$ <eq-hamming-dist>
 
 Two timetables belong to the same *Species* ($omega_1 approx omega_2$) if their distance is below the speciation radius $sigma_"share"$:
-$ omega_1 approx omega_2 arrow.l.r.double D_"pheno"(omega_1, omega_2) < sigma_"share" $ <eq-species-equiv>
+$
+  omega_1 approx omega_2 arrow.l.r.double D_"pheno"(omega_1, omega_2) < sigma_"share"
+$ <eq-species-equiv>
 
 This metric ensures niches are defined by actual scheduling differences, allowing for meaningful *Fitness Sharing*. We define the *Niche Density* $rho(omega)$ as the count of conspecific individuals within the speciation radius:
-$ rho(omega) = | { omega' in Pi mid(|) D_"pheno"(omega, omega') < sigma_"share" } | $ <eq-niche-density>
+$
+  rho(omega) = | { omega' in Pi mid(|) D_"pheno"(omega, omega') < sigma_"share" } |
+$ <eq-niche-density>
 
 To explicitly embed speciation into the survival gradient, the *Adjusted Thermodynamic Energy* $U_"adj"$ is calculated relative to the niche density:
-$ U_"adj" (omega, g) = U(omega, g) dot (1 + alpha dot beta(omega) dot rho(omega)) $ <eq-adjusted-energy>
+$
+  U_"adj" (omega, g) = U(omega, g) dot (1 + alpha dot beta(omega) dot rho(omega))
+$ <eq-adjusted-energy>
 
 Where $beta(omega) = frac(1, 1 + #link(<eq-agg-hard>)[$H(omega)$])$ attenuates niche pressure for infeasible individuals. When $H(omega) = 0$ (feasible), $beta = 1$ (full sharing). As $H$ increases, $beta arrow.r 0$, preventing the sharing mechanism from prematurely killing useful infeasible stepping-stones before they can be repaired.
 
 == Optimization Gradient
 To optimize, we calculate the *Penalty Profile* (a vector of all gene scores):
-$ vec(p)_omega = chevron.l P_"gene"(a_1, omega), ..., P_"gene"(a_n, omega) chevron.r $ <eq-penalty-profile>
+$
+  vec(p)_omega = chevron.l P_"gene"(a_1, omega), ..., P_"gene"(a_n, omega) chevron.r
+$ <eq-penalty-profile>
 
 === Primary Target
 The *Worst Offender* $a^star$ is pinpointed as the primary target for mutation:
-$ a^star tilde cal(U) ( { a_k in omega mid(|) P_"gene"(a_k, omega) = text("max") } ) $ <eq-worst-offender-sample>
+$
+  a^star tilde cal(U) ( { a_k in omega mid(|) P_"gene"(a_k, omega) = text("max") } )
+$ <eq-worst-offender-sample>
 
 By targeting $a^star$, the search moves from "Blind Mutation" to a "Directed Gradient". This surgery ensures that the metaheuristic prioritizes resolving the most critical bottleneck in the schedule before addressing minor soft-constraint preferences. Selection is broken via #link(<uniform-dist-def>)[$cal(U)$] if ties occur.
 
@@ -381,13 +409,19 @@ Soft constraints ($s$) measure pedagogical and operational "Comfort". While a ro
 ==== Cohort Load Compression ($S_"load"$)
 Assuming an atomic granularity where every school day consists of exactly 3 structural timeslots, we define the *Day Extraction Function* $d : cal(T) -> NN$ and the *Active Day Set* $A_omega (c_j)$ for cohort $c_j$ under timetable $omega$:
 $ d(t) = lr(floor(t / 3)) $ <eq-day-fn>
-$ A_omega (c_j) = { d(t_i) mid(|) chevron.l p_i, x_i chevron.r in omega, quad c(p_i) = c_j } $ <eq-active-days>
+$
+  A_omega (c_j) = { d(t_i) mid(|) chevron.l p_i, x_i chevron.r in omega, quad c(p_i) = c_j }
+$ <eq-active-days>
 
 The *Scheduling Inefficiency* measures wasted slot capacity: $3 |A_omega (c_j)|$ counts the total timeslot budget consumed by the cohort's active days (3 slots per day), while $|E(c_j)|$ counts the actual classes enrolled. The difference represents idle slots:
-$ op("Inefficiency")(c_j, omega) = 3 |A_omega (c_j)| - |E(c_j)| $ <eq-inefficiency>
+$
+  op("Inefficiency")(c_j, omega) = 3 |A_omega (c_j)| - |E(c_j)|
+$ <eq-inefficiency>
 
 The normalized gene-level penalty distributes this inefficiency across the cohort's assignments:
-$ S_"load" (a_i, omega) = frac(op("Inefficiency")(c_j, omega), 2 |E(c_j)|) $ <eq-cohort-load>
+$
+  S_"load" (a_i, omega) = frac(op("Inefficiency")(c_j, omega), 2 |E(c_j)|)
+$ <eq-cohort-load>
 _(Note: The divisor $2 |E(c_j)|$ normalizes the penalty to $[0, 1]$ relative to the worst-case scenario where every class is isolated on a separate day)._
 
 Other deferred soft constraints include:
@@ -416,7 +450,9 @@ Crucially, to maintain computational tractability inside the metaheuristic inner
 
 $N_k$ is traced via the last $k$ assignments ($k lt.eq 3$) on the forward checking stack that led to the wipeout:
 $ N_k = "tail"_k ("PropStack"("FC")) $ <eq-nk-trace>
-$ P_"nogood" (a_i) = frac(1, |bold(K)|) sum_(C in bold(K)) I(a_i in C) $ <eq-nogood-penalty>
+$
+  P_"nogood" (a_i) = frac(1, |bold(K)|) sum_(C in bold(K)) I(a_i in C)
+$ <eq-nogood-penalty>
 
 This depth-bounded extraction runs in $O(k)$ time. For repeated conflicts, the engine maintains a *Probabilistic Conflict Hash*: conflict tuples $(p_k, N_k)$ are hashed and their frequencies accumulated. The resulting gene penalty term #link(<eq-nogood-penalty>)[$P_"nogood"$] (see @eq-gene-penalty) "teaches" the GA to avoid logically untenable clusters without incurring the cost of exact minimal set computation.
 
@@ -456,7 +492,9 @@ While the nominal Genetic Algorithm conceptually models fitness via a static pie
 
 === The Dynamic Objective Function
 The ultimate goal of the search is the minimization of the *System Energy* $U(omega, g)$:
-$ U(omega, g) = lambda(g) dot H(omega) + sum k_n dot S_n (omega) $ <eq-system-energy>
+$
+  U(omega, g) = lambda(g) dot H(omega) + sum k_n dot S_n (omega)
+$ <eq-system-energy>
 
 The *Dynamic Penalty Coefficient* $lambda(g)$ replaces a static Big-M multiplier:
 $ lambda(g) = M_0 + (M_"max" - M_0) (g / G_"max")^theta $ <eq-lambda>

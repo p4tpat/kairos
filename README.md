@@ -12,7 +12,7 @@ Kairos splits responsibilities across language boundaries to achieve maximum per
 - **Algorithmic Core (C++23):** Implements a high-performance optimization engine (Constraint Programming via Google OR-Tools, Genetic Algorithms, and Simulated Annealing).
 - **FFI Bridge (`pybind11`):** Seamlessly bridges the two environments, executing intensive mathematical loops outside the Python Global Interpreter Lock (GIL) via a native C++ worker thread pool to keep the web API fully responsive.
 
-For detailed architectural justifications, refer to [Backend Architecture Specification](specs/backend/index.md).
+For detailed architectural justifications, refer to [Backend Architecture Specification](docs/specs/backend/index.md).
 
 ```mermaid
 graph LR
@@ -40,7 +40,7 @@ graph LR
 
 ## 📂 Monorepo Structure
 
-The repository is structured as a clean, composable monorepo separating concerns across frontend, backend, and specifications:
+The repository is structured as a clean, composable monorepo separating concerns across frontend, backend, and documentation:
 
 ```text
 ├── backend/                  # Python/C++ Backend Application
@@ -54,15 +54,19 @@ The repository is structured as a clean, composable monorepo separating concerns
 │   ├── package.json          # Frontend dependencies & running scripts
 │   ├── src/                  # React dashboard, charts, context
 │   └── vite.config.js        # Vite bundler config
-├── specs/                    # Architectural Specifications & Formal Verification
-│   ├── backend/              # Reconciled Backend Architecture & Subsystem Specifications
-│   │   ├── index.md          # Primary Master Spec & System Context
-│   │   ├── api.md            # Subsystem 1: REST & GraphQL API Specs
-│   │   ├── persistence-data-models.md # Subsystem 2: SQLAlchemy ORM Models
-│   │   ├── ffi-bridge.md     # Subsystem 3: Pybind11 FFI & SolverManager
-│   │   └── algorithmic-solver-core.md # Subsystem 4: C++ Engine & Concurrency
-│   └── formal/               # Typst-based formal specification
-├── devenv.yaml               # Composable devenv root (imports ./backend and ./frontend)
+├── docs/                     # Academic Thesis & Technical Specifications
+│   ├── thesis/               # Academic Thesis & Formal Typst Research Paper
+│   │   ├── main.typ          # Typst Formal Model & Paper
+│   │   ├── devenv.nix        # Typst dev environment module (thesis:watch / thesis:compile)
+│   │   └── thesis.md         # Markdown Thesis Document
+│   └── specs/                # Architectural Specifications
+│       └── backend/          # Reconciled Backend Subsystem Specifications
+│           ├── index.md      # Primary Master Spec & System Context
+│           ├── api.md        # Subsystem 1: REST & GraphQL API Specs
+│           ├── persistence-data-models.md # Subsystem 2: SQLAlchemy ORM Models
+│           ├── ffi-bridge.md # Subsystem 3: Pybind11 FFI & SolverManager
+│           └── algorithmic-solver-core.md # Subsystem 4: C++ Engine & Concurrency
+├── devenv.yaml               # Composable devenv root (imports ./backend, ./frontend, ./docs/thesis)
 ├── devenv.lock               # Nix dependencies lockfile
 └── README.md                 # Project instructions
 ```

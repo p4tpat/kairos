@@ -12,3 +12,5 @@ inputs:
 imports:
   - ./backend
   - ./frontend
+  - ./docs/thesis
+  - ./docs/theory
