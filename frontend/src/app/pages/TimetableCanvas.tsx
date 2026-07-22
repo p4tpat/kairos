@@ -18,7 +18,9 @@ import {
   Trash2,
   Filter,
   Loader2,
+  Copy,
 } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../services/api";
 
 interface ScheduleAssignment {
@@ -42,6 +44,8 @@ const TIMESLOTS = [
 ];
 
 export function TimetableCanvas() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const {
     activeTerm,
     sections,
@@ -108,9 +112,14 @@ export function TimetableCanvas() {
         api.getTimetables(termId),
       ]);
 
-      // Find the active timetable (most recent active one)
-      const activeTimetable =
-        timetables.find((t) => t.isActive) || timetables[timetables.length - 1];
+      // Find target timetable instance (matching instanceId from URL query param, active one, or fallback)
+      const instanceIdFromUrl = searchParams.get("instanceId");
+      const activeTimetable = instanceIdFromUrl
+        ? timetables.find((t) => t.id === instanceIdFromUrl) ||
+          timetables.find((t) => t.isActive) ||
+          timetables[timetables.length - 1]
+        : timetables.find((t) => t.isActive) ||
+          timetables[timetables.length - 1];
       if (
         !activeTimetable ||
         !activeTimetable.assignments ||
@@ -161,7 +170,7 @@ export function TimetableCanvas() {
     } finally {
       setIsLoadingTimetable(false);
     }
-  }, [activeTerm?.id, sections, subjects, instructors, rooms]);
+  }, [activeTerm?.id, sections, subjects, instructors, rooms, searchParams]);
 
   // Load timetable on mount when context data is available
   useEffect(() => {
@@ -361,13 +370,19 @@ export function TimetableCanvas() {
     setAssignModalSlot(null);
   };
 
+  const [isCloning, setIsCloning] = useState<boolean>(false);
+
   // Guided Rerun via Backend Solver REST API
   const handleGuidedRerun = async () => {
     setIsRerunning(true);
-    const termId = activeTerm?.id || "019f8887-0a97-73c5-9405-0886ceb75c46";
+    const termId = searchParams.get("termId") || activeTerm?.id || "";
+    const instanceId = searchParams.get("instanceId") || undefined;
 
     try {
-      const res = await api.createSolverRun(termId, { max_generations: 300 });
+      const res = await api.createSolverRun(termId, {
+        max_generations: 300,
+        target_timetable_id: instanceId,
+      });
       await api.startSolverRun(res.solver_id);
 
       const interval = setInterval(async () => {
@@ -390,6 +405,29 @@ export function TimetableCanvas() {
     } catch (err: any) {
       console.warn("Backend solver rerun notice:", err?.message || err);
       setTimeout(() => setIsRerunning(false), 1200);
+    }
+  };
+
+  const handleCloneDraft = async () => {
+    const instanceId = searchParams.get("instanceId");
+    const termId = activeTerm?.id || "019f8887-0a97-73c5-9405-0886ceb75c46";
+    const termName = activeTerm?.name || "2026-Fall";
+    if (!instanceId) return;
+
+    setIsCloning(true);
+    try {
+      const cloned = await api.cloneTimetable(instanceId);
+      navigate(
+        `/dashboard?tab=canvas&termId=${encodeURIComponent(
+          termId,
+        )}&term=${encodeURIComponent(termName)}&instanceId=${encodeURIComponent(
+          cloned.id,
+        )}`,
+      );
+    } catch (err) {
+      console.error("Failed to clone draft timetable:", err);
+    } finally {
+      setIsCloning(false);
     }
   };
 
@@ -566,6 +604,19 @@ export function TimetableCanvas() {
               </>
             )}
           </Button>
+
+          {searchParams.get("instanceId") && (
+            <Button
+              variant="outline"
+              disabled={isCloning}
+              onClick={handleCloneDraft}
+              className="text-xs font-semibold gap-2 border-slate-300 dark:border-[#1E2E4A]"
+              title="Clone current draft timetable into a new instance"
+            >
+              <Copy size={14} className="text-blue-500" />
+              <span>{isCloning ? "Cloning..." : "Clone Draft"}</span>
+            </Button>
+          )}
 
           <Button
             onClick={publishSchedule}

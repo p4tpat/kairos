@@ -97,6 +97,8 @@ export function Login() {
               }`}
               onClick={() => {
                 setRole("admin");
+                setEmail("admin@kairos.edu");
+                setPassword("12345678");
                 setErrorMessage(null);
               }}
             >
@@ -111,6 +113,8 @@ export function Login() {
               }`}
               onClick={() => {
                 setRole("instructor");
+                setEmail("elena.rostova@kairos.edu");
+                setPassword("12345678");
                 setErrorMessage(null);
               }}
             >
@@ -125,11 +129,45 @@ export function Login() {
               }`}
               onClick={() => {
                 setRole("student");
+                setEmail("hannah.al-mansoor@student.kairos.edu");
+                setPassword("12345678");
                 setErrorMessage(null);
               }}
             >
               Student
             </button>
+          </div>
+
+          {/* Quick Demo Credentials Badge */}
+          <div
+            onClick={() => {
+              if (role === "admin") {
+                setEmail("admin@kairos.edu");
+                setPassword("12345678");
+              } else if (role === "instructor") {
+                setEmail("elena.rostova@kairos.edu");
+                setPassword("12345678");
+              } else {
+                setEmail("hannah.al-mansoor@student.kairos.edu");
+                setPassword("12345678");
+              }
+            }}
+            className="cursor-pointer flex items-center justify-between p-2.5 bg-blue-950/40 hover:bg-blue-900/40 border border-blue-800/40 text-xs rounded-xl text-blue-300 transition-all"
+            title="Click to auto-fill seeded credentials"
+          >
+            <span>
+              Seeded {role.toUpperCase()}:{" "}
+              <strong className="text-white">
+                {role === "admin"
+                  ? "admin@kairos.edu"
+                  : role === "instructor"
+                    ? "elena.rostova@kairos.edu"
+                    : "hannah.al-mansoor@student.kairos.edu"}
+              </strong>
+            </span>
+            <span className="text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded-full font-bold">
+              Auto-fill
+            </span>
           </div>
 
           {/* Error Message Alert */}
@@ -148,7 +186,13 @@ export function Login() {
               <Input
                 type="email"
                 required
-                placeholder="user@iacademy.edu.ph"
+                placeholder={
+                  role === "admin"
+                    ? "admin@kairos.edu"
+                    : role === "instructor"
+                      ? "elena.rostova@kairos.edu"
+                      : "student@kairos.edu"
+                }
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="bg-[#0B1220] border-[#1E2E4A] text-sm h-10 text-slate-100 placeholder:text-slate-600 focus:border-[#155DFC]"

@@ -2,7 +2,14 @@ import { useState, useEffect } from "react";
 import { Card, Button } from "../components/ui";
 import { useAppContext } from "../context/AppContext";
 import { api, ApiTimetable } from "../services/api";
-import { ArrowRight, Sparkles, Plus, Calendar, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  Sparkles,
+  Plus,
+  Calendar,
+  Trash2,
+  Copy,
+} from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 
 export function CreationInstances() {
@@ -16,6 +23,7 @@ export function CreationInstances() {
   const [loading, setLoading] = useState<boolean>(true);
   const [creating, setCreating] = useState<boolean>(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [cloningId, setCloningId] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -62,6 +70,27 @@ export function CreationInstances() {
       navigate(buildCanvasUrl(fallbackId));
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleCloneInstance = async (id: string) => {
+    setCloningId(id);
+    try {
+      const cloned = await api.cloneTimetable(id);
+      setDbTimetables((prev) => [...prev, cloned]);
+    } catch (err) {
+      console.error("Failed to clone timetable instance:", err);
+      const source = dbTimetables.find((t) => t.id === id);
+      if (source) {
+        const clonedMock: ApiTimetable = {
+          ...source,
+          id: `inst-${Date.now()}`,
+          isActive: false,
+        };
+        setDbTimetables((prev) => [...prev, clonedMock]);
+      }
+    } finally {
+      setCloningId(null);
     }
   };
 
@@ -196,6 +225,15 @@ export function CreationInstances() {
                 >
                   <span>Open in Canvas</span>
                   <ArrowRight size={14} />
+                </Button>
+                <Button
+                  onClick={() => handleCloneInstance(inst.id)}
+                  disabled={cloningId === inst.id}
+                  variant="outline"
+                  className="text-xs font-semibold p-2 border-slate-300 dark:border-[#1E2E4A] text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                  title="Clone Draft Timetable"
+                >
+                  <Copy size={14} />
                 </Button>
                 <Button
                   onClick={() => handleDeleteInstance(inst.id)}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router";
 import {
   Card,
   CardContent,
@@ -13,6 +14,7 @@ import { useAppContext } from "../context/AppContext";
 
 export function SolverTelemetry() {
   const { activeTerm } = useAppContext();
+  const [searchParams] = useSearchParams();
   const [solverStatus, setSolverStatus] = useState<
     "idle" | "running" | "paused" | "completed" | "failed"
   >("idle");
@@ -45,12 +47,14 @@ export function SolverTelemetry() {
     setErrorMessage(null);
     setSolverStatus("running");
 
-    const termId = activeTerm?.id || "019f8887-0a97-73c5-9405-0886ceb75c46";
+    const termId = searchParams.get("termId") || activeTerm?.id || "";
+    const instanceId = searchParams.get("instanceId") || undefined;
 
     try {
       // 1. Create Solver Instance on C++ backend
       const createRes = await api.createSolverRun(termId, {
         max_generations: maxGenerations,
+        target_timetable_id: instanceId,
         instructor_preference_weight: weights.instructorPreference,
         cohort_gap_weight: weights.cohortGap,
         room_stability_weight: weights.roomStability,

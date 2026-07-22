@@ -117,6 +117,7 @@ export interface SolverConfigInput {
   instructor_preference_weight?: number;
   cohort_gap_weight?: number;
   room_stability_weight?: number;
+  target_timetable_id?: string | undefined;
 }
 
 export interface SolverProgressResponse {
@@ -337,6 +338,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         term_id: termId,
+        target_timetable_id: config?.target_timetable_id,
         config: {
           population_size: config?.population_size ?? 10,
           max_generations: config?.max_generations ?? 500,
@@ -400,6 +402,31 @@ export const api = {
       { termId },
     );
     return data.createTimetable;
+  },
+
+  async cloneTimetable(id: string): Promise<ApiTimetable> {
+    const data = await fetchGraphQL<{ cloneTimetable: ApiTimetable }>(
+      `
+      mutation($id: ID!) {
+        cloneTimetable(id: $id) {
+          id
+          termId
+          isActive
+          assignments {
+            id
+            cohortId
+            subjectId
+            instructorId
+            roomId
+            timeslotId
+            isPinned
+          }
+        }
+      }
+    `,
+      { id },
+    );
+    return data.cloneTimetable;
   },
 
   async deleteTimetable(id: string): Promise<boolean> {
