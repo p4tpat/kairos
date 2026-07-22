@@ -78,7 +78,13 @@ export function AdminDashboard() {
             </div>
 
             <Button
-              onClick={() => navigate("/dashboard?tab=sections")}
+              onClick={() =>
+                navigate(
+                  `/dashboard?tab=instances&termId=${encodeURIComponent(
+                    activeTerm.id,
+                  )}&term=${encodeURIComponent(activeTerm.name)}`,
+                )
+              }
               className="bg-[#155DFC] hover:bg-blue-600 text-white font-semibold gap-2 text-sm px-5 py-2.5 rounded-xl shadow-lg shrink-0"
             >
               <span>Manage Term Instances</span>
@@ -126,7 +132,14 @@ export function AdminDashboard() {
                     return (
                       <tr
                         key={term.id}
-                        className={`transition-colors hover:bg-slate-50 dark:hover:bg-[#0B1220]/50 ${
+                        onClick={() =>
+                          navigate(
+                            `/dashboard?tab=instances&termId=${encodeURIComponent(
+                              term.id,
+                            )}&term=${encodeURIComponent(term.name)}`,
+                          )
+                        }
+                        className={`cursor-pointer transition-colors hover:bg-slate-100 dark:hover:bg-[#0B1220] ${
                           isLatest ? "bg-blue-50/40 dark:bg-[#0B1220]/70" : ""
                         }`}
                       >

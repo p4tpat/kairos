@@ -23,8 +23,10 @@ import {
   UserCheck,
   Check,
   Users,
+  Ban,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { useSearchParams } from "react-router";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 const SLOTS = [
@@ -44,12 +46,17 @@ export function InstructorsList() {
     toggleInstructorAvailability,
   } = useAppContext();
 
+  const [searchParams] = useSearchParams();
+  const currentTab = searchParams.get("tab") || "instructors";
+  const termName = searchParams.get("term") || "2026-Fall";
+  const isPerTermMode = currentTab === "instructor-availability";
+
   const [selectedInstructor, setSelectedInstructor] =
     useState<Instructor | null>(instructors[0] || null);
 
   // Search and Filter State
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterType, setFilterType] = useState("All");
+  const [filterType, setFilterType] = useState<string>("All");
 
   // Subject assignment dialog search & filter state
   const [subjectSearch, setSubjectSearch] = useState("");
@@ -65,10 +72,11 @@ export function InstructorsList() {
     name: "",
     email: "",
     type: "Full-time" as "Full-time" | "Part-time",
-    category: "General Education" as
+    category: "Specialized Education" as
       | "General Education"
       | "Specialized Education",
-    availability: {} as Record<string, boolean>,
+    subjectIds: [] as string[],
+    preferencesFilled: false,
   });
 
   // Delete Confirmation Modal State
@@ -86,8 +94,9 @@ export function InstructorsList() {
       name: "",
       email: "",
       type: "Full-time",
-      category: "General Education",
-      availability: {},
+      category: "Specialized Education",
+      subjectIds: [],
+      preferencesFilled: false,
     });
     setIsInstructorDialogOpen(true);
   };
@@ -95,14 +104,7 @@ export function InstructorsList() {
   const openEditInstructor = (fac: Instructor, e: React.MouseEvent) => {
     e.stopPropagation();
     setInstructorModalMode("edit");
-    setInstructorForm({
-      id: fac.id,
-      name: fac.name,
-      email: fac.email,
-      type: fac.type,
-      category: fac.category,
-      availability: fac.availability || {},
-    });
+    setInstructorForm(fac);
     setIsInstructorDialogOpen(true);
   };
 
@@ -121,12 +123,8 @@ export function InstructorsList() {
           email: instructorForm.email,
           type: instructorForm.type,
           category: instructorForm.category,
-          subjectIds: [],
-          availability:
-            instructorForm.type === "Part-time"
-              ? instructorForm.availability
-              : {},
-          preferencesFilled: false,
+          subjectIds: instructorForm.subjectIds,
+          preferencesFilled: instructorForm.preferencesFilled,
         });
       } else {
         updateInstructor(instructorForm.id, {
@@ -134,26 +132,19 @@ export function InstructorsList() {
           email: instructorForm.email,
           type: instructorForm.type,
           category: instructorForm.category,
-          availability:
-            instructorForm.type === "Part-time"
-              ? instructorForm.availability
-              : {},
         });
-        if (selectedInstructor?.id === instructorForm.id) {
-          setSelectedInstructor({
-            ...selectedInstructor,
-            name: instructorForm.name,
-            email: instructorForm.email,
-            type: instructorForm.type,
-            category: instructorForm.category,
-            availability:
-              instructorForm.type === "Part-time"
-                ? instructorForm.availability
-                : {},
-          });
-        }
       }
       setIsInstructorDialogOpen(false);
+    }
+  };
+
+  const handleDeleteInstructorConfirm = () => {
+    if (instructorToDelete) {
+      deleteInstructor(instructorToDelete.id);
+      if (selectedInstructor?.id === instructorToDelete.id) {
+        setSelectedInstructor(null);
+      }
+      setIsDeleteInstructorOpen(false);
     }
   };
 
@@ -172,16 +163,6 @@ export function InstructorsList() {
           },
         };
       });
-    }
-  };
-
-  const handleDeleteInstructorConfirm = () => {
-    if (instructorToDelete) {
-      deleteInstructor(instructorToDelete.id);
-      if (selectedInstructor?.id === instructorToDelete.id) {
-        setSelectedInstructor(null);
-      }
-      setIsDeleteInstructorOpen(false);
     }
   };
 
@@ -211,12 +192,14 @@ export function InstructorsList() {
     }
   }
 
-  const instructorSubjects = selectedInstructor
-    ? subjects.filter((s) => selectedInstructor.subjectIds.includes(s.id))
+  const activeInstructor = selectedInstructor || filteredInstructors[0] || null;
+
+  const instructorSubjects = activeInstructor
+    ? subjects.filter((s) => activeInstructor.subjectIds.includes(s.id))
     : [];
 
-  let unassignedSubjects = selectedInstructor
-    ? subjects.filter((s) => !selectedInstructor.subjectIds.includes(s.id))
+  let unassignedSubjects = activeInstructor
+    ? subjects.filter((s) => !activeInstructor.subjectIds.includes(s.id))
     : [];
 
   if (subjectSearch) {
@@ -234,22 +217,34 @@ export function InstructorsList() {
 
   return (
     <div className="space-y-6 h-full flex flex-col">
-      <div className="flex justify-between items-center pb-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-[#1E2E4A]">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Instructors &amp; Availability
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              {isPerTermMode
+                ? "Instructor Availability & Schedule Preferences"
+                : "Instructors & Faculty Roster"}
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200 dark:border-blue-800/40">
+              {isPerTermMode
+                ? `Stage 2: ${termName}`
+                : "Stage 1: Institutional Master Data"}
+            </span>
+          </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Manage instructor profiles, teaching subject assignments, and
-            availability slots.
+            {isPerTermMode
+              ? `Manage faculty unavailabilities and schedule preferences for active term ${termName}.`
+              : "Institutional Level: Master faculty roster, employment types, and qualified teaching subject matrix."}
           </p>
         </div>
-        <Button
-          onClick={openAddInstructor}
-          className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-sm gap-2"
-        >
-          <Plus size={16} /> Add Instructor
-        </Button>
+        {!isPerTermMode && (
+          <Button
+            onClick={openAddInstructor}
+            className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-sm gap-2"
+          >
+            <Plus size={16} /> Add Instructor
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-col md:flex-row gap-4 items-center">
@@ -289,7 +284,7 @@ export function InstructorsList() {
             Instructor Roster
           </div>
           {filteredInstructors.map((fac) => {
-            const isSelected = selectedInstructor?.id === fac.id;
+            const isSelected = activeInstructor?.id === fac.id;
             return (
               <div
                 key={fac.id}
@@ -374,145 +369,165 @@ export function InstructorsList() {
           )}
         </div>
 
-        {/* Instructor Details & Subject Assignments */}
+        {/* Instructor Details & Subject Assignments / Availability */}
         <div className="w-full md:w-2/3 flex flex-col gap-6">
-          {selectedInstructor ? (
+          {activeInstructor ? (
             <>
-              <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
-                <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-                  <div>
-                    <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
-                      {selectedInstructor.name}'s Qualified Subjects
-                    </CardTitle>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {selectedInstructor.email} • {selectedInstructor.type} (
-                      {selectedInstructor.category})
-                    </p>
-                  </div>
-                  <Dialog
-                    open={isSubjectDialogOpen}
-                    onOpenChange={setIsSubjectDialogOpen}
-                  >
-                    <DialogTrigger asChild>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        className="bg-[#155DFC] hover:bg-blue-600 text-white text-xs gap-1.5"
-                      >
-                        <Plus size={15} /> Assign Subject
-                      </Button>
-                    </DialogTrigger>
-                    <DialogContent
-                      title={`Assign Subject to ${selectedInstructor.name}`}
-                      className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] max-w-md"
-                    >
-                      <div className="space-y-4 pt-2">
-                        <div className="flex items-center gap-2">
-                          <div className="relative flex-1">
-                            <Search
-                              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                              size={14}
-                            />
-                            <Input
-                              placeholder="Search subject..."
-                              className="pl-9 text-xs"
-                              value={subjectSearch}
-                              onChange={(e) => setSubjectSearch(e.target.value)}
-                            />
-                          </div>
-                          <select
-                            className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
-                            value={subjectFilter}
-                            onChange={(e) => setSubjectFilter(e.target.value)}
-                          >
-                            <option value="All">All</option>
-                            <option value="General Education">Gen Ed</option>
-                            <option value="Specialized Education">
-                              Spec Ed
-                            </option>
-                          </select>
-                        </div>
-                        <div className="max-h-64 overflow-y-auto space-y-2 border border-slate-200 dark:border-[#1E2E4A] rounded-xl p-2 bg-slate-50 dark:bg-[#0B1220]">
-                          {unassignedSubjects.length === 0 ? (
-                            <div className="p-4 text-center text-xs text-slate-400">
-                              No unassigned subjects found.
-                            </div>
-                          ) : (
-                            unassignedSubjects.map((sub) => (
-                              <div
-                                key={sub.id}
-                                className="flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] hover:border-[#155DFC]"
-                              >
-                                <div>
-                                  <div className="font-bold text-xs text-slate-900 dark:text-slate-100">
-                                    {sub.code} - {sub.name}
-                                  </div>
-                                  <div className="text-[10px] text-slate-500">
-                                    {sub.category} • {sub.units} Units
-                                  </div>
-                                </div>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => handleAssignSubject(sub.id)}
-                                  className="text-xs h-7 px-2.5"
-                                >
-                                  Assign
-                                </Button>
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      </div>
-                    </DialogContent>
-                  </Dialog>
-                </CardHeader>
-                <CardContent className="p-6 space-y-3">
-                  <div className="grid gap-3">
-                    {instructorSubjects.map((sub) => (
-                      <div
-                        key={sub.id}
-                        className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
-                      >
-                        <div>
-                          <div className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                            {sub.code}
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                              {sub.category}
-                            </span>
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            {sub.name} • {sub.units} Units
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    {instructorSubjects.length === 0 && (
-                      <div className="text-center py-8 text-slate-400 dark:text-slate-500">
-                        <UserCheck
-                          className="mx-auto mb-2 opacity-30"
-                          size={32}
-                        />
-                        <p className="text-xs">
-                          No teaching subjects assigned yet.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Part-Time Availability Grid */}
-              {selectedInstructor.type === "Part-time" ? (
+              {!isPerTermMode ? (
+                /* STAGE 1: MASTER QUALIFIED SUBJECTS ASSIGNMENT CARD */
                 <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
-                  <CardHeader className="border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-                    <CardTitle className="text-slate-900 dark:text-slate-100 text-base">
-                      Part-Time Availability Grid
-                    </CardTitle>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Configure specific workday timeslots when this part-time
-                      instructor is available to teach.
-                    </p>
+                  <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+                    <div>
+                      <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
+                        {activeInstructor.name}'s Qualified Subjects
+                      </CardTitle>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {activeInstructor.email} • {activeInstructor.type} (
+                        {activeInstructor.category})
+                      </p>
+                    </div>
+                    <Dialog
+                      open={isSubjectDialogOpen}
+                      onOpenChange={setIsSubjectDialogOpen}
+                    >
+                      <DialogTrigger asChild>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="bg-[#155DFC] hover:bg-blue-600 text-white text-xs gap-1.5"
+                        >
+                          <Plus size={15} /> Assign Subject
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent
+                        title={`Assign Subject to ${activeInstructor.name}`}
+                        className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] max-w-md"
+                      >
+                        <div className="space-y-4 pt-2">
+                          <div className="flex items-center gap-2">
+                            <div className="relative flex-1">
+                              <Search
+                                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                size={14}
+                              />
+                              <Input
+                                placeholder="Search subject..."
+                                className="pl-9 text-xs"
+                                value={subjectSearch}
+                                onChange={(e) =>
+                                  setSubjectSearch(e.target.value)
+                                }
+                              />
+                            </div>
+                            <select
+                              className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
+                              value={subjectFilter}
+                              onChange={(e) => setSubjectFilter(e.target.value)}
+                            >
+                              <option value="All">All</option>
+                              <option value="General Education">Gen Ed</option>
+                              <option value="Specialized Education">
+                                Spec Ed
+                              </option>
+                            </select>
+                          </div>
+                          <div className="max-h-64 overflow-y-auto space-y-2 border border-slate-200 dark:border-[#1E2E4A] rounded-xl p-2 bg-slate-50 dark:bg-[#0B1220]">
+                            {unassignedSubjects.length === 0 ? (
+                              <div className="p-4 text-center text-xs text-slate-400">
+                                No unassigned subjects found.
+                              </div>
+                            ) : (
+                              unassignedSubjects.map((sub) => (
+                                <div
+                                  key={sub.id}
+                                  className="flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] hover:border-[#155DFC]"
+                                >
+                                  <div>
+                                    <div className="font-bold text-xs text-slate-900 dark:text-slate-100">
+                                      {sub.code} - {sub.name}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500">
+                                      {sub.category} • {sub.units} Units
+                                    </div>
+                                  </div>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => handleAssignSubject(sub.id)}
+                                    className="text-xs h-7 px-2.5"
+                                  >
+                                    Assign
+                                  </Button>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
+                  </CardHeader>
+                  <CardContent className="flex-1 overflow-y-auto p-6 space-y-3">
+                    <div className="grid gap-3">
+                      {instructorSubjects.map((sub) => (
+                        <div
+                          key={sub.id}
+                          className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
+                        >
+                          <div>
+                            <div className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                              {sub.code}
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                {sub.category}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                              {sub.name} • {sub.units} Units
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                      {instructorSubjects.length === 0 && (
+                        <div className="text-center py-8 text-slate-400 dark:text-slate-500">
+                          <UserCheck
+                            className="mx-auto mb-2 opacity-30"
+                            size={32}
+                          />
+                          <p className="text-xs">
+                            No teaching subjects assigned yet.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                /* STAGE 2: PER-TERM INSTRUCTOR AVAILABILITY MATRIX */
+                <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
+                  <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <CardTitle className="text-slate-900 dark:text-slate-100 text-base">
+                          {activeInstructor.name}'s Term Availability Matrix (
+                          {termName})
+                        </CardTitle>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800/50">
+                          Term Overrides
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Click timeslots to toggle BLOCKED unavailabilities for
+                        term {termName}. Unmarked slots are available by
+                        default.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-medium text-[11px]">
+                        <Check size={12} /> Available (Default)
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-medium text-[11px]">
+                        <Ban size={12} /> Blocked
+                      </span>
+                    </div>
                   </CardHeader>
                   <CardContent className="p-6">
                     <div className="overflow-x-auto">
@@ -536,23 +551,30 @@ export function InstructorsList() {
                             </div>
                             {DAYS.map((day) => {
                               const slotKey = `${day}-${slot.id}`;
-                              const isAvailable =
-                                (selectedInstructor.availability || {})[
-                                  slotKey
-                                ];
+                              const isBlocked =
+                                (activeInstructor.availability || {})[slotKey];
                               return (
                                 <div
                                   key={slotKey}
                                   onClick={() =>
                                     handleToggleInstructorSlot(day, slot.id)
                                   }
-                                  className={`h-10 rounded-xl border cursor-pointer transition-all flex items-center justify-center ${
-                                    isAvailable
-                                      ? "bg-emerald-100 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-400 shadow-sm"
-                                      : "bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] hover:bg-slate-100 dark:hover:bg-[#1E2E4A]/60"
+                                  className={`h-10 rounded-xl border cursor-pointer transition-all flex items-center justify-center gap-1 text-[11px] font-medium ${
+                                    isBlocked
+                                      ? "bg-rose-500/15 dark:bg-rose-950/70 border-rose-500/50 text-rose-700 dark:text-rose-400 font-bold shadow-sm"
+                                      : "bg-emerald-500/10 dark:bg-emerald-950/30 border-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20"
                                   }`}
                                 >
-                                  {isAvailable && <Check size={16} />}
+                                  {isBlocked ? (
+                                    <>
+                                      <Ban size={14} /> <span>Blocked</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Check size={14} className="opacity-70" />{" "}
+                                      <span>Available</span>
+                                    </>
+                                  )}
                                 </div>
                               );
                             })}
@@ -561,13 +583,6 @@ export function InstructorsList() {
                       </div>
                     </div>
                   </CardContent>
-                </Card>
-              ) : (
-                <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden p-6 text-center text-slate-500 dark:text-slate-400">
-                  <p className="text-xs font-medium">
-                    Full-time instructors are available for all standard workday
-                    timeslots by institutional policy.
-                  </p>
                 </Card>
               )}
             </>

@@ -17,6 +17,8 @@ import {
   X,
   LogOut,
   Settings,
+  Grid,
+  Activity,
 } from "lucide-react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -48,9 +50,40 @@ export function Layout() {
     );
   }
 
-  const currentTab = new URLSearchParams(location.search).get("tab") || "terms";
+  const searchParams = new URLSearchParams(location.search);
+  const currentTab = searchParams.get("tab") || "terms";
+  const selectedTermId = searchParams.get("termId") || activeTerm?.id || "";
+  const selectedTermName =
+    searchParams.get("term") || activeTerm?.name || "2026-Fall";
+  const selectedInstanceId = searchParams.get("instanceId") || "inst-1";
 
-  const adminNavItems = [
+  const termQuery = selectedTermId
+    ? `&termId=${encodeURIComponent(selectedTermId)}&term=${encodeURIComponent(
+        selectedTermName,
+      )}`
+    : `&term=${encodeURIComponent(selectedTermName)}`;
+
+  const instanceQuery = `${termQuery}&instanceId=${encodeURIComponent(
+    selectedInstanceId,
+  )}`;
+
+  let currentStage: "screen1" | "screen2" | "screen3" = "screen1";
+  if (
+    [
+      "instances",
+      "sections",
+      "room-blocked",
+      "instructor-availability",
+      "subject-adjustments",
+    ].includes(currentTab)
+  ) {
+    currentStage = "screen2";
+  } else if (["canvas", "telemetry", "weights", "rerun"].includes(currentTab)) {
+    currentStage = "screen3";
+  }
+
+  // Screen 1: Institutional Level Nav Items
+  const screen1NavItems = [
     {
       tab: "terms",
       path: "/dashboard?tab=terms",
@@ -81,11 +114,55 @@ export function Layout() {
       icon: Layers,
       label: "Modalities",
     },
+  ];
+
+  // Screen 2: Per-Term Level Nav Items
+  const screen2NavItems = [
+    {
+      tab: "instances",
+      path: `/dashboard?tab=instances${termQuery}`,
+      icon: Layers,
+      label: "Creation Instances",
+    },
     {
       tab: "sections",
-      path: "/dashboard?tab=sections",
+      path: `/dashboard?tab=sections${termQuery}`,
       icon: Users,
       label: "Cohorts & Students",
+    },
+    {
+      tab: "room-blocked",
+      path: `/dashboard?tab=room-blocked${termQuery}`,
+      icon: DoorOpen,
+      label: "Room Blocked Slots",
+    },
+    {
+      tab: "instructor-availability",
+      path: `/dashboard?tab=instructor-availability${termQuery}`,
+      icon: Users,
+      label: "Instructor Availability",
+    },
+    {
+      tab: "subject-adjustments",
+      path: `/dashboard?tab=subject-adjustments${termQuery}`,
+      icon: BookOpen,
+      label: "Subject Adjustments",
+    },
+  ];
+
+  // Screen 3: Timetable Canvas & Solver Nav Items
+  const screen3NavItems = [
+    {
+      tab: "canvas",
+      path: `/dashboard?tab=canvas${instanceQuery}`,
+      icon: Grid,
+      label: "Timetable Canvas",
+    },
+    {
+      tab: "telemetry",
+      path: `/dashboard?tab=telemetry${instanceQuery}`,
+      icon: Activity,
+      label: "Solver Telemetry",
     },
   ];
 
@@ -129,7 +206,7 @@ export function Layout() {
       {/* Vertical Sidebar (260px) */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 transform bg-white dark:bg-[#111A2E] border-r border-slate-200 dark:border-[#1E2E4A] transition-all duration-200 ease-in-out lg:relative lg:translate-x-0 flex flex-col justify-between",
+          "fixed inset-y-0 left-0 z-50 w-64 transform bg-white dark:bg-[#111A2E] border-r border-slate-200 dark:border-[#1E2E4A] transition-all duration-200 ease-in-out lg:relative lg:translate-x-0 flex flex-col justify-between overflow-y-auto",
           isMobileOpen ? "translate-x-0" : "-translate-x-full",
         )}
       >
@@ -149,32 +226,111 @@ export function Layout() {
             </button>
           </div>
 
-          {/* Navigation Links */}
-          <nav className="p-4 space-y-1">
+          {/* Navigation Links Grouped strictly by Active Screen Stage */}
+          <nav className="p-4 space-y-4">
             {userRole === "admin" ? (
               <>
-                <div className="px-3 py-2 text-[10px] font-bold text-slate-400 dark:text-slate-500 tracking-wider uppercase">
-                  Institutional Master
-                </div>
-                {adminNavItems.map((item) => {
-                  const isActive = currentTab === item.tab;
-                  return (
-                    <NavLink
-                      key={item.tab}
-                      to={item.path}
-                      onClick={() => setIsMobileOpen(false)}
-                      className={cn(
-                        "flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all",
-                        isActive
-                          ? "bg-[#155DFC] text-white shadow-md font-semibold"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#0B1220] dark:hover:text-slate-200",
-                      )}
+                {/* SCREEN 1: INSTITUTIONAL LEVEL SIDEBAR */}
+                {currentStage === "screen1" && (
+                  <div>
+                    <div className="px-3 py-1 text-[10px] font-extrabold text-[#155DFC] dark:text-[#38BDF8] tracking-wider uppercase">
+                      Institutional Scope
+                    </div>
+                    <div className="space-y-1 mt-2">
+                      {screen1NavItems.map((item) => {
+                        const isActive = currentTab === item.tab;
+                        return (
+                          <NavLink
+                            key={item.tab}
+                            to={item.path}
+                            onClick={() => setIsMobileOpen(false)}
+                            className={cn(
+                              "flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all",
+                              isActive
+                                ? "bg-[#155DFC] text-white shadow-md font-semibold"
+                                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#0B1220] dark:hover:text-slate-200",
+                            )}
+                          >
+                            <item.icon size={16} />
+                            {item.label}
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* SCREEN 2: PER-TERM DATA SIDEBAR */}
+                {currentStage === "screen2" && (
+                  <div>
+                    <button
+                      onClick={() => navigate("/dashboard?tab=terms")}
+                      className="w-full flex items-center gap-1.5 px-3 py-1.5 mb-2 text-xs font-bold text-[#155DFC] dark:text-[#38BDF8] hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
                     >
-                      <item.icon size={16} />
-                      {item.label}
-                    </NavLink>
-                  );
-                })}
+                      <span>← Back to Terms</span>
+                    </button>
+                    <div className="px-3 py-1 text-[10px] font-extrabold text-slate-400 dark:text-slate-500 tracking-wider uppercase">
+                      Per-Term ({activeTerm?.name || "2026-Fall"})
+                    </div>
+                    <div className="space-y-1 mt-2">
+                      {screen2NavItems.map((item) => {
+                        const isActive = currentTab === item.tab;
+                        return (
+                          <NavLink
+                            key={item.tab}
+                            to={item.path}
+                            onClick={() => setIsMobileOpen(false)}
+                            className={cn(
+                              "flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all",
+                              isActive
+                                ? "bg-[#155DFC] text-white shadow-md font-semibold"
+                                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#0B1220] dark:hover:text-slate-200",
+                            )}
+                          >
+                            <item.icon size={16} />
+                            {item.label}
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* SCREEN 3: TIMETABLE & SOLVER SIDEBAR */}
+                {currentStage === "screen3" && (
+                  <div>
+                    <button
+                      onClick={() => navigate("/dashboard?tab=instances")}
+                      className="w-full flex items-center gap-1.5 px-3 py-1.5 mb-2 text-xs font-bold text-[#155DFC] dark:text-[#38BDF8] hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
+                    >
+                      <span>← Back to Term Instances</span>
+                    </button>
+                    <div className="px-3 py-1 text-[10px] font-extrabold text-slate-400 dark:text-slate-500 tracking-wider uppercase">
+                      Draft Timetable Scope
+                    </div>
+                    <div className="space-y-1 mt-2">
+                      {screen3NavItems.map((item) => {
+                        const isActive = currentTab === item.tab;
+                        return (
+                          <NavLink
+                            key={item.tab}
+                            to={item.path}
+                            onClick={() => setIsMobileOpen(false)}
+                            className={cn(
+                              "flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-all",
+                              isActive
+                                ? "bg-[#155DFC] text-white shadow-md font-semibold"
+                                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#0B1220] dark:hover:text-slate-200",
+                            )}
+                          >
+                            <item.icon size={16} />
+                            {item.label}
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
               userNavItems.map((item) => {

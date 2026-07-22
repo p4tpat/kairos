@@ -23,6 +23,7 @@ export type Subject = {
   isLab: boolean;
   units: number;
   category: "General Education" | "Specialized Education";
+  cohortIds?: string[];
 };
 
 export type Section = {
@@ -279,20 +280,20 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         }
 
         if (fetchedSubjects.length > 0) {
-          setSubjects((prev) => {
-            const mapped = fetchedSubjects.map((s, idx) => ({
+          setSubjects(
+            fetchedSubjects.map((s, idx) => ({
               id: s.id,
               name: s.description || s.code,
               code: s.code,
-              sectionId: prev[idx % prev.length]?.sectionId || "sec1",
-              isLab: s.code.toLowerCase().includes("lab") || s.units > 3,
+              sectionId: "sec1",
+              isLab:
+                s.code.toLowerCase().includes("lab") || s.code.endsWith("L"),
               units: s.units,
               category: (idx % 2 === 0
                 ? "General Education"
                 : "Specialized Education") as any,
-            }));
-            return mapped.length > 0 ? mapped : prev;
-          });
+            })),
+          );
         }
 
         if (fetchedInstructors.length > 0) {
@@ -306,18 +307,52 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
               type:
                 f.employmentType === "PART_TIME" ? "Part-time" : "Full-time",
               category: "Specialized Education",
-              subjectIds: [],
+              subjectIds: f.subjectIds || [],
               preferencesFilled: false,
+            })),
+          );
+        }
+
+        if (fetchedTerms.length > 0) {
+          setTerms(
+            fetchedTerms.map((t, idx) => ({
+              id: t.id,
+              name: t.name,
+              startDate: t.startDate,
+              endDate: t.endDate,
+              isActive: idx === 0,
+              instancesCount: 3,
+              status: idx === 0 ? "Published" : "Draft",
             })),
           );
         }
 
         const termIdToUse =
           fetchedTerms.length > 0 ? fetchedTerms[0]!.id : "term-1";
-        const [fetchedStudents, fetchedCohorts] = await Promise.all([
+        const [
+          fetchedStudents,
+          fetchedCohorts,
+          fetchedAssignments,
+          fetchedEnrollments,
+        ] = await Promise.all([
           api.getStudents(termIdToUse).catch(() => []),
           api.getCohorts(termIdToUse).catch(() => []),
+          api.getCohortAssignments(termIdToUse).catch(() => []),
+          api.getCohortEnrollments(termIdToUse).catch(() => []),
         ]);
+
+        const assignmentMap = new Map(
+          fetchedAssignments.map((a) => [a.studentId, a.cohortId]),
+        );
+
+        const subjectCohortMap = new Map<string, string[]>();
+        for (const e of fetchedEnrollments) {
+          const existing = subjectCohortMap.get(e.subjectId) || [];
+          if (!existing.includes(e.cohortId)) {
+            existing.push(e.cohortId);
+          }
+          subjectCohortMap.set(e.subjectId, existing);
+        }
 
         if (fetchedStudents.length > 0) {
           setStudents(
@@ -326,21 +361,38 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
               name: `${s.firstName} ${s.lastName}`,
               email: s.email,
               sectionId:
-                fetchedCohorts[idx % fetchedCohorts.length]?.id || "sec1",
+                assignmentMap.get(s.id) ||
+                fetchedCohorts[idx % fetchedCohorts.length]?.id ||
+                "sec1",
               preferencesFilled: false,
             })),
           );
         }
 
         if (fetchedCohorts.length > 0) {
-          setSections(
-            fetchedCohorts.map((c, idx) => ({
-              id: c.id,
-              name: c.code,
-              yearLevel: `${(idx % 4) + 1}st Year`,
-              course: "BS Computer Science",
-            })),
-          );
+          const loadedSections = fetchedCohorts.map((c, idx) => ({
+            id: c.id,
+            name: c.code,
+            yearLevel: `${(idx % 4) + 1}st Year`,
+            course: "BS Computer Science",
+          }));
+          setSections(loadedSections);
+
+          if (fetchedSubjects.length > 0) {
+            setSubjects((prevSubjects) =>
+              prevSubjects.map((sub, idx) => {
+                const mappedCohorts = subjectCohortMap.get(sub.id) || [];
+                return {
+                  ...sub,
+                  cohortIds: mappedCohorts,
+                  sectionId:
+                    mappedCohorts[0] ||
+                    loadedSections[idx % loadedSections.length]?.id ||
+                    sub.sectionId,
+                };
+              }),
+            );
+          }
         }
       } catch (e) {
         console.error("Backend API connection error:", e);

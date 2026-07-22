@@ -14,7 +14,6 @@ import {
 import { useAppContext, Section, Subject } from "../context/AppContext";
 import {
   Plus,
-  BookOpen,
   ChevronRight,
   Edit2,
   Trash2,
@@ -23,10 +22,18 @@ import {
   Filter,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { useSearchParams } from "react-router";
 
 export function Subjects() {
   const { sections, subjects, addSubject, updateSubject, deleteSubject } =
     useAppContext();
+  const [searchParams] = useSearchParams();
+  const currentTab = searchParams.get("tab") || "subjects";
+  const termName = searchParams.get("term") || "2026-Fall";
+
+  // Stage 1 vs Stage 2 Mode
+  const isPerTermMode = currentTab === "subject-adjustments";
+
   const [selectedSection, setSelectedSection] = useState<Section | null>(
     sections[0] || null,
   );
@@ -92,12 +99,13 @@ export function Subjects() {
 
   const handleSubjectSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (subjectForm.name && subjectForm.code && selectedSection) {
+    if (subjectForm.name && subjectForm.code) {
+      const activeSection = selectedSection || sections[0];
       if (subjectModalMode === "add") {
         addSubject({
           name: subjectForm.name,
           code: subjectForm.code,
-          sectionId: selectedSection.id,
+          sectionId: activeSection?.id || "sec1",
           isLab: subjectForm.isLab,
           units: Number(subjectForm.units),
           category: subjectForm.category,
@@ -123,238 +131,354 @@ export function Subjects() {
     }
   };
 
-  let sectionSubjects = selectedSection
-    ? subjects.filter((s) => s.sectionId === selectedSection.id)
-    : [];
+  const activeSection = selectedSection || sections[0] || null;
+
+  let displaySubjects = subjects;
+  if (isPerTermMode && activeSection) {
+    const matched = subjects.filter((s) => {
+      if (s.cohortIds && s.cohortIds.length > 0) {
+        return s.cohortIds.includes(activeSection.id);
+      }
+      return s.sectionId === activeSection.id;
+    });
+    if (matched.length > 0) {
+      displaySubjects = matched;
+    }
+  }
 
   if (searchQuery) {
     const q = searchQuery.toLowerCase();
-    sectionSubjects = sectionSubjects.filter(
+    displaySubjects = displaySubjects.filter(
       (s) =>
         s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q),
     );
   }
 
   if (categoryFilter !== "All") {
-    sectionSubjects = sectionSubjects.filter(
+    displaySubjects = displaySubjects.filter(
       (s) => s.category === categoryFilter,
     );
   }
 
   return (
     <div className="space-y-6 h-full flex flex-col">
-      <div className="flex justify-between items-center pb-2">
+      {/* Page Header Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-[#1E2E4A]">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Curriculum &amp; Subjects
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              {isPerTermMode
+                ? "Per-Term Subject Adjustments"
+                : "Curriculum & Master Subjects Catalog"}
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200 dark:border-blue-800/40">
+              {isPerTermMode
+                ? `Stage 2: ${termName}`
+                : "Stage 1: Institutional Master Data"}
+            </span>
+          </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Manage subject offerings mapped to student cohorts.
+            {isPerTermMode
+              ? `Review and adjust enrolled subject offerings per student cohort for term ${termName}.`
+              : "Institutional Level: Master course catalog listing all degree program subjects, unit credits, and modalities."}
           </p>
         </div>
+
+        {!isPerTermMode && (
+          <Button
+            variant="primary"
+            onClick={openAddSubject}
+            className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5 shadow-md"
+          >
+            <Plus size={15} /> Add Master Subject
+          </Button>
+        )}
       </div>
 
-      <div className="flex flex-col md:flex-row gap-6 flex-1 min-h-0">
-        {/* Sections List */}
-        <div className="w-full md:w-1/3 flex flex-col overflow-y-auto pr-2 gap-3 space-y-1">
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
-            Student Cohorts
-          </div>
-          {sections.map((section) => {
-            const isSelected = selectedSection?.id === section.id;
-            return (
-              <div
-                key={section.id}
-                className={`group p-4 rounded-xl border cursor-pointer transition-all relative ${
-                  isSelected
-                    ? "border-2 border-[#155DFC] bg-blue-50/60 dark:bg-[#0B1220] shadow-md"
-                    : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
-                }`}
-                onClick={() => setSelectedSection(section)}
-              >
-                <div className="flex justify-between items-center">
-                  <div>
-                    <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                      {section.name}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {section.yearLevel}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <ChevronRight
-                      className={
-                        isSelected
-                          ? "text-[#155DFC] dark:text-[#38BDF8]"
-                          : "text-slate-400"
-                      }
-                      size={18}
-                    />
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-          {sections.length === 0 && (
-            <div className="text-center py-8 text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#1E2E4A] rounded-xl bg-white dark:bg-[#111A2E]">
-              No sections available. Please create sections first.
+      {isPerTermMode ? (
+        /* STAGE 2: PER-TERM COHORT SUBJECT ADJUSTMENTS VIEW */
+        <div className="flex flex-col md:flex-row gap-6 flex-1 min-h-0">
+          {/* Cohorts Selection List */}
+          <div className="w-full md:w-1/3 flex flex-col overflow-y-auto pr-2 gap-3 space-y-1">
+            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
+              Student Cohorts
             </div>
-          )}
-        </div>
-
-        {/* Subjects List */}
-        <div className="w-full md:w-2/3 flex flex-col">
-          {selectedSection ? (
-            <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
-              <CardHeader className="flex flex-col gap-4 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-                <div className="flex flex-row items-center justify-between">
-                  <div>
-                    <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
-                      {selectedSection.name} Subjects
-                    </CardTitle>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Manage subjects mapped to this cohort section.
-                    </p>
-                  </div>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={openAddSubject}
-                    className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5"
-                  >
-                    <Plus size={15} /> Add Subject
-                  </Button>
-                </div>
-
-                {/* Search and Filter */}
-                <div className="flex flex-col sm:flex-row items-center gap-3">
-                  <div className="relative flex-1 w-full">
-                    <Search
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                      size={16}
-                    />
-                    <Input
-                      placeholder="Search subjects..."
-                      className="pl-9 bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm text-slate-900 dark:text-slate-100"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
-                    <Filter className="text-slate-400" size={16} />
-                    <select
-                      className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                    >
-                      <option value="All">All Categories</option>
-                      <option value="General Education">
-                        General Education
-                      </option>
-                      <option value="Specialized Education">
-                        Specialized Education
-                      </option>
-                    </select>
-                  </div>
-                </div>
-              </CardHeader>
-
-              <CardContent className="flex-1 overflow-y-auto p-6 space-y-3">
-                <div className="grid gap-3">
-                  {sectionSubjects.map((subject, index) => (
-                    <div
-                      key={subject.id}
-                      className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-all"
-                      onClick={() => openViewSubject(subject)}
-                    >
-                      <div className="flex items-center gap-4">
-                        <div className="h-9 w-9 rounded-lg bg-blue-100 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800/40 text-[#155DFC] dark:text-[#38BDF8] flex items-center justify-center font-bold text-xs shrink-0">
-                          {index + 1}
-                        </div>
-                        <div>
-                          <div className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                            {subject.code}
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                              {subject.category}
-                            </span>
-                            {subject.isLab && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/40">
-                                Laboratory
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                            {subject.name} • {subject.units} Units
-                          </div>
-                        </div>
-                      </div>
-
-                      <DropdownMenu.Root>
-                        <DropdownMenu.Trigger asChild>
-                          <button
-                            onClick={(e) => e.stopPropagation()}
-                            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#1E2E4A] focus:outline-none transition-colors"
-                          >
-                            <MoreVertical size={16} />
-                          </button>
-                        </DropdownMenu.Trigger>
-                        <DropdownMenu.Portal>
-                          <DropdownMenu.Content
-                            align="end"
-                            className="min-w-[160px] bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] rounded-xl shadow-xl p-1.5 z-50 text-xs"
-                          >
-                            <DropdownMenu.Item
-                              className="flex items-center px-3 py-2 outline-none cursor-pointer rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#0B1220]"
-                              onClick={(e) =>
-                                openEditSubject(subject, e as any)
-                              }
-                            >
-                              <Edit2
-                                size={14}
-                                className="mr-2 text-slate-400"
-                              />{" "}
-                              Edit Subject
-                            </DropdownMenu.Item>
-                            <DropdownMenu.Item
-                              className="flex items-center px-3 py-2 outline-none cursor-pointer rounded-lg text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
-                              onClick={(e) =>
-                                openDeleteSubject(subject, e as any)
-                              }
-                            >
-                              <Trash2 size={14} className="mr-2" /> Delete
-                              Subject
-                            </DropdownMenu.Item>
-                          </DropdownMenu.Content>
-                        </DropdownMenu.Portal>
-                      </DropdownMenu.Root>
-                    </div>
-                  ))}
-                  {sectionSubjects.length === 0 && (
-                    <div className="text-center py-12 text-slate-400 dark:text-slate-500">
-                      <BookOpen className="mx-auto mb-3 opacity-30" size={36} />
-                      <p className="text-sm font-medium">
-                        No subjects found for this cohort.
+            {sections.map((section) => {
+              const isSelected = activeSection?.id === section.id;
+              return (
+                <div
+                  key={section.id}
+                  className={`group p-4 rounded-xl border cursor-pointer transition-all relative ${
+                    isSelected
+                      ? "border-2 border-[#155DFC] bg-blue-50/60 dark:bg-[#0B1220] shadow-md"
+                      : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
+                  }`}
+                  onClick={() => setSelectedSection(section)}
+                >
+                  <div className="flex justify-between items-center">
+                    <div>
+                      <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                        {section.name}
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {section.yearLevel}
                       </p>
                     </div>
-                  )}
+
+                    <div className="flex items-center gap-1">
+                      <ChevronRight
+                        className={
+                          isSelected
+                            ? "text-[#155DFC] dark:text-[#38BDF8]"
+                            : "text-slate-400"
+                        }
+                        size={18}
+                      />
+                    </div>
+                  </div>
                 </div>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="flex-1 border-2 border-dashed border-slate-200 dark:border-[#1E2E4A] bg-white/40 dark:bg-[#111A2E]/40 rounded-2xl flex flex-col items-center justify-center p-8 text-center text-slate-400 dark:text-slate-500">
-              <BookOpen size={48} className="opacity-30 mb-3 text-[#155DFC]" />
-              <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                Select a Cohort Section
-              </p>
-              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-xs">
-                Choose a student section from the left list to manage its mapped
-                subjects.
-              </p>
-            </div>
-          )}
+              );
+            })}
+          </div>
+
+          {/* Per-Term Subjects List for Selected Cohort */}
+          <div className="w-full md:w-2/3 flex flex-col">
+            {activeSection && (
+              <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
+                <CardHeader className="flex flex-col gap-4 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+                  <div className="flex flex-row items-center justify-between">
+                    <div>
+                      <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
+                        {activeSection.name} Subjects ({termName})
+                      </CardTitle>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Active term subject offerings mapped to{" "}
+                        {activeSection.name}.
+                      </p>
+                    </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={openAddSubject}
+                      className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5"
+                    >
+                      <Plus size={15} /> Add Subject Adjustment
+                    </Button>
+                  </div>
+
+                  {/* Search and Filter */}
+                  <div className="flex flex-col sm:flex-row items-center gap-3">
+                    <div className="relative flex-1 w-full">
+                      <Search
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                        size={16}
+                      />
+                      <Input
+                        placeholder="Search cohort subjects..."
+                        className="pl-9 bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm text-slate-900 dark:text-slate-100"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      <Filter className="text-slate-400" size={16} />
+                      <select
+                        className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                        value={categoryFilter}
+                        onChange={(e) => setCategoryFilter(e.target.value)}
+                      >
+                        <option value="All">All Categories</option>
+                        <option value="General Education">
+                          General Education
+                        </option>
+                        <option value="Specialized Education">
+                          Specialized Education
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="flex-1 overflow-y-auto p-6 space-y-3">
+                  <div className="grid gap-3">
+                    {displaySubjects.map((subject, index) => (
+                      <div
+                        key={subject.id}
+                        className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-all"
+                        onClick={() => openViewSubject(subject)}
+                      >
+                        <div className="flex items-center gap-4">
+                          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs">
+                            {index + 1}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                                {subject.code}
+                              </span>
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300">
+                                {subject.category}
+                              </span>
+                              {subject.isLab && (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30">
+                                  Laboratory
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                              {subject.name} • {subject.units} Units
+                            </p>
+                          </div>
+                        </div>
+
+                        <DropdownMenu.Root>
+                          <DropdownMenu.Trigger asChild>
+                            <button
+                              className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-[#1E2E4A] transition-colors"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreVertical size={16} />
+                            </button>
+                          </DropdownMenu.Trigger>
+
+                          <DropdownMenu.Portal>
+                            <DropdownMenu.Content
+                              className="z-50 min-w-[8rem] overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-slate-950 shadow-xl dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-50"
+                              sideOffset={5}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <DropdownMenu.Item
+                                className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-700 outline-none hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-[#0B1220]"
+                                onClick={(e) => openEditSubject(subject, e)}
+                              >
+                                <Edit2 size={14} /> Edit
+                              </DropdownMenu.Item>
+                              <DropdownMenu.Item
+                                className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-600 outline-none hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                                onClick={(e) => openDeleteSubject(subject, e)}
+                              >
+                                <Trash2 size={14} /> Remove
+                              </DropdownMenu.Item>
+                            </DropdownMenu.Content>
+                          </DropdownMenu.Portal>
+                        </DropdownMenu.Root>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        /* STAGE 1: INSTITUTIONAL MASTER SUBJECT CATALOG VIEW */
+        <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
+          <CardHeader className="flex flex-col gap-4 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
+                  Master Curriculum Catalog ({displaySubjects.length} Courses)
+                </CardTitle>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Institutional Master Subject List used across all degree
+                  programs and terms.
+                </p>
+              </div>
+              {/* Search and Category Filter */}
+              <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-64">
+                  <Search
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    size={16}
+                  />
+                  <Input
+                    placeholder="Search master catalog..."
+                    className="pl-9 bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm text-slate-900 dark:text-slate-100"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+                <select
+                  className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                >
+                  <option value="All">All Categories</option>
+                  <option value="General Education">General Education</option>
+                  <option value="Specialized Education">
+                    Specialized Education
+                  </option>
+                </select>
+              </div>
+            </div>
+          </CardHeader>
+
+          <CardContent className="flex-1 overflow-y-auto p-6 space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {displaySubjects.map((subject) => (
+                <div
+                  key={subject.id}
+                  className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-all"
+                  onClick={() => openViewSubject(subject)}
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs">
+                      {subject.code}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                          {subject.name}
+                        </span>
+                        {subject.isLab && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30">
+                            Laboratory
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {subject.units} Unit Credits • {subject.category}
+                      </p>
+                    </div>
+                  </div>
+
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger asChild>
+                      <button
+                        className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-[#1E2E4A] transition-colors"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <MoreVertical size={16} />
+                      </button>
+                    </DropdownMenu.Trigger>
+
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content
+                        className="z-50 min-w-[8rem] overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-slate-950 shadow-xl dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-50"
+                        sideOffset={5}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <DropdownMenu.Item
+                          className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-700 outline-none hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-[#0B1220]"
+                          onClick={(e) => openEditSubject(subject, e)}
+                        >
+                          <Edit2 size={14} /> Edit Master Course
+                        </DropdownMenu.Item>
+                        <DropdownMenu.Item
+                          className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-600 outline-none hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                          onClick={(e) => openDeleteSubject(subject, e)}
+                        >
+                          <Trash2 size={14} /> Remove Course
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Add / Edit Subject Modal */}
       <Dialog open={isSubjectDialogOpen} onOpenChange={setIsSubjectDialogOpen}>

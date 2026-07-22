@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 
+import { useSearchParams } from "react-router";
+
 export function Sections() {
   const {
     sections,
@@ -38,6 +40,9 @@ export function Sections() {
     deleteStudent,
     addCourse,
   } = useAppContext();
+
+  const [searchParams] = useSearchParams();
+  const termName = searchParams.get("term") || "2026-Fall";
 
   const [selectedSection, setSelectedSection] = useState<Section | null>(
     sections[0] || null,
@@ -172,12 +177,12 @@ export function Sections() {
 
   const handleStudentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (studentForm.name && studentForm.email && selectedSection) {
+    if (studentForm.name && studentForm.email && activeSection) {
       if (studentModalMode === "add") {
         addStudent({
           name: studentForm.name,
           email: studentForm.email,
-          sectionId: selectedSection.id,
+          sectionId: activeSection.id,
           preferencesFilled: false,
         });
       } else {
@@ -215,20 +220,26 @@ export function Sections() {
     );
   }
 
-  const sectionStudents = selectedSection
-    ? students.filter((s) => s.sectionId === selectedSection.id)
+  const activeSection = selectedSection || filteredSections[0] || null;
+  const sectionStudents = activeSection
+    ? students.filter((s) => s.sectionId === activeSection.id)
     : [];
 
   return (
     <div className="space-y-6 h-full flex flex-col">
-      <div className="flex justify-between items-center pb-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-[#1E2E4A]">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Cohorts &amp; Enrolled Students
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              Cohorts &amp; Student Roster
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200 dark:border-blue-800/40">
+              Stage 2: {termName}
+            </span>
+          </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Manage student sections and individual student enrollments per
-            active term.
+            Review cohort sections and enrolled student rosters for active term{" "}
+            {termName}.
           </p>
         </div>
         <Button
@@ -289,7 +300,7 @@ export function Sections() {
             Section Registry
           </div>
           {filteredSections.map((section) => {
-            const isSelected = selectedSection?.id === section.id;
+            const isSelected = activeSection?.id === section.id;
             return (
               <div
                 key={section.id}
@@ -365,12 +376,12 @@ export function Sections() {
 
         {/* Enrolled Students List */}
         <div className="w-full md:w-2/3 flex flex-col">
-          {selectedSection ? (
+          {activeSection ? (
             <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
               <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 dark:border-[#1E2E4A] p-6">
                 <div>
                   <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
-                    {selectedSection.name} Enrolled Students
+                    {activeSection.name} Enrolled Students
                   </CardTitle>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     {sectionStudents.length} Students Enrolled in this Cohort

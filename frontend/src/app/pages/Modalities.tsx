@@ -31,14 +31,19 @@ export function Modalities() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-[#1E2E4A]">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Delivery Modalities
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              Delivery Modalities
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200 dark:border-blue-800/40">
+              Stage 1: Institutional Master Data
+            </span>
+          </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Configure institutional teaching modalities and room capability
-            matching requirements.
+            Institutional Level: Configure teaching modalities and room
+            capability matching rules.
           </p>
         </div>
         <Button

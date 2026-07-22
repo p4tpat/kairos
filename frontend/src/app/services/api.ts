@@ -63,6 +63,7 @@ export interface ApiInstructor {
   email?: string;
   employmentType: string;
   maxUnits: number;
+  subjectIds?: string[];
 }
 
 export interface ApiTerm {
@@ -156,6 +157,7 @@ export const api = {
           email
           employmentType
           maxUnits
+          subjectIds
         }
       }
     `);
@@ -197,7 +199,6 @@ export const api = {
       query($termId: ID!) {
         students(termId: $termId) {
           id
-          studentId
           firstName
           lastName
           email
@@ -207,6 +208,54 @@ export const api = {
       { termId },
     );
     return data.students;
+  },
+
+  async getCohortAssignments(
+    termId: string,
+  ): Promise<{ studentId: string; cohortId: string; termId: string }[]> {
+    const data = await fetchGraphQL<{
+      cohortAssignments: {
+        studentId: string;
+        cohortId: string;
+        termId: string;
+      }[];
+    }>(
+      `
+      query($termId: ID!) {
+        cohortAssignments(termId: $termId) {
+          studentId
+          cohortId
+          termId
+        }
+      }
+    `,
+      { termId },
+    );
+    return data.cohortAssignments;
+  },
+
+  async getCohortEnrollments(
+    termId: string,
+  ): Promise<{ cohortId: string; subjectId: string; termId: string }[]> {
+    const data = await fetchGraphQL<{
+      cohortEnrollments: {
+        cohortId: string;
+        subjectId: string;
+        termId: string;
+      }[];
+    }>(
+      `
+      query($termId: ID!) {
+        cohortEnrollments(termId: $termId) {
+          cohortId
+          subjectId
+          termId
+        }
+      }
+    `,
+      { termId },
+    );
+    return data.cohortEnrollments;
   },
 
   async getTimetables(termId: string): Promise<ApiTimetable[]> {
