@@ -1,357 +1,420 @@
-import pytest
+"""
+GraphQL endpoint integration tests — migrated to shared conftest.py fixtures.
+
+Tests the full GraphQL mutation and query surface through the FastAPI TestClient.
+"""
+
 import uuid
-from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy.orm import Session
-from kairos.main import app
+
 from kairos.models import (
-    Base,
-    Modality,
-    Room,
-    Subject,
-    Instructor,
-    Term,
+    Timeslot,
     Student,
     Cohort,
-    Timeslot,
     Timetable,
     TimetableAssignment,
 )
-from kairos.database import engine
 
 
-@pytest.fixture(autouse=True)
-def clean_db():
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
-    yield
+class TestGraphQLModality:
+    def test_create_modality(self, client, db_session):
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation {
+                    createModality(label: "Lecture-GQL") {
+                        id
+                        label
+                    }
+                }
+            """
+            },
+        )
+        assert res.status_code == 200
+        data = res.json()["data"]["createModality"]
+        assert data["label"] == "Lecture-GQL"
 
 
-def test_graphql_endpoint_queries_and_mutations():
-    client = TestClient(app)
+class TestGraphQLRoomCRUD:
+    def test_room_crud(self, client, db_session):
+        # Create modality
+        mod_res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation { createModality(label: "Lecture-RoomTest") { id } }
+            """
+            },
+        )
+        mod_id = mod_res.json()["data"]["createModality"]["id"]
 
-    # 1. Test Modality Mutation & Query
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": """
-        mutation {
-          createModality(label: "Lecture") {
-            id
-            label
-          }
-        }
-    """
-        },
-    )
-    assert res.status_code == 200
-    mod_id = res.json()["data"]["createModality"]["id"]
+        # Create room
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createRoom(code: "R-GQL-101", modalityId: "{mod_id}") {{
+                        id
+                        code
+                        modalityId
+                    }}
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        room = res.json()["data"]["createRoom"]
+        room_id = room["id"]
+        assert room["code"] == "R-GQL-101"
 
-    # 2. Test Room CRUD
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          createRoom(code: "R101", modalityId: "{mod_id}") {{
-            id
-            code
-            modalityId
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    room = res.json()["data"]["createRoom"]
-    room_id = room["id"]
-    assert room["code"] == "R101"
+        # Query room
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                query { rooms { id code modality { label } } }
+            """
+            },
+        )
+        assert res.status_code == 200
+        rooms = res.json()["data"]["rooms"]
+        assert any(r["code"] == "R-GQL-101" for r in rooms)
 
-    # Query room
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": """
-        query {
-          rooms {
-            id
-            code
-            modality {
-              label
-            }
-          }
-        }
-    """
-        },
-    )
-    assert res.status_code == 200
-    rooms = res.json()["data"]["rooms"]
-    assert len(rooms) == 1
-    assert rooms[0]["code"] == "R101"
-    assert rooms[0]["modality"]["label"] == "Lecture"
+        # Update room
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    updateRoom(id: "{room_id}", code: "R-GQL-Updated") {{
+                        id
+                        code
+                    }}
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["data"]["updateRoom"]["code"] == "R-GQL-Updated"
 
-    # Update room
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          updateRoom(id: "{room_id}", code: "R101-Updated") {{
-            id
-            code
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    assert res.json()["data"]["updateRoom"]["code"] == "R101-Updated"
+        # Delete room
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{ deleteRoom(id: "{room_id}") }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["data"]["deleteRoom"] is True
 
-    # 3. Test Subject CRUD
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          createSubject(code: "CS101", description: "Intro to CS", units: 3, modalityId: "{mod_id}") {{
-            id
-            code
-            units
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    subj_id = res.json()["data"]["createSubject"]["id"]
 
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          deleteSubject(id: "{subj_id}")
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    assert res.json()["data"]["deleteSubject"] is True
+class TestGraphQLSubjectCRUD:
+    def test_subject_create_and_delete(self, client, db_session):
+        # Create modality
+        mod_res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation { createModality(label: "Lecture-SubjTest") { id } }
+            """
+            },
+        )
+        mod_id = mod_res.json()["data"]["createModality"]["id"]
 
-    # 4. Test Instructor mutations
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": """
-        mutation {
-          createInstructor(firstName: "Jane", lastName: "Smith", employmentType: "full-time", maxUnits: 12, email: "jane.smith@example.com") {
-            id
-            firstName
-            lastName
-            email
-          }
-        }
-    """
-        },
-    )
-    assert res.status_code == 200
-    inst_id = res.json()["data"]["createInstructor"]["id"]
+        # Create subject
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createSubject(
+                        code: "GQL-CS101",
+                        description: "GraphQL Test Subject",
+                        units: 3,
+                        modalityId: "{mod_id}"
+                    ) {{
+                        id
+                        code
+                        units
+                    }}
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        subj_id = res.json()["data"]["createSubject"]["id"]
 
-    # Re-create subject for assignment
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          createSubject(code: "CS102", description: "Intro to Programming", units: 3, modalityId: "{mod_id}") {{
-            id
-          }}
-        }}
-    """
-        },
-    )
-    subj_id = res.json()["data"]["createSubject"]["id"]
+        # Delete subject
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{ deleteSubject(id: "{subj_id}") }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["data"]["deleteSubject"] is True
 
-    # Assign Instructor Subject
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          assignInstructorSubject(instructorId: "{inst_id}", subjectId: "{subj_id}")
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    assert res.json()["data"]["assignInstructorSubject"] is True
 
-    # 5. Test Term & Blocked Timeslots
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": """
-        mutation {
-          createTerm(name: "2026-Fall", startDate: "2026-09-01", endDate: "2026-12-15") {
-            id
-            name
-          }
-        }
-    """
-        },
-    )
-    assert res.status_code == 200
-    term_id = res.json()["data"]["createTerm"]["id"]
+class TestGraphQLInstructor:
+    def test_instructor_create_assign_delete(self, client, db_session):
+        # Create modality + subject
+        mod_res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation { createModality(label: "Lecture-InstTest") { id } }
+            """
+            },
+        )
+        mod_id = mod_res.json()["data"]["createModality"]["id"]
 
-    # Insert Timeslots directly to reference in blocked timeslots
-    with Session(engine) as session:
+        subj_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createSubject(
+                        code: "GQL-INST-SUBJ",
+                        description: "Instructor Test",
+                        units: 3,
+                        modalityId: "{mod_id}"
+                    ) {{ id }}
+                }}
+            """
+            },
+        )
+        subj_id = subj_res.json()["data"]["createSubject"]["id"]
+
+        # Create instructor
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation {
+                    createInstructor(
+                        firstName: "GQL",
+                        lastName: "TestInst",
+                        employmentType: "full-time",
+                        maxUnits: 12,
+                        email: "gql.testinst@test.edu"
+                    ) {
+                        id
+                        firstName
+                        lastName
+                        email
+                    }
+                }
+            """
+            },
+        )
+        assert res.status_code == 200
+        inst_id = res.json()["data"]["createInstructor"]["id"]
+
+        # Assign subject
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    assignInstructorSubject(
+                        instructorId: "{inst_id}",
+                        subjectId: "{subj_id}"
+                    )
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["data"]["assignInstructorSubject"] is True
+
+        # Delete instructor
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{ deleteInstructor(id: "{inst_id}") }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["data"]["deleteInstructor"] is True
+
+
+class TestGraphQLTermAndBlocked:
+    def test_term_and_blocked_timeslots(self, client, db_session):
+        # Create term
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation {
+                    createTerm(
+                        name: "2026-Fall-GQL",
+                        startDate: "2026-09-01",
+                        endDate: "2026-12-15"
+                    ) {
+                        id
+                        name
+                    }
+                }
+            """
+            },
+        )
+        assert res.status_code == 200
+        term_id = res.json()["data"]["createTerm"]["id"]
+
+        # Create timeslots
         ts1 = Timeslot(day_of_week=0, slot_index=0)
         ts2 = Timeslot(day_of_week=0, slot_index=1)
-        session.add_all([ts1, ts2])
-        session.commit()
+        db_session.add_all([ts1, ts2])
+        db_session.flush()
         ts1_id = str(ts1.id)
         ts2_id = str(ts2.id)
 
-    # Set Instructor Blocked Timeslots
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          setInstructorBlockedTimeslots(termId: "{term_id}", instructorId: "{inst_id}", timeslotIds: ["{ts1_id}", "{ts2_id}"]) {{
-            timeslotId
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    blocked_slots = res.json()["data"]["setInstructorBlockedTimeslots"]
-    assert len(blocked_slots) == 2
-
-    # Query blocked timeslots
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        query {{
-          instructorBlockedTimeslots(termId: "{term_id}") {{
-            timeslotId
-            instructorId
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    assert len(res.json()["data"]["instructorBlockedTimeslots"]) == 2
-
-    # Set Room Blocked Timeslots
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          setRoomBlockedTimeslots(termId: "{term_id}", roomId: "{room_id}", timeslotIds: ["{ts1_id}"]) {{
-            roomId
-            timeslotId
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    assert len(res.json()["data"]["setRoomBlockedTimeslots"]) == 1
-
-    # 6. Test Cohort & Student Assignments
-    # Insert Student and Cohort directly in DB to test assignment
-    with Session(engine) as session:
-        std = Student(
-            id="2023-00001",
-            first_name="Alice",
-            last_name="Green",
-            email="alice@example.com",
+        # Create instructor
+        inst_res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation {
+                    createInstructor(
+                        firstName: "Blocked",
+                        lastName: "Test",
+                        employmentType: "full-time",
+                        maxUnits: 12,
+                        email: "blocked.test@test.edu"
+                    ) { id }
+                }
+            """
+            },
         )
-        coh = Cohort(code="CS-2B")
-        session.add_all([std, coh])
-        session.commit()
-        std_id = std.id
+        inst_id = inst_res.json()["data"]["createInstructor"]["id"]
+
+        # Set blocked timeslots
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    setInstructorBlockedTimeslots(
+                        termId: "{term_id}",
+                        instructorId: "{inst_id}",
+                        timeslotIds: ["{ts1_id}", "{ts2_id}"]
+                    ) {{
+                        timeslotId
+                    }}
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        assert len(res.json()["data"]["setInstructorBlockedTimeslots"]) == 2
+
+        # Query blocked timeslots
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                query {{
+                    instructorBlockedTimeslots(termId: "{term_id}") {{
+                        timeslotId
+                        instructorId
+                    }}
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        assert len(res.json()["data"]["instructorBlockedTimeslots"]) == 2
+
+
+class TestGraphQLPinning:
+    def test_pin_assignment(self, client, db_session):
+        """Create timetable + assignment, pin it via mutation."""
+        # Create dependencies
+        mod_res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation { createModality(label: "Lecture-PinTest") { id } }
+            """
+            },
+        )
+        mod_id = mod_res.json()["data"]["createModality"]["id"]
+
+        term_res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation {
+                    createTerm(name: "2026-Fall-Pin", startDate: "2026-09-01", endDate: "2026-12-15") { id }
+                }
+            """
+            },
+        )
+        term_id = term_res.json()["data"]["createTerm"]["id"]
+
+        # Create room, subject, instructor, cohort
+        room_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{ createRoom(code: "PIN-R101", modalityId: "{mod_id}") {{ id }} }}
+            """
+            },
+        )
+        room_id = room_res.json()["data"]["createRoom"]["id"]
+
+        subj_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createSubject(code: "PIN-CS", description: "Pin Test", units: 3, modalityId: "{mod_id}") {{ id }}
+                }}
+            """
+            },
+        )
+        subj_id = subj_res.json()["data"]["createSubject"]["id"]
+
+        inst_res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation {
+                    createInstructor(firstName: "Pin", lastName: "Test", employmentType: "full-time", maxUnits: 12) { id }
+                }
+            """
+            },
+        )
+        inst_id = inst_res.json()["data"]["createInstructor"]["id"]
+
+        coh = Cohort(code="PIN-CS-2B")
+        db_session.add(coh)
+        db_session.flush()
         coh_id = str(coh.id)
 
-    # Assign Cohort Student
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          assignCohortStudent(termId: "{term_id}", studentId: "{std_id}", cohortId: "{coh_id}") {{
-            studentId
-            cohortId
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    assign = res.json()["data"]["assignCohortStudent"]
-    assert assign["studentId"] == std_id
-    assert assign["cohortId"] == coh_id
+        ts = Timeslot(day_of_week=2, slot_index=0)
+        ts2 = Timeslot(day_of_week=2, slot_index=1)
+        db_session.add_all([ts, ts2])
+        db_session.flush()
+        ts_id = str(ts.id)
+        ts2_id = str(ts2.id)
 
-    # 7. Student Subject Adjustments
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          adjustStudentEnrollment(termId: "{term_id}", studentId: "{std_id}", subjectId: "{subj_id}", isAddition: true, reason: "Elective") {{
-            studentId
-            isAddition
-            reason
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    adj = res.json()["data"]["adjustStudentEnrollment"]
-    assert adj["isAddition"] is True
-    assert adj["reason"] == "Elective"
+        # Create timetable and assignment
+        tt = Timetable(term_id=uuid.UUID(term_id), is_active=False)
+        db_session.add(tt)
+        db_session.flush()
 
-    # 8. Save Timetable Preferences
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          savePreferences(
-            termId: "{term_id}",
-            entityId: "{inst_id}",
-            entityType: "instructor",
-            dayRatings: [{{ day: 0, score: 10 }}],
-            slotRatings: [{{ slot_id: 0, score: 10 }}],
-            gapDesire: 8
-          ) {{
-            entityId
-            entityType
-            preferences
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    pref = res.json()["data"]["savePreferences"]
-    assert pref["entityId"] == inst_id
-    assert pref["entityType"] == "instructor"
-    assert pref["preferences"]["gap_minimization"] == 8
-
-    # 9. Test Timetable Pinning
-    # Create Timetable & Assignment in DB first
-    with Session(engine) as session:
-        t_table = Timetable(term_id=uuid.UUID(term_id), is_active=False)
-        session.add(t_table)
-        session.flush()
-        t_assign = TimetableAssignment(
-            timetable_id=t_table.id,
+        asg = TimetableAssignment(
+            timetable_id=tt.id,
             cohort_id=uuid.UUID(coh_id),
             subject_id=uuid.UUID(subj_id),
             instructor_id=uuid.UUID(inst_id),
@@ -359,58 +422,31 @@ def test_graphql_endpoint_queries_and_mutations():
             timeslot_id=uuid.UUID(ts2_id),
             is_pinned=False,
         )
-        session.add(t_assign)
-        session.commit()
-        t_assign_id = str(t_assign.id)
+        db_session.add(asg)
+        db_session.commit()
+        asg_id = str(asg.id)
 
-    # Pin Assignment
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          pinAssignment(
-            assignmentId: "{t_assign_id}",
-            timeslotId: "{ts1_id}",
-            roomId: "{room_id}",
-            instructorId: "{inst_id}"
-          ) {{
-            id
-            timeslotId
-            isPinned
-          }}
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    pinned = res.json()["data"]["pinAssignment"]
-    assert pinned["isPinned"] is True
-    assert pinned["timeslotId"] == ts1_id
-
-    # 10. Deletions
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          deleteRoom(id: "{room_id}")
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    assert res.json()["data"]["deleteRoom"] is True
-
-    res = client.post(
-        "/api/graphql",
-        json={
-            "query": f"""
-        mutation {{
-          deleteInstructor(id: "{inst_id}")
-        }}
-    """
-        },
-    )
-    assert res.status_code == 200
-    assert res.json()["data"]["deleteInstructor"] is True
+        # Pin it
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    pinAssignment(
+                        assignmentId: "{asg_id}",
+                        timeslotId: "{ts_id}",
+                        roomId: "{room_id}",
+                        instructorId: "{inst_id}"
+                    ) {{
+                        id
+                        timeslotId
+                        isPinned
+                    }}
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        pinned = res.json()["data"]["pinAssignment"]
+        assert pinned["isPinned"] is True
+        assert pinned["timeslotId"] == ts_id

@@ -1,0 +1,349 @@
+"""
+Integration tests for GraphQL CRUD operations and constraint behaviors.
+
+Covers:
+  - Timetable create/clone/delete lifecycle
+  - Cohort enrollment queries
+  - Blocked timeslot idempotent set behavior
+  - Cohort assignment replacement semantics
+  - Preferences save and update (last-write-wins)
+"""
+
+import uuid
+import pytest
+
+from kairos.models import (
+    Timetable,
+    TimetableAssignment,
+)
+
+
+class TestTimetableCRUD:
+    def test_timetable_crud_create_clone_delete(self, client, db_session, seeded_db):
+        """Create timetable, add assignment, clone it, verify assignments copied, delete both."""
+        seed = seeded_db
+
+        # Create timetable via mutation
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createTimetable(termId: "{seed.term_id}", isActive: false) {{
+                        id
+                        termId
+                        isActive
+                    }}
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        tt_id = res.json()["data"]["createTimetable"]["id"]
+        assert res.json()["data"]["createTimetable"]["isActive"] is False
+
+        # Add an assignment directly in DB
+        asg = TimetableAssignment(
+            timetable_id=uuid.UUID(tt_id),
+            cohort_id=seed.cohorts_by_code["BSCS-1A"],
+            subject_id=seed.subjects_by_code["CS101"],
+            timeslot_id=seed.timeslots_by_day_slot[(0, 0)],
+            room_id=seed.rooms_by_code["R101"],
+            instructor_id=seed.instructor_ids[0],
+            is_pinned=False,
+        )
+        db_session.add(asg)
+        db_session.commit()
+
+        # Clone timetable
+        clone_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    cloneTimetable(id: "{tt_id}") {{
+                        id
+                        isActive
+                    }}
+                }}
+            """
+            },
+        )
+        assert clone_res.status_code == 200
+        clone_id = clone_res.json()["data"]["cloneTimetable"]["id"]
+        assert clone_id != tt_id
+        assert clone_res.json()["data"]["cloneTimetable"]["isActive"] is False
+
+        # Verify clone has assignments
+        db_session.expire_all()
+        clone_asgs = (
+            db_session.query(TimetableAssignment)
+            .filter_by(timetable_id=uuid.UUID(clone_id))
+            .all()
+        )
+        assert len(clone_asgs) == 1
+        assert clone_asgs[0].cohort_id == seed.cohorts_by_code["BSCS-1A"]
+
+        # Delete both
+        for tid in [tt_id, clone_id]:
+            del_res = client.post(
+                "/api/graphql",
+                json={
+                    "query": f"""
+                    mutation {{
+                        deleteTimetable(id: "{tid}")
+                    }}
+                """
+                },
+            )
+            assert del_res.status_code == 200
+            assert del_res.json()["data"]["deleteTimetable"] is True
+
+        # Verify deleted
+        db_session.expire_all()
+        assert db_session.get(Timetable, uuid.UUID(tt_id)) is None
+        assert db_session.get(Timetable, uuid.UUID(clone_id)) is None
+
+
+class TestCohortEnrollmentQuery:
+    def test_cohort_enrollment_query(self, client, db_session, seeded_db):
+        """Seed enrollments, query cohortEnrollments, verify correct subject mapping."""
+        seed = seeded_db
+
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                query {{
+                    cohortEnrollments(termId: "{seed.term_id}") {{
+                        cohortId
+                        subjectId
+                    }}
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        enrollments = res.json()["data"]["cohortEnrollments"]
+
+        # Our seed has:
+        # BSCS-1A & 1B: CS101, CS101L, PE101 (3 each = 6)
+        # BSCS-2A & 2B: MATH201, PE101 (2 each = 4)
+        # Total: 10
+        assert len(enrollments) == 10
+
+        # Verify BSCS-1A has 3 enrollments
+        bscs1a_id = str(seed.cohorts_by_code["BSCS-1A"])
+        bscs1a_enrollments = [e for e in enrollments if e["cohortId"] == bscs1a_id]
+        assert len(bscs1a_enrollments) == 3
+
+
+class TestBlockedTimeslotIdempotent:
+    def test_blocked_timeslot_idempotent_set(self, client, db_session, seeded_db):
+        """
+        Call setInstructorBlockedTimeslots twice with different sets.
+        The second call should replace (not append).
+        """
+        seed = seeded_db
+        inst_id = str(seed.instructor_ids[0])
+        ts1 = str(seed.timeslots_by_day_slot[(0, 0)])
+        ts2 = str(seed.timeslots_by_day_slot[(0, 1)])
+        ts3 = str(seed.timeslots_by_day_slot[(1, 0)])
+
+        # First set: block ts1 and ts2
+        res1 = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    setInstructorBlockedTimeslots(
+                        termId: "{seed.term_id}",
+                        instructorId: "{inst_id}",
+                        timeslotIds: ["{ts1}", "{ts2}"]
+                    ) {{
+                        timeslotId
+                    }}
+                }}
+            """
+            },
+        )
+        assert res1.status_code == 200
+        assert len(res1.json()["data"]["setInstructorBlockedTimeslots"]) == 2
+
+        # Second set: block only ts3 (replaces, not appends)
+        res2 = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    setInstructorBlockedTimeslots(
+                        termId: "{seed.term_id}",
+                        instructorId: "{inst_id}",
+                        timeslotIds: ["{ts3}"]
+                    ) {{
+                        timeslotId
+                    }}
+                }}
+            """
+            },
+        )
+        assert res2.status_code == 200
+        blocked = res2.json()["data"]["setInstructorBlockedTimeslots"]
+        assert len(blocked) == 1
+        assert blocked[0]["timeslotId"] == ts3
+
+        # Query to verify only 1 blocked timeslot exists
+        query_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                query {{
+                    instructorBlockedTimeslots(
+                        termId: "{seed.term_id}",
+                        instructorId: "{inst_id}"
+                    ) {{
+                        timeslotId
+                    }}
+                }}
+            """
+            },
+        )
+        assert query_res.status_code == 200
+        assert len(query_res.json()["data"]["instructorBlockedTimeslots"]) == 1
+
+
+class TestCohortAssignmentReplacement:
+    def test_unique_constraint_duplicate_enrollment(
+        self, client, db_session, seeded_db
+    ):
+        """
+        Assign same student to two cohorts in the same term.
+        Second call should replace the first assignment (not error).
+        """
+        seed = seeded_db
+        student_id = seed.student_ids[0]
+        cohort1 = str(seed.cohort_ids[0])
+        cohort2 = str(seed.cohort_ids[1])
+
+        # First assignment (student 0 is already assigned to cohort 0 by seed)
+        # Reassign to cohort 1
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    assignCohortStudent(
+                        termId: "{seed.term_id}",
+                        studentId: "{student_id}",
+                        cohortId: "{cohort2}"
+                    ) {{
+                        studentId
+                        cohortId
+                    }}
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        data = res.json()["data"]["assignCohortStudent"]
+        assert data["cohortId"] == cohort2
+
+        # Reassign back to cohort 0 — should also succeed (replacement)
+        res2 = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    assignCohortStudent(
+                        termId: "{seed.term_id}",
+                        studentId: "{student_id}",
+                        cohortId: "{cohort1}"
+                    ) {{
+                        studentId
+                        cohortId
+                    }}
+                }}
+            """
+            },
+        )
+        assert res2.status_code == 200
+        assert res2.json()["data"]["assignCohortStudent"]["cohortId"] == cohort1
+
+
+class TestPreferencesSaveAndUpdate:
+    def test_preferences_save_and_update(self, client, db_session, seeded_db):
+        """Save preferences, update them, verify last-write-wins."""
+        seed = seeded_db
+        inst_id = str(seed.instructor_ids[0])
+
+        # Save initial preferences
+        res1 = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    savePreferences(
+                        termId: "{seed.term_id}",
+                        entityId: "{inst_id}",
+                        entityType: "instructor",
+                        dayRatings: [{{ day: 0, score: 10 }}, {{ day: 1, score: 5 }}],
+                        slotRatings: [{{ slot_id: 0, score: 8 }}],
+                        gapDesire: 7
+                    ) {{
+                        entityId
+                        entityType
+                        preferences
+                    }}
+                }}
+            """
+            },
+        )
+        assert res1.status_code == 200
+        pref1 = res1.json()["data"]["savePreferences"]
+        assert pref1["preferences"]["gap_minimization"] == 7
+
+        # Update with different values (should overwrite)
+        res2 = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    savePreferences(
+                        termId: "{seed.term_id}",
+                        entityId: "{inst_id}",
+                        entityType: "instructor",
+                        dayRatings: [{{ day: 0, score: 3 }}],
+                        slotRatings: [{{ slot_id: 0, score: 2 }}],
+                        gapDesire: 1
+                    ) {{
+                        entityId
+                        preferences
+                    }}
+                }}
+            """
+            },
+        )
+        assert res2.status_code == 200
+        pref2 = res2.json()["data"]["savePreferences"]
+        assert pref2["preferences"]["gap_minimization"] == 1
+
+        # Verify via query
+        query_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                query {{
+                    timetablePreferences(termId: "{seed.term_id}") {{
+                        entityId
+                        entityType
+                        preferences
+                    }}
+                }}
+            """
+            },
+        )
+        assert query_res.status_code == 200
+        prefs = query_res.json()["data"]["timetablePreferences"]
+        instructor_prefs = [p for p in prefs if p["entityId"] == inst_id]
+        assert len(instructor_prefs) == 1
+        assert instructor_prefs[0]["preferences"]["gap_minimization"] == 1
