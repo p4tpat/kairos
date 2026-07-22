@@ -25,11 +25,18 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useSearchParams } from "react-router";
 
 export function Subjects() {
-  const { sections, subjects, addSubject, updateSubject, deleteSubject } =
-    useAppContext();
+  const {
+    activeTerm,
+    sections,
+    subjects,
+    addSubject,
+    updateSubject,
+    deleteSubject,
+  } = useAppContext();
   const [searchParams] = useSearchParams();
   const currentTab = searchParams.get("tab") || "subjects";
-  const termName = searchParams.get("term") || "2026-Fall";
+  const termName =
+    activeTerm?.name || searchParams.get("term") || "No Term Selected";
 
   // Stage 1 vs Stage 2 Mode
   const isPerTermMode = currentTab === "subject-adjustments";

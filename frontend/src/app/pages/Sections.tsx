@@ -29,6 +29,7 @@ import { useSearchParams } from "react-router";
 
 export function Sections() {
   const {
+    activeTerm,
     sections,
     students,
     courses,
@@ -42,7 +43,8 @@ export function Sections() {
   } = useAppContext();
 
   const [searchParams] = useSearchParams();
-  const termName = searchParams.get("term") || "2026-Fall";
+  const termName =
+    activeTerm?.name || searchParams.get("term") || "No Term Selected";
 
   const [selectedSection, setSelectedSection] = useState<Section | null>(
     sections[0] || null,

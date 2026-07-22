@@ -142,8 +142,8 @@ export function SolverTelemetry() {
             </span>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Term: {activeTerm?.name || "2026-Fall"} • Connected to FastAPI C++
-            Solver Manager &amp; REST Telemetry.
+            Term: {activeTerm?.name || "No Active Term"} • Connected to FastAPI
+            C++ Solver Manager &amp; REST Telemetry.
           </p>
         </div>
 

@@ -17,7 +17,8 @@ export function CreationInstances() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const termId = searchParams.get("termId") || activeTerm?.id || "";
-  const termName = searchParams.get("term") || activeTerm?.name || "2026-Fall";
+  const termName =
+    searchParams.get("term") || activeTerm?.name || "No Term Selected";
 
   const [dbTimetables, setDbTimetables] = useState<ApiTimetable[]>([]);
   const [loading, setLoading] = useState<boolean>(true);

@@ -283,7 +283,7 @@ export function Layout() {
                       <span>← Back to Terms</span>
                     </button>
                     <div className="px-3 py-1 text-[10px] font-extrabold text-slate-400 dark:text-slate-500 tracking-wider uppercase">
-                      Per-Term ({activeTerm?.name || "2026-Fall"})
+                      Per-Term Scope
                     </div>
                     <div className="space-y-1 mt-2">
                       {screen2NavItems.map((item) => {

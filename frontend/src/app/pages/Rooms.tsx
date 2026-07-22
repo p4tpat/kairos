@@ -33,11 +33,18 @@ const SLOTS = [
 ];
 
 export function Rooms() {
-  const { rooms, addRoom, updateRoom, deleteRoom, toggleRoomAvailability } =
-    useAppContext();
+  const {
+    activeTerm,
+    rooms,
+    addRoom,
+    updateRoom,
+    deleteRoom,
+    toggleRoomAvailability,
+  } = useAppContext();
   const [searchParams] = useSearchParams();
   const currentTab = searchParams.get("tab") || "rooms";
-  const termName = searchParams.get("term") || "2026-Fall";
+  const termName =
+    activeTerm?.name || searchParams.get("term") || "No Term Selected";
   const isPerTermMode = currentTab === "room-blocked";
 
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(

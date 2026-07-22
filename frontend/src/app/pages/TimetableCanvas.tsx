@@ -416,7 +416,7 @@ export function TimetableCanvas() {
   const handleCloneDraft = async () => {
     const instanceId = searchParams.get("instanceId");
     const termId = activeTerm?.id || "019f8887-0a97-73c5-9405-0886ceb75c46";
-    const termName = activeTerm?.name || "2026-Fall";
+    const termName = activeTerm?.name || "No Term Selected";
     if (!instanceId) return;
 
     setIsCloning(true);
@@ -575,8 +575,8 @@ export function TimetableCanvas() {
             </span>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Term: {activeTerm?.name || "2026-Fall"} • Connected to C++ OR-Tools
-            Solver Rerun Engine.
+            Term: {activeTerm?.name || "No Active Term"} • Connected to C++
+            OR-Tools Solver Rerun Engine.
           </p>
         </div>
 

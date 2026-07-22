@@ -37,6 +37,7 @@ const SLOTS = [
 
 export function InstructorsList() {
   const {
+    activeTerm,
     instructors,
     subjects,
     addInstructor,
@@ -48,7 +49,8 @@ export function InstructorsList() {
 
   const [searchParams] = useSearchParams();
   const currentTab = searchParams.get("tab") || "instructors";
-  const termName = searchParams.get("term") || "2026-Fall";
+  const termName =
+    activeTerm?.name || searchParams.get("term") || "No Term Selected";
   const isPerTermMode = currentTab === "instructor-availability";
 
   const [selectedInstructor, setSelectedInstructor] =
