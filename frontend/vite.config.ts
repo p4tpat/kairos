@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import path from "path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -16,12 +16,45 @@ function figmaAssetResolver() {
   };
 }
 
-export default defineConfig({
-  plugins: [figmaAssetResolver(), react(), tailwindcss()],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  const backendPort = env.BACKEND_PORT || process.env.BACKEND_PORT || "8000";
+  const backendTarget =
+    env.BACKEND_URL ||
+    process.env.BACKEND_URL ||
+    `http://127.0.0.1:${backendPort}`;
+  const frontendPort = Number(
+    env.FRONTEND_PORT || process.env.FRONTEND_PORT || 5173,
+  );
+
+  return {
+    plugins: [figmaAssetResolver(), react(), tailwindcss()],
+    resolve: {
+      alias: {
+        "@": path.resolve(__dirname, "./src"),
+      },
     },
-  },
-  assetsInclude: ["**/*.svg", "**/*.csv"],
+    server: {
+      port: frontendPort,
+      proxy: {
+        "/api": {
+          target: backendTarget,
+          changeOrigin: true,
+        },
+        "/auth": {
+          target: backendTarget,
+          changeOrigin: true,
+          bypass: (req) => {
+            if (
+              req.headers.accept &&
+              req.headers.accept.includes("text/html")
+            ) {
+              return "/index.html";
+            }
+          },
+        },
+      },
+    },
+    assetsInclude: ["**/*.svg", "**/*.csv"],
+  };
 });
