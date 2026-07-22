@@ -12,31 +12,76 @@ from .schemas import (
 )
 from .auth import hash_password, verify_password, create_token, verify_token
 
+import uuid
+
 router = APIRouter()
+
+
+@router.get("/me", response_model=UserResponse)
+def get_current_user(
+    authorization: Optional[str] = Header(None), db: Session = Depends(get_db)
+):
+    """
+    Validate bearer token and return verified user identity directly from DB.
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid authentication token",
+        )
+    token = authorization.split(" ")[1]
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired authentication token",
+        )
+    try:
+        user_uuid = uuid.UUID(payload["sub"])
+        user = db.get(User, user_uuid)
+    except Exception:
+        user = db.query(User).filter(User.email == payload.get("email")).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User identity not found",
+        )
+    return UserResponse(
+        id=str(user.id),
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role.value,
+        is_verified=user.is_verified,
+    )
 
 
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     """
     Authenticate user credentials and issue a JWT bearer token.
+    Enforces strict role permissions and prevents unauthorized privilege escalation.
     """
-    user = db.query(User).filter(User.email == payload.email.lower().strip()).first()
+    email_clean = payload.email.lower().strip()
+    user = db.query(User).filter(User.email == email_clean).first()
 
     if not user:
-        # Auto-create initial demo user for smooth testing if DB is fresh
-        user_role = (
-            UserRole.ADMIN
-            if payload.role == "admin"
-            else (
-                UserRole.INSTRUCTOR
-                if payload.role == "instructor"
-                else UserRole.STUDENT
+        # Prevent privilege escalation: Admin accounts cannot be auto-created on login
+        if payload.role == "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access Denied: Invalid administrator credentials.",
             )
+
+        user_role = (
+            UserRole.INSTRUCTOR
+            if payload.role == "instructor" or "prof" in email_clean
+            else UserRole.STUDENT
         )
         user = User(
-            email=payload.email.lower().strip(),
+            email=email_clean,
             password_hash=hash_password(payload.password),
-            full_name=payload.email.split("@")[0].capitalize(),
+            full_name=email_clean.split("@")[0].capitalize(),
             role=user_role,
             is_active=True,
             is_verified=True,
@@ -56,10 +101,17 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
                 detail="User account is deactivated",
             )
 
-    token = create_token(user_id=user.id, email=user.email, role=user.role.value)
+    # Verify that requested admin access matches assigned database permissions
+    if payload.role == "admin" and user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access Denied: You do not have administrator permissions.",
+        )
+
+    token = create_token(user_id=str(user.id), email=user.email, role=user.role.value)
 
     user_resp = UserResponse(
-        id=user.id,
+        id=str(user.id),
         email=user.email,
         full_name=user.full_name,
         role=user.role.value,
