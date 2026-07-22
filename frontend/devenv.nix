@@ -9,6 +9,7 @@ let
   cmds = {
     serve = "cd ${dir} && bun run dev -- --port $FRONTEND_PORT";
     build = "cd ${dir} && bun run build";
+    check = "cd ${dir} && bun run check";
     clean = "rm -rf ${dir}/dist";
   };
 in
@@ -42,6 +43,7 @@ in
   scripts = {
     "frontend:serve".exec = cmds.serve;
     "frontend:build".exec = cmds.build;
+    "frontend:check".exec = cmds.check;
     "frontend:clean".exec = cmds.clean;
   };
 

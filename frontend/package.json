@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "typecheck": "tsc --noEmit",
+    "check": "tsc --noEmit",
     "lint": "eslint .",
     "preview": "vite preview"
   },
