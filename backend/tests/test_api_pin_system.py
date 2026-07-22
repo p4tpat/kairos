@@ -577,3 +577,377 @@ class TestMonWedClumpSpillover:
             assert matching[0].timeslot_id == expected_ts
 
         client.delete(f"/api/solvers/{solver_id}")
+
+
+@requires_solver
+class TestMultiPinImmutability:
+    def test_multi_pin_stress_test_high_generations_and_mutation(
+        self, client, db_session, seeded_db
+    ):
+        """
+        Stress test: Pin 5 events across all cohorts.
+        Run the solver with high generation count and elevated mutation/crossover rates.
+        Verify that 100% of pinned events retain exact coordinates and is_pinned=True.
+        """
+        seed = seeded_db
+
+        tt = Timetable(term_id=seed.term_id, is_active=True)
+        db_session.add(tt)
+        db_session.flush()
+
+        pins_spec = [
+            ("BSCS-1A", "CS101", (0, 0), "R101", 0),
+            ("BSCS-1A", "CS101L", (0, 1), "LAB1", 0),
+            ("BSCS-1B", "CS101", (1, 0), "R102", 2),
+            ("BSCS-2A", "MATH201", (2, 1), "R103", 1),
+            ("BSCS-2B", "PE101", (3, 2), "GYM1", 1),
+        ]
+
+        expected_coords = {}
+        for cohort_code, subj_code, (day, slot), room_code, inst_idx in pins_spec:
+            ts_id = seed.timeslots_by_day_slot[(day, slot)]
+            room_id = seed.rooms_by_code[room_code]
+            inst_id = seed.instructor_ids[inst_idx]
+
+            asg = TimetableAssignment(
+                timetable_id=tt.id,
+                cohort_id=seed.cohorts_by_code[cohort_code],
+                subject_id=seed.subjects_by_code[subj_code],
+                timeslot_id=ts_id,
+                room_id=room_id,
+                instructor_id=inst_id,
+                is_pinned=True,
+            )
+            db_session.add(asg)
+            expected_coords[(cohort_code, subj_code)] = (ts_id, room_id, inst_id)
+
+        db_session.commit()
+
+        # High generation & mutation stress run
+        payload = {
+            "term_id": str(seed.term_id),
+            "respect_pins": True,
+            "target_timetable_id": str(tt.id),
+            "config": {
+                "population_size": 20,
+                "max_generations": 300,
+                "mutation_rate": 0.25,
+                "crossover_probability": 0.8,
+                "stagnation_limit": 80,
+            },
+        }
+
+        res = client.post("/api/solvers", json=payload)
+        assert res.status_code == 201
+        solver_id = res.json()["solver_id"]
+
+        client.post(f"/api/solvers/{solver_id}/start")
+
+        for _ in range(120):
+            progress = client.get(f"/api/solvers/{solver_id}/progress").json()
+            if progress["status"] in ["completed", "failed"]:
+                break
+            time.sleep(0.05)
+
+        assert progress["status"] == "completed"
+        assert progress["hard_violations"] == 0
+
+        # Assert every single pinned assignment is 100% unmoved in DB
+        db_session.expire_all()
+        persisted = (
+            db_session.query(TimetableAssignment).filter_by(timetable_id=tt.id).all()
+        )
+        assert len(persisted) == 10
+
+        for (cohort_code, subj_code), (
+            exp_ts,
+            exp_rm,
+            exp_inst,
+        ) in expected_coords.items():
+            matching = [
+                a
+                for a in persisted
+                if a.cohort_id == seed.cohorts_by_code[cohort_code]
+                and a.subject_id == seed.subjects_by_code[subj_code]
+            ]
+            assert len(matching) == 1, (
+                f"Missing assignment for {cohort_code}/{subj_code}"
+            )
+            asg = matching[0]
+            assert asg.is_pinned is True, (
+                f"Unpinned status changed for {cohort_code}/{subj_code}"
+            )
+            assert asg.timeslot_id == exp_ts, (
+                f"Timeslot moved for {cohort_code}/{subj_code}"
+            )
+            assert asg.room_id == exp_rm, f"Room moved for {cohort_code}/{subj_code}"
+            assert asg.instructor_id == exp_inst, (
+                f"Instructor moved for {cohort_code}/{subj_code}"
+            )
+
+        client.delete(f"/api/solvers/{solver_id}")
+
+    def test_multi_pin_scattered_weekly_distribution(
+        self, client, db_session, seeded_db
+    ):
+        """
+        Pin events scattered across Mon, Wed, and Fri.
+        Verify solver respects all distant day pins without displacement.
+        """
+        seed = seeded_db
+
+        tt = Timetable(term_id=seed.term_id, is_active=True)
+        db_session.add(tt)
+        db_session.flush()
+
+        pins_spec = [
+            ("BSCS-1A", "CS101", (0, 0), "R101", 0),  # Mon slot 0
+            ("BSCS-1B", "PE101", (2, 1), "GYM1", 1),  # Wed slot 1
+            ("BSCS-2A", "MATH201", (4, 2), "R103", 2),  # Fri slot 2
+        ]
+
+        expected_coords = {}
+        for cohort_code, subj_code, (day, slot), room_code, inst_idx in pins_spec:
+            ts_id = seed.timeslots_by_day_slot[(day, slot)]
+            room_id = seed.rooms_by_code[room_code]
+            inst_id = seed.instructor_ids[inst_idx]
+
+            asg = TimetableAssignment(
+                timetable_id=tt.id,
+                cohort_id=seed.cohorts_by_code[cohort_code],
+                subject_id=seed.subjects_by_code[subj_code],
+                timeslot_id=ts_id,
+                room_id=room_id,
+                instructor_id=inst_id,
+                is_pinned=True,
+            )
+            db_session.add(asg)
+            expected_coords[(cohort_code, subj_code)] = (ts_id, room_id, inst_id)
+
+        db_session.commit()
+
+        payload = {
+            "term_id": str(seed.term_id),
+            "respect_pins": True,
+            "target_timetable_id": str(tt.id),
+            "config": {"population_size": 15, "max_generations": 150},
+        }
+
+        res = client.post("/api/solvers", json=payload)
+        assert res.status_code == 201
+        solver_id = res.json()["solver_id"]
+
+        client.post(f"/api/solvers/{solver_id}/start")
+
+        for _ in range(100):
+            progress = client.get(f"/api/solvers/{solver_id}/progress").json()
+            if progress["status"] in ["completed", "failed"]:
+                break
+            time.sleep(0.05)
+
+        assert progress["status"] == "completed"
+        assert progress["hard_violations"] == 0
+
+        db_session.expire_all()
+        persisted = (
+            db_session.query(TimetableAssignment).filter_by(timetable_id=tt.id).all()
+        )
+
+        for (cohort_code, subj_code), (
+            exp_ts,
+            exp_rm,
+            exp_inst,
+        ) in expected_coords.items():
+            matching = [
+                a
+                for a in persisted
+                if a.cohort_id == seed.cohorts_by_code[cohort_code]
+                and a.subject_id == seed.subjects_by_code[subj_code]
+            ]
+            assert len(matching) == 1
+            asg = matching[0]
+            assert asg.is_pinned is True
+            assert asg.timeslot_id == exp_ts
+            assert asg.room_id == exp_rm
+            assert asg.instructor_id == exp_inst
+
+        client.delete(f"/api/solvers/{solver_id}")
+
+    def test_multi_pin_same_instructor_multiple_cohorts(
+        self, client, db_session, seeded_db
+    ):
+        """
+        Pin 2 classes for the SAME instructor across different cohorts.
+        Verify solver retains instructor locks without swapping.
+        """
+        seed = seeded_db
+
+        tt = Timetable(term_id=seed.term_id, is_active=True)
+        db_session.add(tt)
+        db_session.flush()
+
+        # Jane Smith (instructor 0) teaches CS101 for BSCS-1A and CS101L for BSCS-1A
+        # Pin her CS101 at Mon slot 0 and CS101L at Mon slot 1
+        pins_spec = [
+            ("BSCS-1A", "CS101", (0, 0), "R101", 0),
+            ("BSCS-1A", "CS101L", (0, 1), "LAB1", 0),
+        ]
+
+        expected_coords = {}
+        for cohort_code, subj_code, (day, slot), room_code, inst_idx in pins_spec:
+            ts_id = seed.timeslots_by_day_slot[(day, slot)]
+            room_id = seed.rooms_by_code[room_code]
+            inst_id = seed.instructor_ids[inst_idx]
+
+            asg = TimetableAssignment(
+                timetable_id=tt.id,
+                cohort_id=seed.cohorts_by_code[cohort_code],
+                subject_id=seed.subjects_by_code[subj_code],
+                timeslot_id=ts_id,
+                room_id=room_id,
+                instructor_id=inst_id,
+                is_pinned=True,
+            )
+            db_session.add(asg)
+            expected_coords[(cohort_code, subj_code)] = (ts_id, room_id, inst_id)
+
+        db_session.commit()
+
+        payload = {
+            "term_id": str(seed.term_id),
+            "respect_pins": True,
+            "target_timetable_id": str(tt.id),
+            "config": {"population_size": 15, "max_generations": 150},
+        }
+
+        res = client.post("/api/solvers", json=payload)
+        assert res.status_code == 201
+        solver_id = res.json()["solver_id"]
+
+        client.post(f"/api/solvers/{solver_id}/start")
+
+        for _ in range(100):
+            progress = client.get(f"/api/solvers/{solver_id}/progress").json()
+            if progress["status"] in ["completed", "failed"]:
+                break
+            time.sleep(0.05)
+
+        assert progress["status"] == "completed"
+        assert progress["hard_violations"] == 0
+
+        db_session.expire_all()
+        persisted = (
+            db_session.query(TimetableAssignment).filter_by(timetable_id=tt.id).all()
+        )
+
+        for (cohort_code, subj_code), (
+            exp_ts,
+            exp_rm,
+            exp_inst,
+        ) in expected_coords.items():
+            matching = [
+                a
+                for a in persisted
+                if a.cohort_id == seed.cohorts_by_code[cohort_code]
+                and a.subject_id == seed.subjects_by_code[subj_code]
+            ]
+            assert len(matching) == 1
+            asg = matching[0]
+            assert asg.is_pinned is True
+            assert asg.timeslot_id == exp_ts
+            assert asg.room_id == exp_rm
+            assert asg.instructor_id == exp_inst
+
+        client.delete(f"/api/solvers/{solver_id}")
+
+    def test_moved_pinned_assignment_persists_new_position_after_rerun(
+        self, client, db_session, seeded_db
+    ):
+        """
+        Scenario:
+        1. Pin an assignment to Tuesday slot 1 (day 1, slot 1).
+        2. Move the pinned assignment to Monday 1st period (day 0, slot 0) via GraphQL mutation.
+        3. Re-run the solver with respect_pins=True.
+        4. Verify the assignment remains locked at Monday 1st period (day 0, slot 0) post-solver, NOT returning to Tuesday.
+        """
+        seed = seeded_db
+
+        tt = Timetable(term_id=seed.term_id, is_active=True)
+        db_session.add(tt)
+        db_session.flush()
+
+        tuesday_ts = seed.timeslots_by_day_slot[(1, 1)]  # Tuesday mid (slot 1)
+        monday_ts = seed.timeslots_by_day_slot[(0, 0)]  # Monday 1st period (slot 0)
+
+        asg = TimetableAssignment(
+            timetable_id=tt.id,
+            cohort_id=seed.cohorts_by_code["BSCS-1A"],
+            subject_id=seed.subjects_by_code["CS101"],
+            timeslot_id=tuesday_ts,
+            room_id=seed.rooms_by_code["R101"],
+            instructor_id=seed.instructor_ids[0],
+            is_pinned=True,
+        )
+        db_session.add(asg)
+        db_session.commit()
+        asg_id = str(asg.id)
+
+        # Move pinned class to Monday 1st period
+        res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    updateAssignmentDetails(
+                        id: "{asg_id}",
+                        dayOfWeek: 0,
+                        slotIndex: 0,
+                        isPinned: true
+                    )
+                }}
+            """
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["data"]["updateAssignmentDetails"] is True
+
+        # Re-run solver
+        payload = {
+            "term_id": str(seed.term_id),
+            "respect_pins": True,
+            "target_timetable_id": str(tt.id),
+            "config": {"population_size": 10, "max_generations": 100},
+        }
+
+        solve_res = client.post("/api/solvers", json=payload)
+        assert solve_res.status_code == 201
+        solver_id = solve_res.json()["solver_id"]
+
+        client.post(f"/api/solvers/{solver_id}/start")
+
+        for _ in range(100):
+            progress = client.get(f"/api/solvers/{solver_id}/progress").json()
+            if progress["status"] in ["completed", "failed"]:
+                break
+            time.sleep(0.05)
+
+        assert progress["status"] == "completed"
+
+        # Verify in DB: Must be at Monday 1st period (monday_ts), NOT Tuesday (tuesday_ts)
+        db_session.expire_all()
+        persisted_asg = (
+            db_session.query(TimetableAssignment)
+            .filter_by(
+                timetable_id=tt.id,
+                cohort_id=seed.cohorts_by_code["BSCS-1A"],
+                subject_id=seed.subjects_by_code["CS101"],
+            )
+            .first()
+        )
+        assert persisted_asg is not None
+        assert persisted_asg.is_pinned is True
+        assert persisted_asg.timeslot_id == monday_ts, (
+            f"Expected Monday slot ({monday_ts}), but found {persisted_asg.timeslot_id} (Tuesday was {tuesday_ts})"
+        )
+
+        client.delete(f"/api/solvers/{solver_id}")
