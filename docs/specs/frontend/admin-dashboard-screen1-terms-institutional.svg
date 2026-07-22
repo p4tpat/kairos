@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <style>
+      .font-sans { font-family: 'Inter', system-ui, sans-serif; }
+      .font-mono { font-family: 'JetBrains Mono', monospace; }
+    </style>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#000000" flood-opacity="0.5" />
+    </filter>
+  </defs>
+
+  <!-- Dark Background -->
+  <rect width="1920" height="1080" fill="#090D16" />
+
+  <!-- LEFT VERTICAL SIDEBAR (Width: 260px) -->
+  <g transform="translate(0, 0)">
+    <rect x="0" y="0" width="260" height="1080" fill="#111A2E" stroke="#1E2E4A" stroke-width="1" />
+
+    <!-- Sidebar Header & K-AI-ROS Logo -->
+    <g transform="translate(24, 0)">
+      <rect x="-24" y="0" width="260" height="72" fill="#0B1220" stroke="#1E2E4A" stroke-width="1" />
+      <text x="0" y="44" font-family="'Inter', sans-serif" font-weight="900" font-size="22" letter-spacing="1.5">
+        <tspan fill="#F8FAFC">K</tspan><tspan fill="#155DFC">AI</tspan><tspan fill="#F8FAFC">ROS</tspan>
+      </text>
+    </g>
+
+    <!-- Top & Middle Navigation Menu Items -->
+    <g transform="translate(16, 96)" font-family="'Inter', sans-serif">
+      <!-- Item 1: Academic Terms (ACTIVE) -->
+      <g transform="translate(0, 0)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="#155DFC" />
+        <rect x="16" y="14" width="16" height="16" rx="3" fill="none" stroke="#FFFFFF" stroke-width="2" />
+        <text x="44" y="27" font-weight="600" font-size="13" fill="#FFFFFF">Academic Terms</text>
+      </g>
+
+      <!-- Item 2: Rooms & Spaces -->
+      <g transform="translate(0, 56)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="transparent" />
+        <rect x="16" y="14" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="2" />
+        <text x="44" y="27" font-weight="500" font-size="13" fill="#94A3B8">Rooms &amp; Spaces</text>
+      </g>
+
+      <!-- Item 3: Curriculum & Subjects -->
+      <g transform="translate(0, 112)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="transparent" />
+        <path d="M 16 16 L 24 18 L 32 16 L 32 28 L 24 30 L 16 28 Z" stroke="#94A3B8" stroke-width="1.5" fill="none" />
+        <text x="44" y="27" font-weight="500" font-size="13" fill="#94A3B8">Curriculum &amp; Subjects</text>
+      </g>
+
+      <!-- Item 4: Instructors -->
+      <g transform="translate(0, 168)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="transparent" />
+        <circle cx="24" cy="20" r="4" stroke="#94A3B8" stroke-width="1.5" fill="none" />
+        <text x="44" y="27" font-weight="500" font-size="13" fill="#94A3B8">Instructors</text>
+      </g>
+
+      <!-- Item 5: Modalities -->
+      <g transform="translate(0, 224)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="transparent" />
+        <text x="44" y="27" font-weight="500" font-size="13" fill="#94A3B8">Modalities</text>
+      </g>
+    </g>
+
+    <!-- SETTINGS AT THE VERY BOTTOM OF SIDEBAR -->
+    <g transform="translate(16, 1008)" font-family="'Inter', sans-serif">
+      <line x1="0" y1="-16" x2="228" y2="-16" stroke="#1E2E4A" stroke-width="1" />
+      <g transform="translate(0, 0)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="transparent" />
+        <!-- Gear Icon -->
+        <circle cx="24" cy="22" r="5" stroke="#94A3B8" stroke-width="1.5" fill="none" />
+        <text x="44" y="27" font-weight="500" font-size="13" fill="#94A3B8">Settings</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- TOP HEADER (Width: 1660px, Offset: 260px) -->
+  <g transform="translate(260, 0)">
+    <rect x="0" y="0" width="1660" height="72" fill="#111A2E" stroke="#1E2E4A" stroke-width="1" />
+    
+    <g transform="translate(32, 24)" font-family="'Inter', sans-serif">
+      <text x="0" y="18" font-weight="700" font-size="18" fill="#F8FAFC">Academic Terms Management</text>
+    </g>
+
+    <g transform="translate(1480, 20)" font-family="'Inter', sans-serif">
+      <circle cx="16" cy="16" r="16" fill="#1E2E4A" />
+      <text x="16" y="21" font-weight="700" font-size="12" fill="#38BDF8" text-anchor="middle">AD</text>
+      <text x="44" y="21" font-weight="500" font-size="13" fill="#F8FAFC">Admin User</text>
+    </g>
+  </g>
+
+  <!-- MAIN WORKSPACE CONTENT: CLEAN SINGLE ACADEMIC TERMS DASHBOARD (1600px Width) -->
+  <g transform="translate(290, 96)">
+    <rect x="0" y="0" width="1600" height="940" rx="14" fill="#111A2E" stroke="#1E2E4A" stroke-width="1.5" filter="url(#shadow)" />
+    
+    <!-- Top Action Header -->
+    <g transform="translate(32, 32)" font-family="'Inter', sans-serif">
+      <text x="0" y="0" font-weight="700" font-size="22" fill="#F8FAFC">Recorded Academic Terms</text>
+      <text x="0" y="24" font-weight="400" font-size="14" fill="#94A3B8">Manage academic semesters, select active term scopes, and track schedule creation runs.</text>
+      
+      <!-- Create Term Button -->
+      <rect x="1390" y="-16" width="146" height="40" rx="8" fill="#155DFC" />
+      <text x="1463" y="9" font-weight="600" font-size="14" fill="#FFFFFF" text-anchor="middle">+ Create Term</text>
+    </g>
+
+    <!-- Active Term Banner -->
+    <g transform="translate(32, 100)" font-family="'Inter', sans-serif">
+      <rect x="0" y="0" width="1536" height="128" rx="12" fill="#0B1220" stroke="#155DFC" stroke-width="2" />
+      
+      <rect x="24" y="20" width="100" height="26" rx="13" fill="#065F46" stroke="#10B981" stroke-width="1" />
+      <text x="74" y="37" font-weight="700" font-size="11" fill="#34D399" text-anchor="middle">ACTIVE TERM</text>
+
+      <text x="24" y="74" font-weight="800" font-size="22" fill="#F8FAFC">2026-Fall Semester</text>
+      <text x="24" y="98" font-size="13" fill="#94A3B8">Date Range: Aug 24, 2026 – Dec 18, 2026  •  Creation Runs: 3 Draft Instances  •  Status: Published</text>
+      
+      <rect x="1380" y="44" width="132" height="38" rx="8" fill="#155DFC" />
+      <text x="1446" y="68" font-weight="600" font-size="13" fill="#FFFFFF" text-anchor="middle">Manage Term →</text>
+    </g>
+
+    <!-- Terms History Table Grid -->
+    <g transform="translate(32, 260)" font-family="'Inter', sans-serif">
+      <text x="0" y="0" font-weight="700" font-size="14" fill="#64748B" letter-spacing="1">RECORDED SEMESTER HISTORY</text>
+
+      <!-- Table Header -->
+      <g transform="translate(0, 16)">
+        <rect x="0" y="0" width="1536" height="44" rx="8" fill="#0B1220" />
+        <g font-weight="600" font-size="12" fill="#64748B">
+          <text x="24" y="26">TERM NAME</text>
+          <text x="320" y="26">START DATE</text>
+          <text x="520" y="26">END DATE</text>
+          <text x="720" y="26">DRAFT INSTANCES</text>
+          <text x="1000" y="26">STATUS</text>
+          <text x="1380" y="26">ACTIONS</text>
+        </g>
+      </g>
+
+      <!-- Row 1: 2026-Spring -->
+      <g transform="translate(0, 76)">
+        <rect x="0" y="0" width="1536" height="64" rx="8" fill="#0B1220" stroke="#1E2E4A" stroke-width="1" />
+        <text x="24" y="37" font-weight="700" font-size="15" fill="#F8FAFC">2026-Spring Semester</text>
+        <text x="320" y="37" font-size="14" fill="#CBD5E1">Jan 12, 2026</text>
+        <text x="520" y="37" font-size="14" fill="#CBD5E1">May 22, 2026</text>
+        <text x="720" y="37" font-size="14" fill="#CBD5E1">4 Drafts</text>
+        <rect x="1000" y="20" width="100" height="24" rx="12" fill="#1E293B" />
+        <text x="1050" y="36" font-weight="600" font-size="11" fill="#94A3B8" text-anchor="middle">Archived</text>
+        <rect x="1380" y="16" width="120" height="32" rx="6" fill="#1E2E4A" />
+        <text x="1440" y="37" font-weight="600" font-size="12" fill="#38BDF8" text-anchor="middle">Set Active ▾</text>
+      </g>
+
+      <!-- Row 2: 2025-Fall -->
+      <g transform="translate(0, 152)">
+        <rect x="0" y="0" width="1536" height="64" rx="8" fill="#0B1220" stroke="#1E2E4A" stroke-width="1" />
+        <text x="24" y="37" font-weight="700" font-size="15" fill="#F8FAFC">2025-Fall Semester</text>
+        <text x="320" y="37" font-size="14" fill="#CBD5E1">Aug 25, 2025</text>
+        <text x="520" y="37" font-size="14" fill="#CBD5E1">Dec 19, 2025</text>
+        <text x="720" y="37" font-size="14" fill="#CBD5E1">2 Drafts</text>
+        <rect x="1000" y="20" width="100" height="24" rx="12" fill="#1E293B" />
+        <text x="1050" y="36" font-weight="600" font-size="11" fill="#94A3B8" text-anchor="middle">Archived</text>
+        <rect x="1380" y="16" width="120" height="32" rx="6" fill="#1E2E4A" />
+        <text x="1440" y="37" font-weight="600" font-size="12" fill="#38BDF8" text-anchor="middle">Set Active ▾</text>
+      </g>
+
+      <!-- Row 3: 2025-Spring -->
+      <g transform="translate(0, 228)">
+        <rect x="0" y="0" width="1536" height="64" rx="8" fill="#0B1220" stroke="#1E2E4A" stroke-width="1" />
+        <text x="24" y="37" font-weight="700" font-size="15" fill="#F8FAFC">2025-Spring Semester</text>
+        <text x="320" y="37" font-size="14" fill="#CBD5E1">Jan 13, 2025</text>
+        <text x="520" y="37" font-size="14" fill="#CBD5E1">May 23, 2025</text>
+        <text x="720" y="37" font-size="14" fill="#CBD5E1">3 Drafts</text>
+        <rect x="1000" y="20" width="100" height="24" rx="12" fill="#1E293B" />
+        <text x="1050" y="36" font-weight="600" font-size="11" fill="#94A3B8" text-anchor="middle">Archived</text>
+        <rect x="1380" y="16" width="120" height="32" rx="6" fill="#1E2E4A" />
+        <text x="1440" y="37" font-weight="600" font-size="12" fill="#38BDF8" text-anchor="middle">Set Active ▾</text>
+      </g>
+    </g>
+  </g>
+</svg>

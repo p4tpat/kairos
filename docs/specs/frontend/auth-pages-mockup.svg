@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <style>
+      .font-sans { font-family: 'Inter', system-ui, sans-serif; }
+      .font-mono { font-family: 'JetBrains Mono', monospace; }
+    </style>
+
+    <linearGradient id="btn-blue" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#155DFC" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+
+    <filter id="subtle-shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="24" flood-color="#000000" flood-opacity="0.6" />
+    </filter>
+  </defs>
+
+  <!-- Dark Background (Navy Hue 221 - #090D16) -->
+  <rect width="1920" height="1080" fill="#090D16" />
+
+  <!-- Top Minimal Brand Header (K-AI-ROS Wordmark Logo) -->
+  <g transform="translate(80, 48)">
+    <text font-family="'Inter', sans-serif" font-weight="900" font-size="22" letter-spacing="1.5">
+      <tspan fill="#F8FAFC">K</tspan><tspan fill="#155DFC">AI</tspan><tspan fill="#F8FAFC">ROS</tspan>
+    </text>
+  </g>
+
+  <!-- CENTERED MINIMALIST AUTH CARD (#111A2E Surface) -->
+  <g transform="translate(740, 305)" filter="url(#subtle-shadow)">
+    <!-- Snug Card Frame (Height 470px) -->
+    <rect x="0" y="0" width="440" height="470" rx="16" fill="#111A2E" stroke="#1E2E4A" stroke-width="1.5" />
+
+    <!-- Content Group -->
+    <g transform="translate(40, 44)" font-family="'Inter', sans-serif">
+      <!-- Title -->
+      <text x="0" y="0" font-weight="700" font-size="24" fill="#F8FAFC" letter-spacing="-0.5">Sign in to KAIROS</text>
+      <text x="0" y="24" font-weight="400" font-size="14" fill="#94A3B8">Enter your institutional account credentials.</text>
+
+      <!-- Role Selector Pill -->
+      <g transform="translate(0, 48)">
+        <rect x="0" y="0" width="360" height="38" rx="8" fill="#0B1220" stroke="#1E2E4A" stroke-width="1" />
+        
+        <!-- Active Role Pill (#155DFC) -->
+        <rect x="4" y="4" width="114" height="30" rx="6" fill="#155DFC" />
+        <text x="61" y="23" font-weight="600" font-size="12" fill="#FFFFFF" text-anchor="middle">Admin</text>
+        <text x="180" y="23" font-weight="500" font-size="12" fill="#94A3B8" text-anchor="middle">Instructor</text>
+        <text x="300" y="23" font-weight="500" font-size="12" fill="#94A3B8" text-anchor="middle">Student</text>
+      </g>
+
+      <!-- Input Form -->
+      <g transform="translate(0, 130)">
+        <!-- Email Field -->
+        <text x="0" y="0" font-weight="500" font-size="13" fill="#CBD5E1">Email Address</text>
+        <rect x="0" y="8" width="360" height="42" rx="8" fill="#0B1220" stroke="#1E2E4A" stroke-width="1" />
+        <text x="14" y="34" font-size="14" fill="#F8FAFC">admin@kairos.edu</text>
+
+        <!-- Password Field -->
+        <text x="0" y="74" font-weight="500" font-size="13" fill="#CBD5E1">Password</text>
+        <rect x="0" y="82" width="360" height="42" rx="8" fill="#0B1220" stroke="#1E2E4A" stroke-width="1" />
+        <text x="14" y="108" font-size="18" fill="#64748B" letter-spacing="2">••••••••••••</text>
+        <text x="360" y="74" font-weight="500" font-size="12" fill="#38BDF8" text-anchor="end">Forgot?</text>
+
+        <!-- Submit Button (#155DFC Gradient) -->
+        <g transform="translate(0, 150)">
+          <rect x="0" y="0" width="360" height="44" rx="8" fill="url(#btn-blue)" />
+          <text x="180" y="27" font-weight="600" font-size="14" fill="#FFFFFF" text-anchor="middle">Continue →</text>
+        </g>
+
+        <!-- Footer Link -->
+        <text x="180" y="222" font-size="13" fill="#94A3B8" text-anchor="middle">
+          Don't have an account? <tspan fill="#38BDF8" font-weight="600">Register</tspan>
+        </text>
+      </g>
+    </g>
+  </g>
+</svg>

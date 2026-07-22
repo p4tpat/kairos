@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <style>
+      .font-sans { font-family: 'Inter', system-ui, sans-serif; }
+      .font-mono { font-family: 'JetBrains Mono', monospace; }
+    </style>
+    <linearGradient id="chart-fill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#000000" flood-opacity="0.5" />
+    </filter>
+  </defs>
+
+  <!-- Dark Background -->
+  <rect width="1920" height="1080" fill="#090D16" />
+
+  <!-- LEFT VERTICAL SIDEBAR (Width: 260px) - SOLVER WORKSPACE SCOPE ONLY -->
+  <g transform="translate(0, 0)">
+    <rect x="0" y="0" width="260" height="1080" fill="#111A2E" stroke="#1E2E4A" stroke-width="1" />
+
+    <!-- Sidebar Header & K-AI-ROS Logo -->
+    <g transform="translate(24, 0)">
+      <rect x="-24" y="0" width="260" height="72" fill="#0B1220" stroke="#1E2E4A" stroke-width="1" />
+      <text x="0" y="44" font-family="'Inter', sans-serif" font-weight="900" font-size="22" letter-spacing="1.5">
+        <tspan fill="#F8FAFC">K</tspan><tspan fill="#155DFC">AI</tspan><tspan fill="#F8FAFC">ROS</tspan>
+      </text>
+    </g>
+
+    <!-- Sidebar Navigation Menu Items (Solver Scope Only) -->
+    <g transform="translate(16, 96)" font-family="'Inter', sans-serif">
+      
+      <!-- Item 1: Timetable Canvas Grid (ACTIVE) -->
+      <g transform="translate(0, 0)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="#155DFC" />
+        <rect x="16" y="14" width="7" height="7" rx="1" fill="#FFFFFF" />
+        <rect x="25" y="14" width="7" height="7" rx="1" fill="#FFFFFF" />
+        <rect x="16" y="23" width="7" height="7" rx="1" fill="#FFFFFF" />
+        <rect x="25" y="23" width="7" height="7" rx="1" fill="#FFFFFF" />
+        <text x="44" y="27" font-weight="600" font-size="13" fill="#FFFFFF">Timetable Canvas</text>
+      </g>
+
+      <!-- Item 2: Live Solver Telemetry -->
+      <g transform="translate(0, 56)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="transparent" />
+        <path d="M 16 26 L 20 20 L 25 24 L 32 16" stroke="#94A3B8" stroke-width="2" fill="none" />
+        <text x="44" y="27" font-weight="500" font-size="13" fill="#94A3B8">Solver Telemetry</text>
+      </g>
+
+      <!-- Item 3: Soft Weight Settings -->
+      <g transform="translate(0, 112)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="transparent" />
+        <line x1="16" y1="18" x2="32" y2="18" stroke="#94A3B8" stroke-width="1.5" />
+        <line x1="16" y1="26" x2="32" y2="26" stroke="#94A3B8" stroke-width="1.5" />
+        <circle cx="22" cy="18" r="2" fill="#94A3B8" />
+        <circle cx="26" cy="26" r="2" fill="#94A3B8" />
+        <text x="44" y="27" font-weight="500" font-size="13" fill="#94A3B8">Soft Weight Settings</text>
+      </g>
+
+      <!-- Item 4: Guided Rerun Control -->
+      <g transform="translate(0, 168)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="transparent" />
+        <path d="M 16 22 A 6 6 0 1 1 22 16 M 22 12 L 22 16 L 18 16" stroke="#94A3B8" stroke-width="1.5" fill="none" />
+        <text x="44" y="27" font-weight="500" font-size="13" fill="#94A3B8">Guided Rerun Control</text>
+      </g>
+    </g>
+
+    <!-- SETTINGS AT THE VERY BOTTOM OF SIDEBAR -->
+    <g transform="translate(16, 1008)" font-family="'Inter', sans-serif">
+      <line x1="0" y1="-16" x2="228" y2="-16" stroke="#1E2E4A" stroke-width="1" />
+      <g transform="translate(0, 0)">
+        <rect x="0" y="0" width="228" height="44" rx="8" fill="transparent" />
+        <circle cx="24" cy="22" r="5" stroke="#94A3B8" stroke-width="1.5" fill="none" />
+        <text x="44" y="27" font-weight="500" font-size="13" fill="#94A3B8">Settings</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- TOP HEADER -->
+  <g transform="translate(260, 0)">
+    <rect x="0" y="0" width="1660" height="72" fill="#111A2E" stroke="#1E2E4A" stroke-width="1" />
+    
+    <g transform="translate(32, 24)" font-family="'Inter', sans-serif">
+      <text x="0" y="18" font-weight="700" font-size="18" fill="#F8FAFC">Interactive Timetable Canvas &amp; Solver Controls (Instance #3)</text>
+    </g>
+
+    <g transform="translate(1440, 18)" font-family="'Inter', sans-serif">
+      <rect x="0" y="0" width="160" height="36" rx="8" fill="#065F46" stroke="#10B981" stroke-width="1" />
+      <text x="80" y="23" font-weight="700" font-size="12" fill="#34D399" text-anchor="middle">Publish Schedule ✓</text>
+    </g>
+  </g>
+
+  <!-- MAIN WORKSPACE CONTENT -->
+  <g transform="translate(290, 96)">
+    <g transform="translate(0, 0)">
+      <rect x="0" y="0" width="400" height="940" rx="14" fill="#111A2E" stroke="#1E2E4A" stroke-width="1.5" filter="url(#shadow)" />
+      <g transform="translate(24, 24)" font-family="'Inter', sans-serif">
+        <text x="0" y="0" font-weight="700" font-size="16" fill="#F8FAFC">Solver Telemetry &amp; Controls</text>
+      </g>
+    </g>
+
+    <g transform="translate(424, 0)">
+      <rect x="0" y="0" width="1176" height="940" rx="14" fill="#111A2E" stroke="#1E2E4A" stroke-width="1.5" filter="url(#shadow)" />
+      <g transform="translate(28, 24)" font-family="'Inter', sans-serif">
+        <text x="0" y="0" font-weight="700" font-size="18" fill="#F8FAFC">Gantt Timetable Matrix</text>
+      </g>
+    </g>
+  </g>
+</svg>
