@@ -267,7 +267,7 @@ export function Preferences() {
         <div className="flex items-center gap-3 self-end md:self-auto w-full md:w-auto">
           <Filter className="text-neutral-400" size={16} />
           <select
-            className="h-10 rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-950 focus:outline-none"
+            className="h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
             value={instructorFilter}
             onChange={(e) => setInstructorFilter(e.target.value)}
           >
@@ -284,7 +284,7 @@ export function Preferences() {
         {filteredInstructors.map((fac) => (
           <div
             key={fac.id}
-            className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:border-blue-300 dark:hover:border-blue-700 cursor-pointer transition-colors"
+            className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:border-[#155DFC] dark:hover:border-[#38BDF8] cursor-pointer transition-all shadow-sm"
             onClick={() => setSelectedInstructor(fac)}
           >
             <div className="flex justify-between items-start mb-2">
@@ -498,25 +498,27 @@ export function Preferences() {
       </h4>
       {data.length > 0 ? (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
+          <table className="w-full text-xs border border-slate-200 dark:border-[#1E2E4A] rounded-xl overflow-hidden text-slate-700 dark:text-slate-300">
             <thead>
-              <tr className="bg-neutral-100 dark:bg-neutral-800">
-                <th className="text-left px-4 py-2 font-medium">
+              <tr className="bg-slate-50 dark:bg-[#0B1220] text-slate-500 dark:text-slate-400">
+                <th className="text-left px-4 py-2.5 font-semibold">
                   {columnLabel}
                 </th>
-                <th className="text-left px-4 py-2 font-medium">% Yes</th>
-                <th className="text-left px-4 py-2 font-medium">Avg. Weight</th>
+                <th className="text-left px-4 py-2.5 font-semibold">% Yes</th>
+                <th className="text-left px-4 py-2.5 font-semibold">
+                  Avg. Weight
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1E2E4A]">
               {data.map((d) => (
                 <tr
                   key={d.name}
-                  className="border-t border-neutral-200 dark:border-neutral-700"
+                  className="hover:bg-slate-50 dark:hover:bg-[#0B1220]/50"
                 >
-                  <td className="px-4 py-2">{d.name}</td>
-                  <td className="px-4 py-2">{d.pct}%</td>
-                  <td className="px-4 py-2">{d.avgWeight}</td>
+                  <td className="px-4 py-2.5 font-medium">{d.name}</td>
+                  <td className="px-4 py-2.5">{d.pct}%</td>
+                  <td className="px-4 py-2.5 font-bold">{d.avgWeight}</td>
                 </tr>
               ))}
             </tbody>

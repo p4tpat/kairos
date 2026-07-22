@@ -369,7 +369,7 @@ export function InstructorDashboard() {
                   {instructorSubjects.map((sub) => (
                     <div
                       key={sub.id}
-                      className="flex items-center p-4 rounded-lg bg-neutral-50 dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800"
+                      className="flex items-center p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
                     >
                       <div className="flex-1">
                         <div className="font-semibold flex items-center gap-2">
@@ -424,8 +424,8 @@ export function InstructorDashboard() {
           className="flex-1 animate-in fade-in duration-300"
         >
           {isSchedulePublished ? (
-            <Card className="shadow-none border-neutral-200 dark:border-neutral-800 min-h-[600px] flex flex-col">
-              <CardContent className="p-0 flex-1 relative bg-white dark:bg-neutral-950">
+            <Card className="shadow-none border-slate-200 dark:border-[#1E2E4A] min-h-[600px] flex flex-col">
+              <CardContent className="p-0 flex-1 relative bg-white dark:bg-[#111A2E]">
                 <SchedulePreview stage="3" isModal={false} />
               </CardContent>
             </Card>

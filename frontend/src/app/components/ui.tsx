@@ -16,20 +16,21 @@ export const Button = forwardRef<
     <button
       ref={ref}
       className={cn(
-        "inline-flex items-center justify-center rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex items-center justify-center rounded-lg font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DFC] disabled:pointer-events-none disabled:opacity-50",
         {
-          "bg-blue-600 text-white hover:bg-blue-700 shadow-sm":
+          "bg-[#155DFC] text-white hover:bg-blue-600 shadow-sm":
             variant === "primary",
-          "bg-neutral-100 text-neutral-900 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-50 dark:hover:bg-neutral-700":
+          "bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-[#0B1220] dark:text-slate-100 dark:hover:bg-[#1E2E4A] border border-transparent dark:border-[#1E2E4A]":
             variant === "secondary",
-          "border border-neutral-200 bg-white hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-950 dark:hover:bg-neutral-800":
+          "border border-slate-200 bg-white text-slate-800 hover:bg-slate-100 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 dark:hover:bg-[#1E2E4A]":
             variant === "outline",
-          "hover:bg-neutral-100 dark:hover:bg-neutral-800": variant === "ghost",
-          "text-blue-600 underline-offset-4 hover:underline":
+          "hover:bg-slate-100 text-slate-700 dark:text-slate-300 dark:hover:bg-[#0B1220]":
+            variant === "ghost",
+          "text-[#155DFC] dark:text-[#38BDF8] underline-offset-4 hover:underline":
             variant === "link",
           "h-8 px-3 text-xs": size === "sm",
-          "h-10 px-4 py-2": size === "md",
-          "h-11 rounded-md px-8": size === "lg",
+          "h-10 px-4 py-2 text-sm": size === "md",
+          "h-11 rounded-lg px-8 text-base": size === "lg",
         },
         className,
       )}
@@ -47,7 +48,7 @@ export const Input = forwardRef<
     <input
       ref={ref}
       className={cn(
-        "flex h-10 w-full rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm ring-offset-white file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-neutral-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-800 dark:bg-neutral-950 dark:ring-offset-neutral-950 dark:placeholder:text-neutral-400",
+        "flex h-10 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DFC] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-100 dark:placeholder:text-slate-600",
         className,
       )}
       {...props}
@@ -64,7 +65,7 @@ export const Label = forwardRef<
     <label
       ref={ref}
       className={cn(
-        "text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
+        "text-sm font-medium leading-none text-slate-700 dark:text-slate-300 peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
         className,
       )}
       {...props}
@@ -108,25 +109,25 @@ export function DialogContent({
 }) {
   return (
     <RadixDialog.Portal>
-      <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+      <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
       <RadixDialog.Content
         className={cn(
-          "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-white dark:bg-neutral-900 dark:border-neutral-800 p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg",
+          "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-slate-200 bg-white p-6 shadow-xl duration-200 dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-100 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-2xl",
           className,
         )}
       >
         <div className="flex flex-col space-y-1.5 text-center sm:text-left">
-          <RadixDialog.Title className="text-lg font-semibold leading-none tracking-tight">
+          <RadixDialog.Title className="text-lg font-semibold leading-none tracking-tight text-slate-900 dark:text-slate-100">
             {title}
           </RadixDialog.Title>
           {description && (
-            <RadixDialog.Description className="text-sm text-neutral-500 dark:text-neutral-400">
+            <RadixDialog.Description className="text-sm text-slate-500 dark:text-slate-400">
               {description}
             </RadixDialog.Description>
           )}
         </div>
         {children}
-        <RadixDialog.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-white transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-neutral-100 data-[state=open]:text-neutral-500 dark:ring-offset-neutral-950 dark:focus:ring-neutral-800 dark:data-[state=open]:bg-neutral-800 dark:data-[state=open]:text-neutral-400">
+        <RadixDialog.Close className="absolute right-4 top-4 rounded-lg opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-[#155DFC] text-slate-400 hover:text-slate-900 dark:hover:text-white">
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
         </RadixDialog.Close>
@@ -146,7 +147,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-neutral-200 bg-white text-neutral-950 shadow-sm dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-50",
+        "rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-100",
         className,
       )}
     >
@@ -179,7 +180,7 @@ export function CardTitle({
   return (
     <h3
       className={cn(
-        "text-lg font-semibold leading-none tracking-tight",
+        "text-lg font-semibold leading-none tracking-tight text-slate-900 dark:text-slate-100",
         className,
       )}
     >
@@ -211,10 +212,10 @@ export const Slider = forwardRef<
     )}
     {...props}
   >
-    <RadixSlider.Track className="relative h-2 w-full grow overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
-      <RadixSlider.Range className="absolute h-full bg-blue-600 dark:bg-blue-500" />
+    <RadixSlider.Track className="relative h-2 w-full grow overflow-hidden rounded-full bg-slate-200 dark:bg-[#0B1220]">
+      <RadixSlider.Range className="absolute h-full bg-[#155DFC]" />
     </RadixSlider.Track>
-    <RadixSlider.Thumb className="block h-5 w-5 rounded-full border-2 border-blue-600 bg-white ring-offset-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 dark:border-blue-500 dark:bg-neutral-950 dark:ring-offset-neutral-950 dark:focus-visible:ring-blue-800" />
+    <RadixSlider.Thumb className="block h-5 w-5 rounded-full border-2 border-[#155DFC] bg-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DFC] dark:border-[#38BDF8] dark:bg-[#111A2E]" />
   </RadixSlider.Root>
 ));
 Slider.displayName = RadixSlider.Root.displayName;
@@ -226,7 +227,7 @@ export const Switch = forwardRef<
 >(({ className, ...props }, ref) => (
   <RadixSwitch.Root
     className={cn(
-      "peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-blue-600 data-[state=unchecked]:bg-neutral-200 dark:focus-visible:ring-blue-800 dark:focus-visible:ring-offset-neutral-950 dark:data-[state=checked]:bg-blue-500 dark:data-[state=unchecked]:bg-neutral-800",
+      "peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DFC] data-[state=checked]:bg-[#155DFC] data-[state=unchecked]:bg-slate-300 dark:data-[state=unchecked]:bg-[#0B1220]",
       className,
     )}
     {...props}

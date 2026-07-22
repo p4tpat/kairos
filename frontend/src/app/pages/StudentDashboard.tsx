@@ -371,7 +371,7 @@ export function StudentDashboard() {
                 {studentSubjects.map((sub) => (
                   <div
                     key={sub.id}
-                    className="flex items-center p-4 rounded-lg bg-neutral-50 dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800"
+                    className="flex items-center p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
                   >
                     <div className="flex-1">
                       <div className="font-semibold flex items-center gap-2">

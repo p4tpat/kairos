@@ -39,14 +39,14 @@ export function SchedulePreview({
         return (
           <div
             key={section.id}
-            className="border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden shadow-sm bg-white dark:bg-neutral-950"
+            className="border border-slate-200 dark:border-[#1E2E4A] rounded-2xl overflow-hidden shadow-xl bg-white dark:bg-[#111A2E]"
           >
-            <div className="bg-neutral-100 dark:bg-neutral-900 p-4 border-b border-neutral-200 dark:border-neutral-800 text-center font-bold text-lg">
+            <div className="bg-slate-50 dark:bg-[#0B1220] p-4 border-b border-slate-200 dark:border-[#1E2E4A] text-center font-bold text-base text-slate-900 dark:text-slate-100">
               {section.name} - {section.yearLevel}
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-neutral-50 dark:bg-neutral-800/50 text-neutral-500 dark:text-neutral-400">
+              <table className="w-full text-xs text-left text-slate-700 dark:text-slate-300">
+                <thead className="bg-slate-50/50 dark:bg-[#0B1220]/50 text-slate-500 dark:text-slate-400 font-semibold">
                   <tr>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">
                       #
