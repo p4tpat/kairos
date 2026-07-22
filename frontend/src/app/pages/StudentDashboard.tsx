@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import {
   Card,
   CardContent,
@@ -31,6 +32,13 @@ const SLOTS = [
 import { api } from "../services/api";
 
 export function StudentDashboard() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const activeTab =
+    tabParam === "preferences" || tabParam === "schedule"
+      ? tabParam
+      : "subjects";
+
   const {
     subjects,
     isSchedulePublished,
@@ -376,7 +384,17 @@ export function StudentDashboard() {
         </div>
       </div>
 
-      <Tabs.Root defaultValue="subjects" className="flex-1 flex flex-col">
+      <Tabs.Root
+        value={activeTab}
+        onValueChange={(val) => {
+          setSearchParams((prev) => {
+            const next = new URLSearchParams(prev);
+            next.set("tab", val);
+            return next;
+          });
+        }}
+        className="flex-1 flex flex-col"
+      >
         <Tabs.List className="flex border-b border-neutral-200 dark:border-neutral-800 w-full overflow-x-auto mb-6 shrink-0">
           <Tabs.Trigger
             value="subjects"
@@ -457,7 +475,11 @@ export function StudentDashboard() {
           {isSchedulePublished ? (
             <Card className="shadow-none border-neutral-200 dark:border-neutral-800 min-h-[600px] flex flex-col">
               <CardContent className="p-0 flex-1 relative bg-white dark:bg-neutral-950">
-                <SchedulePreview stage="3" isModal={false} />
+                <SchedulePreview
+                  stage="3"
+                  isModal={false}
+                  filterSectionId={currentSection?.id}
+                />
               </CardContent>
             </Card>
           ) : (

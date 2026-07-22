@@ -1,20 +1,33 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router";
-import { useAppContext } from "../context/AppContext";
+import { useAppContext, Section } from "../context/AppContext";
 import { api, ApiTimetableAssignment } from "../services/api";
 
 interface SchedulePreviewProps {
-  stage?: string;
-  isModal?: boolean;
+  stage?: string | undefined;
+  isModal?: boolean | undefined;
+  filterSectionId?: string | undefined;
+  filterInstructorId?: string | undefined;
 }
 
 export function SchedulePreview({
   stage: propStage,
   isModal,
+  filterSectionId,
+  filterInstructorId,
 }: SchedulePreviewProps) {
   const [searchParams] = useSearchParams();
   const stage = propStage || searchParams.get("stage") || "1";
-  const { sections, subjects, rooms, activeTerm } = useAppContext();
+  const {
+    sections,
+    subjects,
+    rooms,
+    activeTerm,
+    userRole,
+    currentUser,
+    students,
+    instructors,
+  } = useAppContext();
   const [assignments, setAssignments] = useState<ApiTimetableAssignment[]>([]);
 
   useEffect(() => {
@@ -30,6 +43,50 @@ export function SchedulePreview({
         .catch(() => {});
     }
   }, [activeTerm]);
+
+  // Determine filtering bounds for student or instructor
+  let targetSectionId = filterSectionId;
+  if (!targetSectionId && userRole === "student" && currentUser) {
+    const studentObj = students.find(
+      (s) =>
+        s.email?.toLowerCase() === currentUser.email?.toLowerCase() ||
+        s.id === currentUser.id,
+    );
+    if (studentObj?.sectionId) {
+      targetSectionId = studentObj.sectionId;
+    }
+  }
+
+  let targetInstructorId = filterInstructorId;
+  if (!targetInstructorId && userRole === "instructor" && currentUser) {
+    const instructorObj = instructors.find(
+      (inst) =>
+        inst.email?.toLowerCase() === currentUser.email?.toLowerCase() ||
+        inst.id === currentUser.id,
+    );
+    if (instructorObj?.id) {
+      targetInstructorId = instructorObj.id;
+    }
+  }
+
+  let displaySections: Section[] = sections;
+  if (targetSectionId) {
+    const matched = sections.filter((sec) => sec.id === targetSectionId);
+    const fallbackSec = sections[0];
+    displaySections =
+      matched.length > 0 ? matched : fallbackSec ? [fallbackSec] : [];
+  } else if (targetInstructorId) {
+    const instructorObj = instructors.find((i) => i.id === targetInstructorId);
+    const assignedSubIds = instructorObj?.subjectIds || [];
+    const matchingSecIds = new Set(
+      subjects
+        .filter((s) => assignedSubIds.includes(s.id))
+        .map((s) => s.sectionId),
+    );
+    if (matchingSecIds.size > 0) {
+      displaySections = sections.filter((sec) => matchingSecIds.has(sec.id));
+    }
+  }
 
   const mockDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
   const mockTimes = ["7:30-11:00 AM", "11:00 AM-2:30 PM", "2:30 - 6:00 PM"];
@@ -53,7 +110,7 @@ export function SchedulePreview({
         </div>
       )}
 
-      {sections.map((section) => {
+      {displaySections.map((section) => {
         const secSubjects = subjects.filter((s) => s.sectionId === section.id);
 
         return (
@@ -162,7 +219,7 @@ export function SchedulePreview({
           </div>
         );
       })}
-      {sections.length === 0 && (
+      {displaySections.length === 0 && (
         <div className="text-center py-12 text-neutral-500">
           No sections available to display in the schedule.
         </div>

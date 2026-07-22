@@ -193,10 +193,10 @@ export function Layout() {
       label: "Preferences",
     },
     {
-      tab: "preview",
-      path: "/schedule-preview",
+      tab: "schedule",
+      path: buildTabPath("schedule"),
       icon: Calendar,
-      label: "Schedule Preview",
+      label: "My Schedule",
     },
   ];
 

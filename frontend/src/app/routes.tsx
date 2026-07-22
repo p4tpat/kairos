@@ -1,7 +1,6 @@
 import { createBrowserRouter, Navigate } from "react-router";
 import { Layout } from "./components/Layout";
 import { DashboardWrapper } from "./pages/DashboardWrapper";
-import { SchedulePreview } from "./pages/SchedulePreview";
 import { Login } from "./pages/auth/Login";
 import { ForgotPassword } from "./pages/auth/ForgotPassword";
 
@@ -16,7 +15,7 @@ export const router = createBrowserRouter([
   },
   {
     path: "/schedule-preview",
-    Component: SchedulePreview,
+    element: <Navigate to="/dashboard?tab=schedule" replace />,
   },
   {
     path: "/auth/login",

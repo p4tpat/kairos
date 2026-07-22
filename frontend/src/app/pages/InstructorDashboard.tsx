@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import {
   Card,
   CardContent,
@@ -31,6 +32,13 @@ const SLOTS = [
 import { api } from "../services/api";
 
 export function InstructorDashboard() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const activeTab =
+    tabParam === "preferences" || tabParam === "schedule"
+      ? tabParam
+      : "subjects";
+
   const {
     subjects,
     isSchedulePublished,
@@ -374,7 +382,17 @@ export function InstructorDashboard() {
         </div>
       </div>
 
-      <Tabs.Root defaultValue="subjects" className="flex-1 flex flex-col">
+      <Tabs.Root
+        value={activeTab}
+        onValueChange={(val) => {
+          setSearchParams((prev) => {
+            const next = new URLSearchParams(prev);
+            next.set("tab", val);
+            return next;
+          });
+        }}
+        className="flex-1 flex flex-col"
+      >
         <Tabs.List className="flex border-b border-neutral-200 dark:border-neutral-800 w-full overflow-x-auto mb-6 shrink-0">
           <Tabs.Trigger
             value="subjects"
