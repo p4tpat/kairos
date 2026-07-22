@@ -58,7 +58,24 @@ export type Room = {
   availability: Record<string, boolean>;
 };
 
+export type AcademicTerm = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  isActive: boolean;
+  instancesCount: number;
+  status: "Published" | "Draft" | "Archived";
+};
+
 interface AppState {
+  terms: AcademicTerm[];
+  activeTerm: AcademicTerm | undefined;
+  addTerm: (
+    term: Omit<AcademicTerm, "id" | "isActive" | "instancesCount" | "status">,
+  ) => void;
+  setActiveTerm: (termId: string) => void;
+
   sections: Section[];
   subjects: Subject[];
   instructors: Instructor[];
@@ -320,6 +337,10 @@ const defaultStudents: Student[] = [
 const defaultCourses = ["BS Computer Science", "BS Information Technology"];
 
 const defaultState: AppState = {
+  terms: [],
+  activeTerm: undefined,
+  addTerm: () => {},
+  setActiveTerm: () => {},
   sections: defaultSections,
   subjects: defaultSubjects,
   instructors: defaultInstructors,
@@ -374,7 +395,18 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [userRole, setUserRole] = useState<"admin" | "instructor" | "student">(
     defaultState.userRole,
   );
-  const [theme, setTheme] = useState<"light" | "dark">(defaultState.theme);
+  const [theme, setThemeState] = useState<"light" | "dark">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("kairos_theme");
+      if (saved === "light" || saved === "dark") return saved;
+    }
+    return "dark";
+  });
+
+  const setTheme = (newTheme: "light" | "dark") => {
+    setThemeState(newTheme);
+    localStorage.setItem("kairos_theme", newTheme);
+  };
 
   React.useEffect(() => {
     if (theme === "dark") {
@@ -382,6 +414,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     } else {
       document.documentElement.classList.remove("dark");
     }
+    localStorage.setItem("kairos_theme", theme);
   }, [theme]);
 
   const addSection = (section: Omit<Section, "id">) => {
@@ -523,6 +556,63 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     );
   };
 
+  const [terms, setTerms] = useState<AcademicTerm[]>([
+    {
+      id: "term-1",
+      name: "2026-Fall Semester",
+      startDate: "2026-08-24",
+      endDate: "2026-12-18",
+      isActive: true,
+      instancesCount: 3,
+      status: "Draft",
+    },
+    {
+      id: "term-2",
+      name: "2026-Spring Semester",
+      startDate: "2026-01-12",
+      endDate: "2026-05-22",
+      isActive: false,
+      instancesCount: 4,
+      status: "Archived",
+    },
+    {
+      id: "term-3",
+      name: "2025-Fall Semester",
+      startDate: "2025-08-25",
+      endDate: "2025-12-19",
+      isActive: false,
+      instancesCount: 2,
+      status: "Archived",
+    },
+  ]);
+
+  const activeTerm = terms[0];
+
+  const addTerm = (
+    term: Omit<AcademicTerm, "id" | "isActive" | "instancesCount" | "status">,
+  ) => {
+    const newTerm: AcademicTerm = {
+      ...term,
+      id: `term-${Date.now()}`,
+      isActive: true,
+      instancesCount: 0,
+      status: "Draft",
+    };
+    setTerms((prev) => [
+      newTerm,
+      ...prev.map((t) => ({ ...t, isActive: false })),
+    ]);
+  };
+
+  const setActiveTerm = (termId: string) => {
+    setTerms((prev) =>
+      prev.map((t) => ({
+        ...t,
+        isActive: t.id === termId,
+      })),
+    );
+  };
+
   const toggleInstructorAvailability = (
     instructorId: string,
     slotKey: string,
@@ -549,6 +639,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   return (
     <AppContext.Provider
       value={{
+        terms,
+        activeTerm,
+        addTerm,
+        setActiveTerm,
         sections,
         subjects,
         instructors,
