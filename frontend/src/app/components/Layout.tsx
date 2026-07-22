@@ -32,7 +32,8 @@ export function cn(...inputs: ClassValue[]) {
 
 export function Layout() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const { userRole, currentUser, activeTerm } = useAppContext();
+  const { userRole, currentUser, activeTerm, isSchedulePublished } =
+    useAppContext();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -168,8 +169,8 @@ export function Layout() {
     {
       tab: "canvas",
       path: buildTabPath("canvas"),
-      icon: Grid,
-      label: "Timetable Canvas",
+      icon: isSchedulePublished ? Calendar : Grid,
+      label: isSchedulePublished ? "View Timetable" : "Timetable Canvas",
     },
     {
       tab: "telemetry",

@@ -445,6 +445,38 @@ export const api = {
     return data.deleteTimetable;
   },
 
+  async publishTimetable(id: string): Promise<ApiTimetable> {
+    const data = await fetchGraphQL<{ publishTimetable: ApiTimetable }>(
+      `
+      mutation($id: ID!) {
+        publishTimetable(id: $id) {
+          id
+          termId
+          isActive
+        }
+      }
+    `,
+      { id },
+    );
+    return data.publishTimetable;
+  },
+
+  async unpublishTimetable(id: string): Promise<ApiTimetable> {
+    const data = await fetchGraphQL<{ unpublishTimetable: ApiTimetable }>(
+      `
+      mutation($id: ID!) {
+        unpublishTimetable(id: $id) {
+          id
+          termId
+          isActive
+        }
+      }
+    `,
+      { id },
+    );
+    return data.unpublishTimetable;
+  },
+
   async toggleAssignmentPin(id: string, isPinned: boolean): Promise<boolean> {
     const data = await fetchGraphQL<{ toggleAssignmentPin: boolean }>(
       `

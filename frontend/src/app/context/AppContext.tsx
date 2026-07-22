@@ -130,9 +130,11 @@ interface AppState {
   toggleRoomAvailability: (roomId: string, slotKey: string) => void;
   toggleInstructorAvailability: (instructorId: string, slotKey: string) => void;
 
-  publishSchedule: () => void;
+  publishSchedule: (instanceId?: string) => void;
+  unpublishSchedule: (instanceId?: string) => void;
 
   userRole: "admin" | "instructor" | "student";
+
   setUserRole: (role: "admin" | "instructor" | "student") => void;
 
   theme: "light" | "dark";
@@ -179,6 +181,7 @@ const defaultState: AppState = {
   toggleRoomAvailability: () => {},
   toggleInstructorAvailability: () => {},
   publishSchedule: () => {},
+  unpublishSchedule: () => {},
   theme: "light",
   setTheme: () => {},
 };
@@ -635,7 +638,23 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     );
   };
 
-  const publishSchedule = () => setIsSchedulePublished(true);
+  const publishSchedule = (instanceId?: string) => {
+    setIsSchedulePublished(true);
+    if (instanceId) {
+      api.publishTimetable(instanceId).catch((err) => {
+        console.warn("Could not publish timetable in DB:", err);
+      });
+    }
+  };
+
+  const unpublishSchedule = (instanceId?: string) => {
+    setIsSchedulePublished(false);
+    if (instanceId) {
+      api.unpublishTimetable(instanceId).catch((err) => {
+        console.warn("Could not unpublish timetable in DB:", err);
+      });
+    }
+  };
 
   return (
     <AppContext.Provider
@@ -674,6 +693,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         toggleRoomAvailability,
         toggleInstructorAvailability,
         publishSchedule,
+        unpublishSchedule,
         userRole,
         setUserRole,
         theme,

@@ -9,6 +9,7 @@ import {
   Calendar,
   Trash2,
   Copy,
+  Eye,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -182,7 +183,10 @@ export function CreationInstances() {
                 </div>
 
                 <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base mt-2">
-                  Draft Timetable #{index + 1}
+                  {inst.isActive
+                    ? "Published Timetable #"
+                    : "Draft Timetable #"}
+                  {index + 1}
                 </h3>
 
                 <div className="mt-4 pt-4 border-t border-slate-100 dark:border-[#1E2E4A] grid grid-cols-2 gap-2 text-xs">
@@ -209,10 +213,17 @@ export function CreationInstances() {
                 <Button
                   onClick={() => navigate(buildCanvasUrl(inst.id))}
                   variant="outline"
-                  className="flex-1 text-xs font-semibold gap-2 border-slate-300 dark:border-[#1E2E4A]"
+                  className={`flex-1 text-xs font-semibold gap-2 ${
+                    inst.isActive
+                      ? "border-emerald-300 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                      : "border-slate-300 dark:border-[#1E2E4A]"
+                  }`}
                 >
-                  <span>Open in Canvas</span>
-                  <ArrowRight size={14} />
+                  {inst.isActive ? <Eye size={14} /> : null}
+                  <span>
+                    {inst.isActive ? "View Timetable" : "Open in Canvas"}
+                  </span>
+                  {!inst.isActive && <ArrowRight size={14} />}
                 </Button>
                 <Button
                   onClick={() => handleCloneInstance(inst.id)}

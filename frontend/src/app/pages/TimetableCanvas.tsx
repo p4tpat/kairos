@@ -22,7 +22,8 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
-import { api } from "../services/api";
+import { api, ApiTimeslot } from "../services/api";
+import { SchedulePreview } from "./SchedulePreview";
 
 interface ScheduleAssignment {
   id: string;
@@ -38,11 +39,6 @@ interface ScheduleAssignment {
 }
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-const TIMESLOTS = [
-  { id: "1", label: "8:00 AM - 11:00 AM" },
-  { id: "2", label: "1:00 PM - 4:00 PM" },
-  { id: "3", label: "5:00 PM - 8:00 PM" },
-];
 
 export function TimetableCanvas() {
   const navigate = useNavigate();
@@ -55,6 +51,8 @@ export function TimetableCanvas() {
     subjects,
     isSchedulePublished,
     publishSchedule,
+    unpublishSchedule,
+    userRole,
   } = useAppContext();
 
   const [viewPerspective, setViewPerspective] = useState<
@@ -70,6 +68,13 @@ export function TimetableCanvas() {
   );
   const [isRerunning, setIsRerunning] = useState<boolean>(false);
   const [lastHardViolations, setLastHardViolations] = useState<number>(0);
+
+  // Active timetable instance state
+  const [loadedTimetableId, setLoadedTimetableId] = useState<string | null>(
+    null,
+  );
+  const [isCurrentTimetableActive, setIsCurrentTimetableActive] =
+    useState<boolean>(false);
 
   // Drag and Drop State
   const [draggedAssignmentId, setDraggedAssignmentId] = useState<string | null>(
@@ -95,6 +100,31 @@ export function TimetableCanvas() {
   const [selectedRoomId, setSelectedRoomId] = useState<string>("");
   const [isLoadingTimetable, setIsLoadingTimetable] = useState<boolean>(false);
 
+  // DB timeslots state
+  const [dbTimeslots, setDbTimeslots] = useState<ApiTimeslot[]>([]);
+
+  // Compute timeslot labels for rows dynamically from database records
+  const displaySlotRows = React.useMemo(() => {
+    if (dbTimeslots.length === 0) {
+      return [];
+    }
+    const slotMap = new Map<number, string>();
+    const sortedTs = [...dbTimeslots].sort((a, b) => a.slotIndex - b.slotIndex);
+    for (const ts of sortedTs) {
+      if (!slotMap.has(ts.slotIndex)) {
+        const label =
+          ts.startTime && ts.endTime
+            ? `${ts.startTime} - ${ts.endTime}`
+            : ts.startTime || ts.endTime || "Unscheduled";
+        slotMap.set(ts.slotIndex, label);
+      }
+    }
+    return Array.from(slotMap.entries()).map(([slotIndex, label]) => ({
+      slotIndex,
+      label,
+    }));
+  }, [dbTimeslots]);
+
   // Load timetable assignments from backend DB
   const loadTimetableFromBackend = React.useCallback(async () => {
     const termId = activeTerm?.id;
@@ -113,6 +143,7 @@ export function TimetableCanvas() {
         api.getTimeslots(),
         api.getTimetables(termId),
       ]);
+      setDbTimeslots(timeslots || []);
 
       // Find target timetable instance (matching instanceId from URL query param, active one, or fallback)
       const instanceIdFromUrl = searchParams.get("instanceId");
@@ -122,6 +153,12 @@ export function TimetableCanvas() {
           timetables[timetables.length - 1]
         : timetables.find((t) => t.isActive) ||
           timetables[timetables.length - 1];
+
+      if (activeTimetable) {
+        setLoadedTimetableId(activeTimetable.id);
+        setIsCurrentTimetableActive(Boolean(activeTimetable.isActive));
+      }
+
       if (
         !activeTimetable ||
         !activeTimetable.assignments ||
@@ -146,7 +183,10 @@ export function TimetableCanvas() {
         if (!ts) continue;
 
         const day = DAYS[ts.dayOfWeek] || "Monday";
-        const timeslot = TIMESLOTS[ts.slotIndex]?.label || "8:00 AM - 11:00 AM";
+        const timeslot =
+          ts.startTime && ts.endTime
+            ? `${ts.startTime} - ${ts.endTime}`
+            : ts.startTime || ts.endTime || "Unscheduled";
         const sub = subjectMap.get(asg.subjectId);
         const cohortName = cohortMap.get(asg.cohortId) || "Unknown";
         const instructorName =
@@ -482,9 +522,10 @@ export function TimetableCanvas() {
     );
 
     const targetDayIndex = DAYS.indexOf(targetDay);
-    const targetSlotIndex = TIMESLOTS.findIndex(
+    const targetSlotObj = displaySlotRows.find(
       (s) => s.label === targetTimeslot,
     );
+    const targetSlotIndex = targetSlotObj ? targetSlotObj.slotIndex : -1;
 
     if (targetDayIndex !== -1 && targetSlotIndex !== -1) {
       api
@@ -494,9 +535,10 @@ export function TimetableCanvas() {
 
     if (occupyingAsg) {
       const originDayIndex = DAYS.indexOf(originDay);
-      const originSlotIndex = TIMESLOTS.findIndex(
+      const originSlotObj = displaySlotRows.find(
         (s) => s.label === originTimeslot,
       );
+      const originSlotIndex = originSlotObj ? originSlotObj.slotIndex : -1;
 
       if (originDayIndex !== -1 && originSlotIndex !== -1) {
         api
@@ -561,6 +603,83 @@ export function TimetableCanvas() {
     (a) => a.id === contextMenu?.assignmentId,
   );
 
+  const handlePublish = async () => {
+    const targetId =
+      loadedTimetableId || searchParams.get("instanceId") || undefined;
+    publishSchedule(targetId);
+    setIsCurrentTimetableActive(true);
+  };
+
+  const handleUnlockEditing = async () => {
+    const targetId =
+      loadedTimetableId || searchParams.get("instanceId") || undefined;
+    unpublishSchedule(targetId);
+    setIsCurrentTimetableActive(false);
+  };
+
+  const isPublished = isSchedulePublished || isCurrentTimetableActive;
+
+  if (isPublished) {
+    return (
+      <div className="space-y-6 h-full flex flex-col select-none">
+        {/* Published Timetable Header Banner */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 shrink-0">
+              <CheckCircle2 size={24} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                  Official Published Timetable
+                </h1>
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-100 dark:bg-emerald-900/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                  Published & Locked
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                Term:{" "}
+                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  {activeTerm?.name || "Active Term"}
+                </span>{" "}
+                • This timetable is published and locked. Interactive canvas
+                editing is disabled.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {userRole === "admin" && (
+              <Button
+                variant="outline"
+                onClick={handleUnlockEditing}
+                className="text-xs font-semibold gap-2 border-slate-300 dark:border-[#1E2E4A] hover:bg-slate-100 dark:hover:bg-[#1E2E4A]"
+                title="Unlock timetable to re-open editable canvas"
+              >
+                <Unlock size={14} className="text-slate-500" />
+                <span>Unlock Canvas Editing</span>
+              </Button>
+            )}
+            <Button
+              onClick={() =>
+                navigate(
+                  `/dashboard?tab=instances&termId=${encodeURIComponent(activeTerm?.id || "")}`,
+                )
+              }
+              variant="outline"
+              className="text-xs font-semibold gap-2 border-slate-300 dark:border-[#1E2E4A]"
+            >
+              <span>Back to Instances</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* Read-Only Published Timetable View */}
+        <SchedulePreview isModal={true} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 h-full flex flex-col relative select-none">
       {/* Top Controls Header */}
@@ -624,7 +743,7 @@ export function TimetableCanvas() {
           )}
 
           <Button
-            onClick={publishSchedule}
+            onClick={handlePublish}
             disabled={isSchedulePublished}
             className={`text-xs font-bold gap-2 shadow-md ${
               isSchedulePublished
@@ -775,8 +894,8 @@ export function TimetableCanvas() {
             ))}
 
             {/* Timeslot Rows */}
-            {TIMESLOTS.map((slot) => (
-              <React.Fragment key={slot.id}>
+            {displaySlotRows.map((slot) => (
+              <React.Fragment key={slot.slotIndex}>
                 {/* Timeslot Label Cell */}
                 <div className="p-3 flex items-center font-bold text-xs text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-[#1E2E4A]">
                   {slot.label}
@@ -790,7 +909,7 @@ export function TimetableCanvas() {
 
                   return (
                     <div
-                      key={`${day}-${slot.id}`}
+                      key={`${day}-${slot.slotIndex}`}
                       onDragOver={handleDragOver}
                       onDrop={(e) => handleDrop(e, day, slot.label)}
                       className="min-h-[110px] rounded-2xl flex flex-col justify-between"

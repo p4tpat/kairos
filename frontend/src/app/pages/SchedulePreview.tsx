@@ -1,13 +1,36 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router";
 import { useAppContext, Section } from "../context/AppContext";
-import { api, ApiTimetableAssignment } from "../services/api";
+import { api, ApiTimetableAssignment, ApiTimeslot } from "../services/api";
 
 interface SchedulePreviewProps {
   stage?: string | undefined;
   isModal?: boolean | undefined;
   filterSectionId?: string | undefined;
   filterInstructorId?: string | undefined;
+}
+
+function formatDayName(dayOfWeek: number): string {
+  const dayNames = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+  ];
+  return dayNames[dayOfWeek % 7] || "Monday";
+}
+
+function formatTimeslotLabel(ts?: ApiTimeslot): string {
+  if (!ts) return "Unassigned";
+  if (ts.startTime && ts.endTime) {
+    return `${ts.startTime} - ${ts.endTime}`;
+  }
+  if (ts.startTime) return ts.startTime;
+  if (ts.endTime) return ts.endTime;
+  return "Unassigned";
 }
 
 export function SchedulePreview({
@@ -29,15 +52,21 @@ export function SchedulePreview({
     instructors,
   } = useAppContext();
   const [assignments, setAssignments] = useState<ApiTimetableAssignment[]>([]);
+  const [timeslots, setTimeslots] = useState<ApiTimeslot[]>([]);
 
   useEffect(() => {
     if (activeTerm) {
-      api
-        .getTimetables(activeTerm.id)
-        .then((ttList) => {
+      Promise.all([
+        api.getTimetables(activeTerm.id).catch(() => []),
+        api.getTimeslots().catch(() => []),
+      ])
+        .then(([ttList, tsList]) => {
           const activeTT = ttList.find((t) => t.isActive) || ttList[0];
           if (activeTT && activeTT.assignments) {
             setAssignments(activeTT.assignments);
+          }
+          if (tsList) {
+            setTimeslots(tsList);
           }
         })
         .catch(() => {});
@@ -87,13 +116,6 @@ export function SchedulePreview({
       displaySections = sections.filter((sec) => matchingSecIds.has(sec.id));
     }
   }
-
-  const mockDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-  const mockTimes = ["7:30-11:00 AM", "11:00 AM-2:30 PM", "2:30 - 6:00 PM"];
-  const roomNames =
-    rooms.length > 0
-      ? rooms.map((r) => r.name)
-      : ["Room 801", "Lab 1004", "Room 802", "Lab 1005"];
 
   return (
     <div
@@ -159,24 +181,26 @@ export function SchedulePreview({
                     secSubjects.map((sub, index) => {
                       const lec = sub.isLab ? 2 : 3;
                       const lab = sub.isLab ? 1 : 0;
-                      // Match real assignment from DB if present, or deterministic calculation
+                      // Match real assignment from DB if present
                       const assignMatch = assignments.find(
                         (a) => a.subjectId === sub.id,
                       );
                       const assignedRoomObj = assignMatch
                         ? rooms.find((r) => r.id === assignMatch.roomId)
                         : null;
-                      const randDay =
-                        mockDays[(index + parseInt(stage)) % mockDays.length];
-                      const randTime =
-                        mockTimes[(index * parseInt(stage)) % mockTimes.length];
-                      const randRoom =
-                        roomNames[
-                          (index + parseInt(stage) * 2) % roomNames.length
-                        ];
-                      const displayRoom =
-                        assignedRoomObj?.name ||
-                        (sub.isLab ? roomNames[1] || randRoom : randRoom);
+                      const assignedTimeslotObj = assignMatch
+                        ? timeslots.find(
+                            (ts) => ts.id === assignMatch.timeslotId,
+                          )
+                        : null;
+
+                      const displayDay = assignedTimeslotObj
+                        ? formatDayName(assignedTimeslotObj.dayOfWeek)
+                        : "Unassigned";
+                      const displayTime = assignedTimeslotObj
+                        ? formatTimeslotLabel(assignedTimeslotObj)
+                        : "Unassigned";
+                      const displayRoom = assignedRoomObj?.name || "TBD";
 
                       return (
                         <tr
@@ -192,10 +216,10 @@ export function SchedulePreview({
                           <td className="px-4 py-3">{lab}</td>
                           <td className="px-4 py-3">{sub.units}</td>
                           <td className="px-4 py-3 whitespace-nowrap">
-                            {randDay}
+                            {displayDay}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
-                            {randTime}
+                            {displayTime}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             {displayRoom}
