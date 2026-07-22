@@ -5,6 +5,13 @@ import uuid
 
 
 @strawberry.type
+class TimeslotType:
+    id: strawberry.ID
+    day_of_week: int
+    slot_index: int
+
+
+@strawberry.type
 class ModalityType:
     id: strawberry.ID
     label: str
@@ -150,6 +157,15 @@ class TimetableType:
     created_at: datetime
     is_active: bool
     solver_run_id: Optional[strawberry.ID]
+
+    @strawberry.field
+    def assignments(self, info: strawberry.Info) -> List["TimetableAssignmentType"]:
+        from kairos.models import TimetableAssignment
+
+        db = info.context.db
+        tt_uuid = uuid.UUID(str(self.id))
+        rows = db.query(TimetableAssignment).filter_by(timetable_id=tt_uuid).all()
+        return rows
 
 
 @strawberry.type

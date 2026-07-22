@@ -2,6 +2,7 @@ import strawberry
 from typing import List, Optional
 import uuid
 from .types import (
+    TimeslotType,
     ModalityType,
     RoomType,
     SubjectType,
@@ -18,6 +19,7 @@ from .types import (
     TimetableType,
 )
 from kairos.models import (
+    Timeslot,
     Modality,
     Room,
     Subject,
@@ -37,6 +39,12 @@ from kairos.models import (
 
 @strawberry.type
 class Query:
+    @strawberry.field
+    def timeslots(self, info: strawberry.Info) -> List[TimeslotType]:
+        db = info.context.db
+        rows = db.query(Timeslot).all()
+        return rows
+
     @strawberry.field
     def modalities(self, info: strawberry.Info) -> List[ModalityType]:
         db = info.context.db

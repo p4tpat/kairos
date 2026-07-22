@@ -14,6 +14,7 @@ from .types import (
     StudentSubjectAdjustmentType,
     TimetablePreferenceType,
     TimetableAssignmentType,
+    TimetableType,
 )
 from kairos.models import (
     Room,
@@ -28,11 +29,83 @@ from kairos.models import (
     StudentSubjectAdjustment,
     TimetablePreference,
     TimetableAssignment,
+    Timetable,
 )
 
 
 @strawberry.type
 class Mutation:
+    # --- Timetable Mutations ---
+    @strawberry.mutation
+    def create_timetable(
+        self, info: strawberry.Info, term_id: strawberry.ID, is_active: bool = False
+    ) -> TimetableType:
+        db = info.context.db
+        term_uuid = uuid.UUID(str(term_id))
+        tt = Timetable(term_id=term_uuid, is_active=is_active)
+        db.add(tt)
+        db.commit()
+        return tt
+
+    @strawberry.mutation
+    def delete_timetable(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+        db = info.context.db
+        try:
+            tt_uuid = uuid.UUID(str(id))
+            tt = db.get(Timetable, tt_uuid)
+            if tt is None:
+                return False
+            db.query(TimetableAssignment).filter_by(timetable_id=tt_uuid).delete()
+            db.delete(tt)
+            db.commit()
+            return True
+        except Exception:
+            return False
+
+    @strawberry.mutation
+    def toggle_assignment_pin(
+        self, info: strawberry.Info, id: strawberry.ID, is_pinned: bool
+    ) -> bool:
+        db = info.context.db
+        try:
+            asg_uuid = uuid.UUID(str(id))
+            asg = db.get(TimetableAssignment, asg_uuid)
+            if asg:
+                asg.is_pinned = is_pinned
+                db.commit()
+                return True
+        except Exception:
+            pass
+        return False
+
+    @strawberry.mutation
+    def update_assignment_timeslot(
+        self,
+        info: strawberry.Info,
+        id: strawberry.ID,
+        day_of_week: int,
+        slot_index: int,
+    ) -> bool:
+        from kairos.models import Timeslot
+
+        db = info.context.db
+        try:
+            asg_uuid = uuid.UUID(str(id))
+            asg = db.get(TimetableAssignment, asg_uuid)
+            if asg:
+                ts = (
+                    db.query(Timeslot)
+                    .filter_by(day_of_week=day_of_week, slot_index=slot_index)
+                    .first()
+                )
+                if ts:
+                    asg.timeslot_id = ts.id
+                    db.commit()
+                    return True
+        except Exception:
+            pass
+        return False
+
     # --- Modality Mutations ---
     @strawberry.mutation
     def create_modality(self, info: strawberry.Info, label: str) -> ModalityType:

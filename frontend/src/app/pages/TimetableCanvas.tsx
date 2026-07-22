@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, Button } from "../components/ui";
 import { useAppContext } from "../context/AppContext";
 import {
@@ -9,7 +9,17 @@ import {
   Users,
   DoorOpen,
   User,
+  Plus,
+  X,
+  Sparkles,
+  BookOpen,
+  GripVertical,
+  Edit3,
+  Trash2,
+  Filter,
+  Loader2,
 } from "lucide-react";
+import { api } from "../services/api";
 
 interface ScheduleAssignment {
   id: string;
@@ -32,115 +42,529 @@ const TIMESLOTS = [
 ];
 
 export function TimetableCanvas() {
-  const { activeTerm, isSchedulePublished, publishSchedule } = useAppContext();
+  const {
+    activeTerm,
+    sections,
+    rooms,
+    instructors,
+    subjects,
+    isSchedulePublished,
+    publishSchedule,
+  } = useAppContext();
+
   const [viewPerspective, setViewPerspective] = useState<
     "cohort" | "room" | "instructor"
   >("cohort");
-  const [selectedFilter, setSelectedFilter] = useState("BSCS 1A");
 
-  // Initial candidate assignments (seeded from database context)
-  const [assignments, setAssignments] = useState<ScheduleAssignment[]>([
-    {
-      id: "asg-1",
-      subjectCode: "CS101",
-      subjectName: "Intro to CS",
-      instructorName: "Elena Rostova",
-      roomName: "R101",
-      cohortName: "BSCS 1A",
-      day: "Monday",
-      timeslot: "8:00 AM - 11:00 AM",
-      isPinned: true,
-    },
-    {
-      id: "asg-2",
-      subjectCode: "MATH201",
-      subjectName: "Calculus I",
-      instructorName: "Marcus Vance",
-      roomName: "R102",
-      cohortName: "BSCS 1A",
-      day: "Tuesday",
-      timeslot: "1:00 PM - 4:00 PM",
-      isPinned: false,
-    },
-    {
-      id: "asg-3",
-      subjectCode: "CS101L",
-      subjectName: "CS Laboratory",
-      instructorName: "Amara Diop",
-      roomName: "LAB1",
-      cohortName: "BSCS 1A",
-      day: "Wednesday",
-      timeslot: "8:00 AM - 11:00 AM",
-      isPinned: true,
-    },
-    {
-      id: "asg-4",
-      subjectCode: "ENG102",
-      subjectName: "Academic Writing",
-      instructorName: "Sarah Jenkins",
-      roomName: "R103",
-      cohortName: "BSCS 1A",
-      day: "Thursday",
-      timeslot: "1:00 PM - 4:00 PM",
-      isPinned: false,
-    },
-    {
-      id: "asg-5",
-      subjectCode: "PE101",
-      subjectName: "Physical Fitness",
-      instructorName: "Elena Rostova",
-      roomName: "GYM1",
-      cohortName: "BSCS 1A",
-      day: "Friday",
-      timeslot: "8:00 AM - 11:00 AM",
-      isPinned: false,
-    },
-  ]);
+  // Dynamic filter default selection
+  const [selectedFilter, setSelectedFilter] = useState<string>("");
+
+  // Timetable assignments state
+  const [assignments, setAssignments] = React.useState<ScheduleAssignment[]>(
+    [],
+  );
+  const [isRerunning, setIsRerunning] = useState<boolean>(false);
+
+  // Drag and Drop State
+  const [draggedAssignmentId, setDraggedAssignmentId] = useState<string | null>(
+    null,
+  );
+
+  // Context Menu (Right Click) State
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    assignmentId: string;
+  } | null>(null);
+
+  // Assign/Edit Slot Modal State
+  const [assignModalSlot, setAssignModalSlot] = useState<{
+    day: string;
+    timeslot: string;
+    editingAssignmentId?: string;
+  } | null>(null);
+
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>("");
+  const [selectedInstructorId, setSelectedInstructorId] = useState<string>("");
+  const [selectedRoomId, setSelectedRoomId] = useState<string>("");
+  const [isLoadingTimetable, setIsLoadingTimetable] = useState<boolean>(false);
+
+  // Load timetable assignments from backend DB
+  const loadTimetableFromBackend = React.useCallback(async () => {
+    const termId = activeTerm?.id;
+    if (
+      !termId ||
+      sections.length === 0 ||
+      subjects.length === 0 ||
+      instructors.length === 0 ||
+      rooms.length === 0
+    )
+      return;
+
+    setIsLoadingTimetable(true);
+    try {
+      const [timeslots, timetables] = await Promise.all([
+        api.getTimeslots(),
+        api.getTimetables(termId),
+      ]);
+
+      // Find the active timetable (most recent active one)
+      const activeTimetable =
+        timetables.find((t) => t.isActive) || timetables[timetables.length - 1];
+      if (
+        !activeTimetable ||
+        !activeTimetable.assignments ||
+        activeTimetable.assignments.length === 0
+      ) {
+        setIsLoadingTimetable(false);
+        return;
+      }
+
+      // Build lookup maps
+      const timeslotMap = new Map(timeslots.map((ts) => [ts.id, ts]));
+      const cohortMap = new Map(sections.map((s) => [s.id, s.name]));
+      const subjectMap = new Map(
+        subjects.map((s) => [s.id, { code: s.code, name: s.name }]),
+      );
+      const instructorMap = new Map(instructors.map((i) => [i.id, i.name]));
+      const roomMap = new Map(rooms.map((r) => [r.id, r.name]));
+
+      const mapped: ScheduleAssignment[] = [];
+      for (const asg of activeTimetable.assignments) {
+        const ts = timeslotMap.get(asg.timeslotId);
+        if (!ts) continue;
+
+        const day = DAYS[ts.dayOfWeek] || "Monday";
+        const timeslot = TIMESLOTS[ts.slotIndex]?.label || "8:00 AM - 11:00 AM";
+        const sub = subjectMap.get(asg.subjectId);
+        const cohortName = cohortMap.get(asg.cohortId) || "Unknown";
+        const instructorName =
+          instructorMap.get(asg.instructorId) || "Faculty Staff";
+        const roomName = roomMap.get(asg.roomId) || "Room TBD";
+
+        mapped.push({
+          id: asg.id || `db-${asg.cohortId}-${asg.subjectId}-${asg.timeslotId}`,
+          subjectCode: sub?.code || "???",
+          subjectName: sub?.name || "Unknown Subject",
+          instructorName,
+          roomName,
+          cohortName,
+          day,
+          timeslot,
+          isPinned: asg.isPinned,
+        });
+      }
+
+      setAssignments(mapped);
+    } catch (err) {
+      console.warn("Failed to load timetable from backend:", err);
+    } finally {
+      setIsLoadingTimetable(false);
+    }
+  }, [activeTerm?.id, sections, subjects, instructors, rooms]);
+
+  // Load timetable on mount when context data is available
+  useEffect(() => {
+    loadTimetableFromBackend();
+  }, [loadTimetableFromBackend]);
+
+  // Dismiss context menu on global click
+  useEffect(() => {
+    const handleGlobalClick = () => setContextMenu(null);
+    window.addEventListener("click", handleGlobalClick);
+    return () => window.removeEventListener("click", handleGlobalClick);
+  }, []);
+
+  // Sync selected filter default when switching perspective or context data loads
+  React.useEffect(() => {
+    if (viewPerspective === "cohort" && sections.length > 0) {
+      setSelectedFilter((prev) =>
+        sections.some((s) => s.name === prev) ? prev : sections[0]?.name || "",
+      );
+    } else if (viewPerspective === "room" && rooms.length > 0) {
+      setSelectedFilter((prev) =>
+        rooms.some((r) => r.name === prev) ? prev : rooms[0]?.name || "",
+      );
+    } else if (viewPerspective === "instructor" && instructors.length > 0) {
+      setSelectedFilter((prev) =>
+        instructors.some((i) => i.name === prev)
+          ? prev
+          : instructors[0]?.name || "",
+      );
+    }
+  }, [viewPerspective, sections, rooms, instructors]);
+
+  // Active Cohort Target derived from filter / perspective
+  const activeCohort = useMemo(() => {
+    if (viewPerspective === "cohort" && selectedFilter) {
+      return sections.find((s) => s.name === selectedFilter) || sections[0];
+    }
+    return sections[0];
+  }, [sections, viewPerspective, selectedFilter]);
+
+  // Curriculum & CP Auto-Filtered Subjects for Active Cohort
+  const curriculumSubjects = useMemo(() => {
+    if (!activeCohort) return subjects;
+    const filtered = subjects.filter(
+      (sub) =>
+        (sub.cohortIds && sub.cohortIds.includes(activeCohort.id)) ||
+        sub.sectionId === activeCohort.id,
+    );
+    return filtered.length > 0 ? filtered : subjects;
+  }, [subjects, activeCohort]);
+
+  // CP Constraint Programming Auto-Filtered Instructors
+  const qualifiedInstructors = useMemo(() => {
+    if (!selectedSubjectId) return instructors;
+    const filtered = instructors.filter((inst) =>
+      inst.subjectIds?.includes(selectedSubjectId),
+    );
+    return filtered.length > 0 ? filtered : instructors;
+  }, [instructors, selectedSubjectId]);
+
+  // CP Constraint Programming Auto-Filtered Rooms
+  const matchedRooms = useMemo(() => {
+    if (!selectedSubjectId) return rooms;
+    const sub = subjects.find((s) => s.id === selectedSubjectId);
+    if (!sub) return rooms;
+    const filtered = rooms.filter((r) =>
+      sub.isLab ? r.type === "Laboratory" : r.type === "Classroom",
+    );
+    return filtered.length > 0 ? filtered : rooms;
+  }, [rooms, subjects, selectedSubjectId]);
+
+  // Auto-sync subject, instructor, and room when modal opens or subject changes
+  useEffect(() => {
+    if (curriculumSubjects.length > 0 && curriculumSubjects[0]) {
+      if (!curriculumSubjects.some((s) => s.id === selectedSubjectId)) {
+        setSelectedSubjectId(curriculumSubjects[0].id);
+      }
+    }
+  }, [curriculumSubjects, selectedSubjectId]);
+
+  useEffect(() => {
+    if (qualifiedInstructors.length > 0 && qualifiedInstructors[0]) {
+      if (!qualifiedInstructors.some((i) => i.id === selectedInstructorId)) {
+        setSelectedInstructorId(qualifiedInstructors[0].id);
+      }
+    }
+    if (matchedRooms.length > 0 && matchedRooms[0]) {
+      if (!matchedRooms.some((r) => r.id === selectedRoomId)) {
+        setSelectedRoomId(matchedRooms[0].id);
+      }
+    }
+  }, [selectedSubjectId, qualifiedInstructors, matchedRooms]);
 
   const togglePinAssignment = (id: string) => {
     setAssignments((prev) =>
-      prev.map((asg) =>
-        asg.id === id ? { ...asg, isPinned: !asg.isPinned } : asg,
-      ),
+      prev.map((asg) => {
+        if (asg.id === id) {
+          const nextPinState = !asg.isPinned;
+          api.toggleAssignmentPin(id, nextPinState).catch(() => {});
+          return { ...asg, isPinned: nextPinState };
+        }
+        return asg;
+      }),
     );
   };
 
-  const pinnedCount = assignments.filter((a) => a.isPinned).length;
-  const unpinnedCount = assignments.length - pinnedCount;
+  const handleDeleteAssignment = (id: string) => {
+    setAssignments((prev) => prev.filter((asg) => asg.id !== id));
+  };
+
+  // Open modal handler when empty slot is clicked
+  const handleOpenAssignModal = (day: string, timeslot: string) => {
+    setAssignModalSlot({ day, timeslot });
+
+    // Defaults based on active curriculum subjects & context
+    if (curriculumSubjects.length > 0 && curriculumSubjects[0]) {
+      setSelectedSubjectId(curriculumSubjects[0].id);
+    } else if (subjects.length > 0 && subjects[0]) {
+      setSelectedSubjectId(subjects[0].id);
+    }
+
+    if (instructors.length > 0 && instructors[0])
+      setSelectedInstructorId(instructors[0].id);
+    if (rooms.length > 0 && rooms[0]) setSelectedRoomId(rooms[0].id);
+  };
+
+  // Open edit modal for existing assignment
+  const handleEditAssignment = (id: string) => {
+    const asg = assignments.find((a) => a.id === id);
+    if (!asg) return;
+
+    setAssignModalSlot({
+      day: asg.day,
+      timeslot: asg.timeslot,
+      editingAssignmentId: id,
+    });
+
+    const sub = subjects.find((s) => s.code === asg.subjectCode) || subjects[0];
+    const inst =
+      instructors.find((i) => i.name === asg.instructorName) || instructors[0];
+    const rm = rooms.find((r) => r.name === asg.roomName) || rooms[0];
+
+    if (sub) setSelectedSubjectId(sub.id);
+    if (inst) setSelectedInstructorId(inst.id);
+    if (rm) setSelectedRoomId(rm.id);
+  };
+
+  // Confirm assignment handler (AUTO PIN ON CONFIRM)
+  const handleConfirmAssignment = () => {
+    if (!assignModalSlot) return;
+
+    const targetSubject =
+      subjects.find((s) => s.id === selectedSubjectId) || subjects[0];
+    const targetInstructor =
+      instructors.find((i) => i.id === selectedInstructorId) || instructors[0];
+    const targetRoom = rooms.find((r) => r.id === selectedRoomId) || rooms[0];
+    const targetCohort = activeCohort || sections[0];
+
+    if (!targetSubject || !targetCohort) return;
+
+    if (assignModalSlot.editingAssignmentId) {
+      // Update existing assignment
+      setAssignments((prev) =>
+        prev.map((asg) =>
+          asg.id === assignModalSlot.editingAssignmentId
+            ? {
+                ...asg,
+                subjectCode: targetSubject.code,
+                subjectName: targetSubject.name,
+                instructorName: targetInstructor
+                  ? targetInstructor.name
+                  : "Faculty Staff",
+                roomName: targetRoom ? targetRoom.name : "Room 101",
+                cohortName: targetCohort.name,
+              }
+            : asg,
+        ),
+      );
+    } else {
+      // Create new assignment with auto-pin
+      const newAssignment: ScheduleAssignment = {
+        id: `asg-${Date.now()}`,
+        subjectCode: targetSubject.code,
+        subjectName: targetSubject.name,
+        instructorName: targetInstructor
+          ? targetInstructor.name
+          : "Faculty Staff",
+        roomName: targetRoom ? targetRoom.name : "Room 101",
+        cohortName: targetCohort.name,
+        day: assignModalSlot.day,
+        timeslot: assignModalSlot.timeslot,
+        isPinned: true, // AUTO PIN ON CONFIRM
+      };
+      setAssignments((prev) => [...prev, newAssignment]);
+    }
+
+    setAssignModalSlot(null);
+  };
+
+  // Guided Rerun via Backend Solver REST API
+  const handleGuidedRerun = async () => {
+    setIsRerunning(true);
+    const termId = activeTerm?.id || "019f8887-0a97-73c5-9405-0886ceb75c46";
+
+    try {
+      const res = await api.createSolverRun(termId, { max_generations: 300 });
+      await api.startSolverRun(res.solver_id);
+
+      const interval = setInterval(async () => {
+        try {
+          const progress = await api.getSolverProgress(res.solver_id);
+          if (progress.status === "completed") {
+            clearInterval(interval);
+            setIsRerunning(false);
+            // Reload the solved timetable from DB into the canvas
+            await loadTimetableFromBackend();
+          } else if (progress.status === "failed") {
+            clearInterval(interval);
+            setIsRerunning(false);
+          }
+        } catch (err) {
+          clearInterval(interval);
+          setIsRerunning(false);
+        }
+      }, 300);
+    } catch (err: any) {
+      console.warn("Backend solver rerun notice:", err?.message || err);
+      setTimeout(() => setIsRerunning(false), 1200);
+    }
+  };
+
+  // Drag and Drop Event Handlers (With Pointer at Card Center)
+  const handleDragStart = (e: React.DragEvent, id: string) => {
+    e.dataTransfer.setData("text/plain", id);
+    setDraggedAssignmentId(id);
+
+    // Set pointer position at center of holding card
+    const targetElement = e.currentTarget as HTMLElement;
+    if (targetElement) {
+      const width = targetElement.offsetWidth;
+      const height = targetElement.offsetHeight;
+      e.dataTransfer.setDragImage(targetElement, width / 2, height / 2);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleDrop = (
+    e: React.DragEvent,
+    targetDay: string,
+    targetTimeslot: string,
+  ) => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData("text/plain") || draggedAssignmentId;
+    if (!id) return;
+
+    const sourceAsg = assignments.find((a) => a.id === id);
+    if (!sourceAsg) return;
+
+    const originDay = sourceAsg.day;
+    const originTimeslot = sourceAsg.timeslot;
+
+    // If dropping on the exact same slot, do nothing
+    if (originDay === targetDay && originTimeslot === targetTimeslot) {
+      setDraggedAssignmentId(null);
+      return;
+    }
+
+    // Find any existing assignment occupying the target slot in the current perspective
+    const occupyingAsg = visibleAssignments.find(
+      (a) =>
+        a.day === targetDay && a.timeslot === targetTimeslot && a.id !== id,
+    );
+
+    const targetDayIndex = DAYS.indexOf(targetDay);
+    const targetSlotIndex = TIMESLOTS.findIndex(
+      (s) => s.label === targetTimeslot,
+    );
+
+    if (targetDayIndex !== -1 && targetSlotIndex !== -1) {
+      api
+        .updateAssignmentTimeslot(id, targetDayIndex, targetSlotIndex)
+        .catch(() => {});
+    }
+
+    if (occupyingAsg) {
+      const originDayIndex = DAYS.indexOf(originDay);
+      const originSlotIndex = TIMESLOTS.findIndex(
+        (s) => s.label === originTimeslot,
+      );
+
+      if (originDayIndex !== -1 && originSlotIndex !== -1) {
+        api
+          .updateAssignmentTimeslot(
+            occupyingAsg.id,
+            originDayIndex,
+            originSlotIndex,
+          )
+          .catch(() => {});
+      }
+
+      // Swap positions in React state
+      setAssignments((prev) =>
+        prev.map((asg) => {
+          if (asg.id === id) {
+            return { ...asg, day: targetDay, timeslot: targetTimeslot };
+          }
+          if (asg.id === occupyingAsg.id) {
+            return { ...asg, day: originDay, timeslot: originTimeslot };
+          }
+          return asg;
+        }),
+      );
+    } else {
+      // Move into empty slot
+      setAssignments((prev) =>
+        prev.map((asg) =>
+          asg.id === id
+            ? { ...asg, day: targetDay, timeslot: targetTimeslot }
+            : asg,
+        ),
+      );
+    }
+
+    setDraggedAssignmentId(null);
+  };
+
+  // Right Click Context Menu Handler
+  const handleContextMenu = (e: React.MouseEvent, assignmentId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      assignmentId,
+    });
+  };
+
+  // Filter assignments based on active perspective & selected filter
+  const visibleAssignments = assignments.filter((a) => {
+    if (!selectedFilter) return true;
+    if (viewPerspective === "cohort") return a.cohortName === selectedFilter;
+    if (viewPerspective === "room") return a.roomName === selectedFilter;
+    if (viewPerspective === "instructor")
+      return a.instructorName === selectedFilter;
+    return true;
+  });
+
+  const pinnedCount = visibleAssignments.filter((a) => a.isPinned).length;
+  const unpinnedCount = visibleAssignments.length - pinnedCount;
+  const targetContextMenuAsg = assignments.find(
+    (a) => a.id === contextMenu?.assignmentId,
+  );
 
   return (
-    <div className="space-y-6 h-full flex flex-col">
+    <div className="space-y-6 h-full flex flex-col relative select-none">
       {/* Top Controls Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-[#1E2E4A]">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               Interactive Timetable Canvas
             </h1>
             <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-[#155DFC]/10 text-[#155DFC] dark:text-[#38BDF8] border border-[#155DFC]/20">
-              Draft Instance #1
+              Stage 3: Solver Timetable Instance
             </span>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Scope: {activeTerm?.name || "2026-Fall"} • Drag-and-drop schedule
-            grid with Human-in-the-Loop assignment locking.
+            Term: {activeTerm?.name || "2026-Fall"} • Connected to C++ OR-Tools
+            Solver Rerun Engine.
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <Button
             variant="outline"
-            onClick={() =>
-              alert(
-                "Guided Rerun initiated with " +
-                  pinnedCount +
-                  " pinned constraints.",
-              )
-            }
+            onClick={() => setAssignments([])}
+            className="text-xs font-semibold gap-2 border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+            title="Clear all assignments from canvas grid"
+          >
+            <Trash2 size={14} />
+            <span>Clear Canvas</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            disabled={isRerunning}
+            onClick={handleGuidedRerun}
             className="text-xs font-semibold gap-2 border-slate-300 dark:border-[#1E2E4A]"
           >
-            <RotateCcw size={14} className="text-amber-500" />
-            <span>Guided Rerun ({pinnedCount} Pinned)</span>
+            {isRerunning ? (
+              <>
+                <Loader2 size={14} className="text-amber-500 animate-spin" />
+                <span>Running C++ Solver...</span>
+              </>
+            ) : (
+              <>
+                <RotateCcw size={14} className="text-amber-500" />
+                <span>Guided Rerun ({pinnedCount} Pinned)</span>
+              </>
+            )}
           </Button>
 
           <Button
@@ -168,10 +592,7 @@ export function TimetableCanvas() {
           {/* View Perspective Switcher */}
           <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#0B1220] p-1 rounded-xl border border-slate-200 dark:border-[#1E2E4A]">
             <button
-              onClick={() => {
-                setViewPerspective("cohort");
-                setSelectedFilter("BSCS 1A");
-              }}
+              onClick={() => setViewPerspective("cohort")}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 viewPerspective === "cohort"
                   ? "bg-[#155DFC] text-white shadow-sm"
@@ -181,10 +602,7 @@ export function TimetableCanvas() {
               <Users size={14} /> Cohort View
             </button>
             <button
-              onClick={() => {
-                setViewPerspective("room");
-                setSelectedFilter("R101");
-              }}
+              onClick={() => setViewPerspective("room")}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 viewPerspective === "room"
                   ? "bg-[#155DFC] text-white shadow-sm"
@@ -194,10 +612,7 @@ export function TimetableCanvas() {
               <DoorOpen size={14} /> Room View
             </button>
             <button
-              onClick={() => {
-                setViewPerspective("instructor");
-                setSelectedFilter("Elena Rostova");
-              }}
+              onClick={() => setViewPerspective("instructor")}
               className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 viewPerspective === "instructor"
                   ? "bg-[#155DFC] text-white shadow-sm"
@@ -208,43 +623,40 @@ export function TimetableCanvas() {
             </button>
           </div>
 
-          {/* Target Resource Filter */}
+          {/* Target Resource Selector */}
           <div className="flex items-center gap-3 text-xs">
             <span className="font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              Filter Target:
+              Target:
             </span>
             <select
               value={selectedFilter}
               onChange={(e) => setSelectedFilter(e.target.value)}
               className="bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none focus:border-[#155DFC]"
             >
-              {viewPerspective === "cohort" && (
-                <>
-                  <option value="BSCS 1A">BSCS 1A</option>
-                  <option value="BSCS 2A">BSCS 2A</option>
-                  <option value="BSIT 3A">BSIT 3A</option>
-                </>
-              )}
-              {viewPerspective === "room" && (
-                <>
-                  <option value="R101">R101 (Classroom)</option>
-                  <option value="R102">R102 (Classroom)</option>
-                  <option value="LAB1">LAB1 (Laboratory)</option>
-                </>
-              )}
-              {viewPerspective === "instructor" && (
-                <>
-                  <option value="Elena Rostova">Elena Rostova</option>
-                  <option value="Marcus Vance">Marcus Vance</option>
-                  <option value="Amara Diop">Amara Diop</option>
-                </>
-              )}
+              {viewPerspective === "cohort" &&
+                sections.map((cohort) => (
+                  <option key={cohort.id} value={cohort.name}>
+                    {cohort.name}
+                  </option>
+                ))}
+              {viewPerspective === "room" &&
+                rooms.map((room) => (
+                  <option key={room.id} value={room.name}>
+                    {room.name} ({room.type})
+                  </option>
+                ))}
+              {viewPerspective === "instructor" &&
+                instructors.map((inst) => (
+                  <option key={inst.id} value={inst.name}>
+                    {inst.name}
+                  </option>
+                ))}
             </select>
 
             {/* Pinning Summary Badge */}
             <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-[#1E2E4A]">
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-bold text-[11px]">
-                <Lock size={12} /> {pinnedCount} Locked Pins
+                <Lock size={12} /> {pinnedCount} AI-Pinned
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-semibold text-[11px]">
                 {unpinnedCount} Fluid AI Events
@@ -255,7 +667,15 @@ export function TimetableCanvas() {
       </Card>
 
       {/* 2D Gantt Timetable Grid Canvas */}
-      <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
+      <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden relative">
+        {isLoadingTimetable && (
+          <div className="absolute inset-0 z-20 bg-[#0B1220]/60 flex items-center justify-center rounded-2xl backdrop-blur-sm">
+            <div className="flex items-center gap-3 text-sm font-bold text-slate-200">
+              <Loader2 size={20} className="animate-spin text-[#155DFC]" />
+              Loading solved timetable...
+            </div>
+          </div>
+        )}
         <CardContent className="flex-1 overflow-x-auto p-6">
           <div className="min-w-[800px] grid grid-cols-6 gap-3">
             {/* Header Row: Days */}
@@ -281,36 +701,51 @@ export function TimetableCanvas() {
 
                 {/* Grid Cells */}
                 {DAYS.map((day) => {
-                  const assignment = assignments.find(
+                  const assignment = visibleAssignments.find(
                     (a) => a.day === day && a.timeslot === slot.label,
                   );
 
                   return (
                     <div
                       key={`${day}-${slot.id}`}
-                      className="min-h-[110px] p-2.5 rounded-2xl border border-dashed border-slate-200 dark:border-[#1E2E4A] bg-slate-50/30 dark:bg-[#0B1220]/30 hover:border-[#155DFC]/50 transition-all flex flex-col justify-between"
+                      onDragOver={handleDragOver}
+                      onDrop={(e) => handleDrop(e, day, slot.label)}
+                      className="min-h-[110px] rounded-2xl flex flex-col justify-between"
                     >
                       {assignment ? (
                         <div
-                          className={`p-3 rounded-xl border transition-all flex flex-col justify-between h-full relative group ${
+                          draggable={true}
+                          onDragStart={(e) => handleDragStart(e, assignment.id)}
+                          onContextMenu={(e) =>
+                            handleContextMenu(e, assignment.id)
+                          }
+                          className={`p-3.5 rounded-2xl border transition-all flex flex-col justify-between h-full w-full relative group cursor-grab active:cursor-grabbing shadow-sm hover:shadow-md ${
                             assignment.isPinned
-                              ? "bg-amber-500/10 dark:bg-amber-950/40 border-amber-500/50 text-amber-900 dark:text-amber-200 shadow-sm"
+                              ? "bg-amber-500/10 dark:bg-amber-950/40 border-amber-500/50 text-amber-900 dark:text-amber-200"
                               : "bg-white dark:bg-[#111A2E] border-slate-200 dark:border-[#1E2E4A] text-slate-900 dark:text-slate-100 hover:border-[#155DFC]"
                           }`}
+                          title="Drag to reposition (centered cursor). Right-click for options."
                         >
                           <div>
                             <div className="flex items-center justify-between gap-1">
-                              <span className="font-extrabold text-xs tracking-tight">
-                                {assignment.subjectCode}
-                              </span>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <GripVertical
+                                  size={13}
+                                  className="text-slate-400 opacity-60 group-hover:opacity-100 shrink-0"
+                                />
+                                <span className="font-extrabold text-xs tracking-tight truncate">
+                                  {assignment.subjectCode}
+                                </span>
+                              </div>
                               <button
-                                onClick={() =>
-                                  togglePinAssignment(assignment.id)
-                                }
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  togglePinAssignment(assignment.id);
+                                }}
                                 title={
                                   assignment.isPinned
-                                    ? "Unlock assignment"
-                                    : "Lock/Pin assignment (is_pinned = true)"
+                                    ? "AI Pin active (Solver keeps in place during rerun). Click to unpin."
+                                    : "Pin for AI solver (is_pinned = true)"
                                 }
                                 className={`p-1 rounded-lg transition-colors ${
                                   assignment.isPinned
@@ -328,22 +763,34 @@ export function TimetableCanvas() {
                                 )}
                               </button>
                             </div>
-                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-1">
                               {assignment.subjectName}
                             </p>
                           </div>
 
                           <div className="mt-2 pt-2 border-t border-slate-100 dark:border-[#1E2E4A] flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
-                            <span>{assignment.instructorName}</span>
-                            <span className="font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                            <span className="truncate max-w-[90px]">
+                              {assignment.instructorName}
+                            </span>
+                            <span className="font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
                               {assignment.roomName}
                             </span>
                           </div>
                         </div>
                       ) : (
-                        <div className="h-full flex items-center justify-center text-[10px] text-slate-400 opacity-40">
-                          Empty Slot
-                        </div>
+                        <button
+                          onClick={() => handleOpenAssignModal(day, slot.label)}
+                          className="h-full w-full min-h-[110px] flex flex-col items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-400 hover:text-[#155DFC] dark:hover:text-[#38BDF8] bg-slate-50/30 dark:bg-[#0B1220]/30 hover:bg-blue-50/30 dark:hover:bg-blue-950/40 rounded-2xl transition-all border border-dashed border-slate-200 dark:border-[#1E2E4A] hover:border-[#155DFC]/60 group cursor-pointer p-3"
+                          title={`Click to assign a class on ${day} (${slot.label})`}
+                        >
+                          <Plus
+                            size={16}
+                            className="text-slate-400 group-hover:text-[#155DFC] dark:group-hover:text-[#38BDF8] transition-colors"
+                          />
+                          <span className="opacity-75 group-hover:opacity-100">
+                            Empty Slot
+                          </span>
+                        </button>
                       )}
                     </div>
                   );
@@ -353,6 +800,197 @@ export function TimetableCanvas() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Right Click Context Menu */}
+      {contextMenu && targetContextMenuAsg && (
+        <div
+          className="fixed z-50 bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] rounded-xl shadow-2xl p-1.5 min-w-[170px] text-xs font-semibold animate-in fade-in duration-100 space-y-0.5"
+          style={{ top: contextMenu.y, left: contextMenu.x }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-[#1E2E4A] mb-1">
+            {targetContextMenuAsg.subjectCode} Actions
+          </div>
+          <button
+            onClick={() => {
+              togglePinAssignment(contextMenu.assignmentId);
+              setContextMenu(null);
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1E2E4A] text-slate-700 dark:text-slate-200 transition-colors"
+          >
+            <Lock size={14} className="text-amber-500" />
+            <span>
+              {targetContextMenuAsg.isPinned
+                ? "Unpin AI Constraint"
+                : "Pin for AI Solver"}
+            </span>
+          </button>
+          <button
+            onClick={() => {
+              handleEditAssignment(contextMenu.assignmentId);
+              setContextMenu(null);
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1E2E4A] text-slate-700 dark:text-slate-200 transition-colors"
+          >
+            <Edit3 size={14} className="text-blue-500" />
+            <span>Edit Assignment</span>
+          </button>
+          <div className="my-1 border-t border-slate-100 dark:border-[#1E2E4A]" />
+          <button
+            onClick={() => {
+              handleDeleteAssignment(contextMenu.assignmentId);
+              setContextMenu(null);
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 transition-colors"
+          >
+            <Trash2 size={14} />
+            <span>Delete Assignment</span>
+          </button>
+        </div>
+      )}
+
+      {/* Assign / Edit Slot Modal */}
+      {assignModalSlot && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+          <Card className="w-full max-w-lg bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] rounded-2xl shadow-2xl overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-[#1E2E4A] bg-slate-50/50 dark:bg-[#0B1220]/50">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-[#155DFC]/10 text-[#155DFC] dark:text-[#38BDF8]">
+                  <Sparkles size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                    {assignModalSlot.editingAssignmentId
+                      ? "Edit Assignment"
+                      : "Assign Schedule Slot"}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {assignModalSlot.day} • {assignModalSlot.timeslot}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setAssignModalSlot(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E2E4A] transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Form Body */}
+            <div className="p-6 space-y-4 text-xs">
+              {/* CP Auto Filter Badge & Target Cohort Header */}
+              <div className="flex items-center justify-between p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-800 dark:text-blue-300">
+                <div className="flex items-center gap-2">
+                  <Filter size={14} className="text-[#155DFC] shrink-0" />
+                  <span className="font-semibold text-[11px]">
+                    CP &amp; Curriculum Filtered: Subjects, instructors &amp;
+                    room types are auto-matched for{" "}
+                    <strong className="text-[#155DFC] dark:text-[#38BDF8] font-bold">
+                      {activeCohort?.name || "BSCS-1A"}
+                    </strong>
+                    .
+                  </span>
+                </div>
+              </div>
+
+              {/* Subject (Curriculum Filtered) */}
+              <div className="space-y-1.5">
+                <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <BookOpen size={14} className="text-[#155DFC]" /> Curriculum
+                    Subject
+                  </span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                    ✓ Curriculum Matched
+                  </span>
+                </label>
+                <select
+                  value={selectedSubjectId}
+                  onChange={(e) => setSelectedSubjectId(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none focus:border-[#155DFC]"
+                >
+                  {curriculumSubjects.map((sub) => (
+                    <option key={sub.id} value={sub.id}>
+                      {sub.code} – {sub.name} ({sub.units} Units{" "}
+                      {sub.isLab ? "• Lab" : "• Lecture"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Instructor (CP Filtered) */}
+              <div className="space-y-1.5">
+                <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <User size={14} className="text-[#155DFC]" /> Qualified
+                    Instructor
+                  </span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                    ✓ CP Qualified
+                  </span>
+                </label>
+                <select
+                  value={selectedInstructorId}
+                  onChange={(e) => setSelectedInstructorId(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none focus:border-[#155DFC]"
+                >
+                  {qualifiedInstructors.map((inst) => (
+                    <option key={inst.id} value={inst.id}>
+                      {inst.name} ({inst.type})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Room (CP Filtered) */}
+              <div className="space-y-1.5">
+                <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <DoorOpen size={14} className="text-[#155DFC]" /> Compatible
+                    Space
+                  </span>
+                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                    ✓ CP Modality Match
+                  </span>
+                </label>
+                <select
+                  value={selectedRoomId}
+                  onChange={(e) => setSelectedRoomId(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] rounded-xl px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none focus:border-[#155DFC]"
+                >
+                  {matchedRooms.map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.name} ({room.type})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Modal Footer Actions */}
+            <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-200 dark:border-[#1E2E4A] bg-slate-50/50 dark:bg-[#0B1220]/50">
+              <Button
+                variant="outline"
+                onClick={() => setAssignModalSlot(null)}
+                className="text-xs font-semibold border-slate-300 dark:border-[#1E2E4A]"
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleConfirmAssignment}
+                className="bg-[#155DFC] hover:bg-blue-600 text-white font-bold gap-2 text-xs shadow-md"
+              >
+                <Lock size={14} />{" "}
+                {assignModalSlot.editingAssignmentId
+                  ? "Save Changes"
+                  : "Confirm & Pin Assignment"}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

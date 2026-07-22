@@ -224,6 +224,17 @@ def build_schedule_request_from_db(
             .filter_by(timetable_id=starting_timetable_id)
             .all()
         )
+    else:
+        active_tt = (
+            db.query(Timetable)
+            .filter_by(term_id=term_id, is_active=True)
+            .order_by(Timetable.created_at.desc())
+            .first()
+        )
+        if active_tt:
+            timetable_assignments = (
+                db.query(TimetableAssignment).filter_by(timetable_id=active_tt.id).all()
+            )
 
     assign_map = {(a.cohort_id, a.subject_id): a for a in timetable_assignments}
 

@@ -87,6 +87,7 @@ export interface ApiStudent {
 }
 
 export interface ApiTimetableAssignment {
+  id?: string;
   cohortId: string;
   subjectId: string;
   instructorId: string;
@@ -95,11 +96,40 @@ export interface ApiTimetableAssignment {
   isPinned: boolean;
 }
 
+export interface ApiTimeslot {
+  id: string;
+  dayOfWeek: number;
+  slotIndex: number;
+}
+
 export interface ApiTimetable {
   id: string;
   termId: string;
   isActive: boolean;
   assignments: ApiTimetableAssignment[];
+}
+
+export interface SolverConfigInput {
+  population_size?: number;
+  max_generations?: number;
+  crossover_probability?: number;
+  mutation_rate?: number;
+  instructor_preference_weight?: number;
+  cohort_gap_weight?: number;
+  room_stability_weight?: number;
+}
+
+export interface SolverProgressResponse {
+  solver_id?: string;
+  status: "ready" | "running" | "paused" | "completed" | "failed";
+  current_generation?: number;
+  max_generations?: number;
+  best_energy?: number;
+  stagnation?: number;
+  hard_violations?: number;
+  error_message?: string;
+  timetable_id?: string;
+  best_schedule?: any;
 }
 
 export const api = {
@@ -176,6 +206,19 @@ export const api = {
       }
     `);
     return data.terms;
+  },
+
+  async getTimeslots(): Promise<ApiTimeslot[]> {
+    const data = await fetchGraphQL<{ timeslots: ApiTimeslot[] }>(`
+      query {
+        timeslots {
+          id
+          dayOfWeek
+          slotIndex
+        }
+      }
+    `);
+    return data.timeslots;
   },
 
   async getCohorts(termId: string): Promise<ApiCohort[]> {
@@ -267,6 +310,7 @@ export const api = {
           termId
           isActive
           assignments {
+            id
             cohortId
             subjectId
             instructorId
@@ -282,7 +326,121 @@ export const api = {
     return data.timetables;
   },
 
+  // --- SOLVER REST API INTEGRATION ---
+
+  async createSolverRun(
+    termId: string,
+    config?: SolverConfigInput,
+  ): Promise<{ solver_id: string; status: string }> {
+    const response = await fetch("/api/solvers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        term_id: termId,
+        config: {
+          population_size: config?.population_size ?? 10,
+          max_generations: config?.max_generations ?? 500,
+          crossover_probability: config?.crossover_probability ?? 0.5,
+          mutation_rate: config?.mutation_rate ?? 0.05,
+        },
+      }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(
+        errData?.detail?.message ||
+          errData?.detail ||
+          `Solver initialization failed (${response.status})`,
+      );
+    }
+    return response.json();
+  },
+
+  async startSolverRun(solverId: string): Promise<{ status: string }> {
+    const response = await fetch(`/api/solvers/${solverId}/start`, {
+      method: "POST",
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to start solver execution (${response.status})`);
+    }
+    return response.json();
+  },
+
+  async getSolverProgress(solverId: string): Promise<SolverProgressResponse> {
+    const response = await fetch(`/api/solvers/${solverId}/progress`);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch solver progress (${response.status})`);
+    }
+    return response.json();
+  },
+
+  async deleteSolverRun(solverId: string): Promise<{ status: string }> {
+    const response = await fetch(`/api/solvers/${solverId}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to delete solver instance (${response.status})`);
+    }
+    return response.json();
+  },
+
   // --- MUTATIONS ---
+
+  async createTimetable(termId: string): Promise<ApiTimetable> {
+    const data = await fetchGraphQL<{ createTimetable: ApiTimetable }>(
+      `
+      mutation($termId: ID!) {
+        createTimetable(termId: $termId) {
+          id
+          termId
+          isActive
+        }
+      }
+    `,
+      { termId },
+    );
+    return data.createTimetable;
+  },
+
+  async deleteTimetable(id: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ deleteTimetable: boolean }>(
+      `
+      mutation($id: ID!) {
+        deleteTimetable(id: $id)
+      }
+    `,
+      { id },
+    );
+    return data.deleteTimetable;
+  },
+
+  async toggleAssignmentPin(id: string, isPinned: boolean): Promise<boolean> {
+    const data = await fetchGraphQL<{ toggleAssignmentPin: boolean }>(
+      `
+      mutation($id: ID!, $isPinned: Boolean!) {
+        toggleAssignmentPin(id: $id, isPinned: $isPinned)
+      }
+    `,
+      { id, isPinned },
+    );
+    return data.toggleAssignmentPin;
+  },
+
+  async updateAssignmentTimeslot(
+    id: string,
+    dayOfWeek: number,
+    slotIndex: number,
+  ): Promise<boolean> {
+    const data = await fetchGraphQL<{ updateAssignmentTimeslot: boolean }>(
+      `
+      mutation($id: ID!, $dayOfWeek: Int!, $slotIndex: Int!) {
+        updateAssignmentTimeslot(id: $id, dayOfWeek: $dayOfWeek, slotIndex: $slotIndex)
+      }
+    `,
+      { id, dayOfWeek, slotIndex },
+    );
+    return data.updateAssignmentTimeslot;
+  },
 
   async createModality(label: string): Promise<ApiModality> {
     const data = await fetchGraphQL<{ createModality: ApiModality }>(

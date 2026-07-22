@@ -1,6 +1,8 @@
+import { useState, useEffect } from "react";
 import { Card, Button } from "../components/ui";
 import { useAppContext } from "../context/AppContext";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { api, ApiTimetable } from "../services/api";
+import { ArrowRight, Sparkles, Plus, Calendar, Trash2 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 
 export function CreationInstances() {
@@ -10,6 +12,35 @@ export function CreationInstances() {
   const termId = searchParams.get("termId") || activeTerm?.id || "";
   const termName = searchParams.get("term") || activeTerm?.name || "2026-Fall";
 
+  const [dbTimetables, setDbTimetables] = useState<ApiTimetable[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [creating, setCreating] = useState<boolean>(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadTimetables() {
+      if (!termId) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const fetched = await api.getTimetables(termId);
+        if (isMounted) {
+          setDbTimetables(fetched || []);
+        }
+      } catch (err) {
+        console.warn("Could not load timetables from DB:", err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+    loadTimetables();
+    return () => {
+      isMounted = false;
+    };
+  }, [termId]);
+
   const buildCanvasUrl = (instId: string) => {
     return `/dashboard?tab=canvas&termId=${encodeURIComponent(
       termId,
@@ -18,35 +49,34 @@ export function CreationInstances() {
     )}`;
   };
 
-  const instances = [
-    {
-      id: "inst-1",
-      name: "Draft Instance #1",
-      createdAt: "2026-07-22 05:30",
-      status: "COMPLETED",
-      energy: "12.4 E",
-      hardViolations: 0,
-      isPrimary: true,
-    },
-    {
-      id: "inst-2",
-      name: "Draft Instance #2 (High Preference Weight)",
-      createdAt: "2026-07-22 04:15",
-      status: "COMPLETED",
-      energy: "16.8 E",
-      hardViolations: 0,
-      isPrimary: false,
-    },
-    {
-      id: "inst-3",
-      name: "Draft Instance #3 (Seeded Rerun)",
-      createdAt: "2026-07-21 18:40",
-      status: "COMPLETED",
-      energy: "19.2 E",
-      hardViolations: 0,
-      isPrimary: false,
-    },
-  ];
+  const handleCreateInstance = async () => {
+    if (!termId) return;
+    setCreating(true);
+    try {
+      const newTimetable = await api.createTimetable(termId);
+      navigate(buildCanvasUrl(newTimetable.id));
+    } catch (err) {
+      console.error("Failed to create timetable instance in DB:", err);
+      // Fallback: navigate with temporary timestamp ID if API offline
+      const fallbackId = `inst-${Date.now()}`;
+      navigate(buildCanvasUrl(fallbackId));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleDeleteInstance = async (id: string) => {
+    setDeletingId(id);
+    try {
+      await api.deleteTimetable(id);
+      setDbTimetables((prev) => prev.filter((t) => t.id !== id));
+    } catch (err) {
+      console.error("Failed to delete timetable instance:", err);
+      setDbTimetables((prev) => prev.filter((t) => t.id !== id));
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -62,77 +92,125 @@ export function CreationInstances() {
             </span>
           </div>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Per-Term Level: Review generated draft schedule runs, compare energy
-            scores, and select instances for canvas editing.
+            Per-Term Level: Review persisted database schedule runs and select
+            instances for canvas editing.
           </p>
         </div>
 
         <Button
-          onClick={() => navigate(buildCanvasUrl("inst-1"))}
+          onClick={handleCreateInstance}
+          disabled={creating}
           className="bg-[#155DFC] hover:bg-blue-600 text-white font-bold gap-2 text-xs shadow-md"
         >
-          <Sparkles size={16} /> Create New Instance
+          <Sparkles size={16} />{" "}
+          {creating ? "Creating..." : "Create New Instance"}
         </Button>
       </div>
 
-      {/* Instances Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {instances.map((inst) => (
-          <Card
-            key={inst.id}
-            className={`flex flex-col justify-between bg-white dark:bg-[#111A2E] border rounded-2xl p-6 shadow-xl transition-all hover:border-[#155DFC] ${
-              inst.isPrimary
-                ? "border-2 border-[#155DFC] bg-blue-50/20 dark:bg-[#0B1220]/40"
-                : "border-slate-200 dark:border-[#1E2E4A]"
-            }`}
+      {loading ? (
+        <Card className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] p-12 text-center rounded-2xl">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Loading DB instances...
+          </p>
+        </Card>
+      ) : dbTimetables.length === 0 ? (
+        <Card className="bg-white dark:bg-[#111A2E] border border-dashed border-slate-300 dark:border-[#1E2E4A] p-12 text-center rounded-2xl shadow-sm">
+          <div className="mx-auto w-12 h-12 rounded-full bg-blue-50 dark:bg-[#0B1220] flex items-center justify-center text-[#155DFC] dark:text-[#38BDF8] mb-4">
+            <Calendar size={24} />
+          </div>
+          <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+            No Timetable Instances in DB
+          </h3>
+          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1 mb-6">
+            There are currently no saved draft timetables in the database for
+            term{" "}
+            <span className="font-semibold text-slate-700 dark:text-slate-300">
+              {termName}
+            </span>
+            .
+          </p>
+          <Button
+            onClick={handleCreateInstance}
+            disabled={creating}
+            className="bg-[#155DFC] hover:bg-blue-600 text-white font-bold gap-2 text-xs shadow-md"
           >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-400">
-                  {inst.createdAt}
-                </span>
-                {inst.isPrimary && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30">
-                    PRIMARY CANDIDATE
-                  </span>
-                )}
-              </div>
-
-              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base mt-2">
-                {inst.name}
-              </h3>
-
-              <div className="mt-4 pt-4 border-t border-slate-100 dark:border-[#1E2E4A] grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span className="text-slate-400 block text-[10px]">
-                    Best Energy
-                  </span>
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                    {inst.energy}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block text-[10px]">
-                    Hard Violations
-                  </span>
-                  <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                    {inst.hardViolations}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <Button
-              onClick={() => navigate(buildCanvasUrl(inst.id))}
-              variant="outline"
-              className="w-full mt-6 text-xs font-semibold gap-2 border-slate-300 dark:border-[#1E2E4A]"
+            <Plus size={16} />{" "}
+            {creating
+              ? "Creating Instance..."
+              : "Create First Timetable Instance"}
+          </Button>
+        </Card>
+      ) : (
+        /* Instances Grid */
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {dbTimetables.map((inst, index) => (
+            <Card
+              key={inst.id}
+              className={`flex flex-col justify-between bg-white dark:bg-[#111A2E] border rounded-2xl p-6 shadow-xl transition-all hover:border-[#155DFC] ${
+                inst.isActive
+                  ? "border-2 border-[#155DFC] bg-blue-50/20 dark:bg-[#0B1220]/40"
+                  : "border-slate-200 dark:border-[#1E2E4A]"
+              }`}
             >
-              <span>Open in Canvas</span>
-              <ArrowRight size={14} />
-            </Button>
-          </Card>
-        ))}
-      </div>
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-400">
+                    ID: {inst.id.slice(0, 8)}...
+                  </span>
+                  {inst.isActive && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30">
+                      PUBLISHED ACTIVE
+                    </span>
+                  )}
+                </div>
+
+                <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base mt-2">
+                  Draft Timetable #{index + 1}
+                </h3>
+
+                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-[#1E2E4A] grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">
+                      Assignments Count
+                    </span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400 text-sm">
+                      {inst.assignments?.length || 0} Slots
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block text-[10px]">
+                      Status
+                    </span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                      {inst.isActive ? "Published" : "Draft"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 mt-6">
+                <Button
+                  onClick={() => navigate(buildCanvasUrl(inst.id))}
+                  variant="outline"
+                  className="flex-1 text-xs font-semibold gap-2 border-slate-300 dark:border-[#1E2E4A]"
+                >
+                  <span>Open in Canvas</span>
+                  <ArrowRight size={14} />
+                </Button>
+                <Button
+                  onClick={() => handleDeleteInstance(inst.id)}
+                  disabled={deletingId === inst.id}
+                  variant="outline"
+                  className="text-xs font-semibold p-2 border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                  title="Delete Draft Timetable Instance"
+                >
+                  <Trash2 size={14} />
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

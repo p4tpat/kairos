@@ -4,6 +4,7 @@ import {
   Outlet,
   useNavigate,
   useLocation,
+  useSearchParams,
   Navigate,
 } from "react-router";
 import {
@@ -33,9 +34,15 @@ export function Layout() {
   const { userRole, currentUser, activeTerm } = useAppContext();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
 
-  const userName = currentUser?.full_name || `${userRole} User`;
-  const userEmail = currentUser?.email || `${userRole}@kairos.edu`;
+  const displayRoleName =
+    userRole === "admin"
+      ? "Admin User"
+      : userRole === "instructor"
+        ? "Instructor Staff"
+        : "Student Account";
+  const userName = currentUser?.full_name || displayRoleName;
 
   const token =
     typeof window !== "undefined" ? localStorage.getItem("kairos_token") : null;
@@ -50,67 +57,66 @@ export function Layout() {
     );
   }
 
-  const searchParams = new URLSearchParams(location.search);
   const currentTab = searchParams.get("tab") || "terms";
-  const selectedTermId = searchParams.get("termId") || activeTerm?.id || "";
-  const selectedTermName =
-    searchParams.get("term") || activeTerm?.name || "2026-Fall";
-  const selectedInstanceId = searchParams.get("instanceId") || "inst-1";
 
-  const termQuery = selectedTermId
-    ? `&termId=${encodeURIComponent(selectedTermId)}&term=${encodeURIComponent(
-        selectedTermName,
-      )}`
-    : `&term=${encodeURIComponent(selectedTermName)}`;
+  // Helper to switch tab while preserving all active search params (termId, term, instanceId, etc.)
+  const buildTabPath = (tabName: string) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", tabName);
+    return `/dashboard?${params.toString()}`;
+  };
 
-  const instanceQuery = `${termQuery}&instanceId=${encodeURIComponent(
-    selectedInstanceId,
-  )}`;
+  const searchTermId = searchParams.get("termId");
+  const searchInstanceId = searchParams.get("instanceId");
 
   let currentStage: "screen1" | "screen2" | "screen3" = "screen1";
   if (
+    ["canvas", "telemetry", "weights", "rerun"].includes(currentTab) ||
+    (currentTab === "settings" && searchInstanceId)
+  ) {
+    currentStage = "screen3";
+  } else if (
     [
       "instances",
       "sections",
       "room-blocked",
       "instructor-availability",
       "subject-adjustments",
-    ].includes(currentTab)
+    ].includes(currentTab) ||
+    (currentTab === "settings" && searchTermId)
   ) {
     currentStage = "screen2";
-  } else if (["canvas", "telemetry", "weights", "rerun"].includes(currentTab)) {
-    currentStage = "screen3";
   }
 
   // Screen 1: Institutional Level Nav Items
   const screen1NavItems = [
     {
       tab: "terms",
-      path: "/dashboard?tab=terms",
+      path: buildTabPath("terms"),
       icon: Calendar,
       label: "Academic Terms",
     },
     {
       tab: "rooms",
-      path: "/dashboard?tab=rooms",
+      path: buildTabPath("rooms"),
       icon: DoorOpen,
       label: "Rooms & Spaces",
     },
     {
       tab: "subjects",
-      path: "/dashboard?tab=subjects",
+      path: buildTabPath("subjects"),
       icon: BookOpen,
       label: "Curriculum & Subjects",
     },
     {
       tab: "instructors",
-      path: "/dashboard?tab=instructors",
+      path: buildTabPath("instructors"),
       icon: Users,
       label: "Instructors",
     },
     {
       tab: "modalities",
-      path: "/dashboard?tab=modalities",
+      path: buildTabPath("modalities"),
       icon: Layers,
       label: "Modalities",
     },
@@ -120,31 +126,31 @@ export function Layout() {
   const screen2NavItems = [
     {
       tab: "instances",
-      path: `/dashboard?tab=instances${termQuery}`,
+      path: buildTabPath("instances"),
       icon: Layers,
       label: "Creation Instances",
     },
     {
       tab: "sections",
-      path: `/dashboard?tab=sections${termQuery}`,
+      path: buildTabPath("sections"),
       icon: Users,
       label: "Cohorts & Students",
     },
     {
       tab: "room-blocked",
-      path: `/dashboard?tab=room-blocked${termQuery}`,
+      path: buildTabPath("room-blocked"),
       icon: DoorOpen,
       label: "Room Blocked Slots",
     },
     {
       tab: "instructor-availability",
-      path: `/dashboard?tab=instructor-availability${termQuery}`,
+      path: buildTabPath("instructor-availability"),
       icon: Users,
       label: "Instructor Availability",
     },
     {
       tab: "subject-adjustments",
-      path: `/dashboard?tab=subject-adjustments${termQuery}`,
+      path: buildTabPath("subject-adjustments"),
       icon: BookOpen,
       label: "Subject Adjustments",
     },
@@ -154,13 +160,13 @@ export function Layout() {
   const screen3NavItems = [
     {
       tab: "canvas",
-      path: `/dashboard?tab=canvas${instanceQuery}`,
+      path: buildTabPath("canvas"),
       icon: Grid,
       label: "Timetable Canvas",
     },
     {
       tab: "telemetry",
-      path: `/dashboard?tab=telemetry${instanceQuery}`,
+      path: buildTabPath("telemetry"),
       icon: Activity,
       label: "Solver Telemetry",
     },
@@ -169,13 +175,13 @@ export function Layout() {
   const userNavItems = [
     {
       tab: "terms",
-      path: "/dashboard?tab=terms",
+      path: buildTabPath("terms"),
       icon: LayoutDashboard,
       label: "Dashboard",
     },
     {
       tab: "preferences",
-      path: "/dashboard?tab=preferences",
+      path: buildTabPath("preferences"),
       icon: Settings,
       label: "Preferences",
     },
@@ -356,32 +362,37 @@ export function Layout() {
           </nav>
         </div>
 
-        {/* Bottom Anchored User Profile Card (Clickable to Settings via ?tab=settings) */}
+        {/* Bottom Anchored User Settings Card */}
         <div className="p-4 border-t border-slate-200 dark:border-[#1E2E4A] bg-slate-50/50 dark:bg-[#0B1220]/50">
           <div
             onClick={() => {
               setIsMobileOpen(false);
-              navigate("/dashboard?tab=settings");
+              navigate(buildTabPath("settings"));
             }}
             className={cn(
-              "flex items-center justify-between px-3 py-2.5 rounded-xl border transition-all group shadow-sm cursor-pointer",
+              "flex items-center justify-between p-2.5 rounded-xl border transition-all group shadow-sm cursor-pointer",
               currentTab === "settings"
-                ? "bg-slate-200 dark:bg-[#1E2E4A] border-slate-300 dark:border-blue-500/40"
+                ? "bg-blue-50 dark:bg-blue-950/40 border-[#155DFC] dark:border-[#38BDF8] text-[#155DFC] dark:text-[#38BDF8]"
                 : "bg-slate-100 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] hover:bg-slate-200/70 dark:hover:bg-[#1E2E4A]/80",
             )}
             title="Open Account & Appearance Settings"
           >
-            <div className="flex-1 overflow-hidden">
-              <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate capitalize group-hover:text-[#155DFC] dark:group-hover:text-[#38BDF8] transition-colors">
-                {userName}
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {userEmail}
-              </p>
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="p-1.5 rounded-lg bg-slate-200 dark:bg-[#1E2E4A] text-slate-600 dark:text-slate-300 group-hover:text-[#155DFC] dark:group-hover:text-[#38BDF8] transition-colors shrink-0">
+                <Settings size={15} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-[#155DFC] dark:group-hover:text-[#38BDF8] transition-colors">
+                  {userName}
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  Settings &amp; Preferences
+                </p>
+              </div>
             </div>
             <button
               onClick={handleSignOut}
-              className="p-1.5 rounded-md text-slate-400 hover:text-red-500 hover:bg-slate-200 dark:hover:text-red-400 dark:hover:bg-[#111A2E] transition-colors"
+              className="p-1.5 rounded-md text-slate-400 hover:text-red-500 hover:bg-slate-200 dark:hover:text-red-400 dark:hover:bg-[#111A2E] transition-colors ml-1 shrink-0"
               title="Sign Out"
             >
               <LogOut size={14} />
