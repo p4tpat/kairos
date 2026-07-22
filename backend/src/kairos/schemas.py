@@ -122,6 +122,7 @@ class SolverRunRequestSchema(BaseModel):
     term_id: str
     config: Optional[SolverConfigSchema] = None
     starting_timetable_id: Optional[str] = None
+    target_timetable_id: Optional[str] = None
     respect_pins: bool = True
 
 

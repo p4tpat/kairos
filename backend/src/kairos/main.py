@@ -73,8 +73,34 @@ solver_manager = SolverManager()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from .auth import hash_password
+    from .database import SessionLocal
+    from .models import User, UserRole
+
     # Initialize the database and create tables if they do not exist
     Base.metadata.create_all(bind=engine)
+
+    # Ensure default admin user exists
+    db = SessionLocal()
+    try:
+        admin_user = db.query(User).filter_by(email="admin@kairos.edu").first()
+        if not admin_user:
+            admin_user = User(
+                email="admin@kairos.edu",
+                password_hash=hash_password("12345678"),
+                full_name="System Administrator",
+                role=UserRole.ADMIN,
+                is_active=True,
+                is_verified=True,
+            )
+            db.add(admin_user)
+            db.commit()
+            logger.info("Initialized default admin user admin@kairos.edu")
+    except Exception as e:
+        logger.warning(f"Default admin check notice: {e}")
+    finally:
+        db.close()
+
     yield
     # Cleanup all active solvers and release resources on shutdown
     solver_manager.shutdown()
@@ -438,15 +464,40 @@ def persist_solver_results(db: Session, solver_id: str, best_schedule, meta: dic
             "soft_violations": best_schedule.soft_total,
         }
 
-    # Deactivate existing active timetables for this term
-    db.query(Timetable).filter_by(term_id=term_uuid, is_active=True).update(
-        {"is_active": False}
+    # Target existing draft timetable or current active draft for term
+    target_timetable_id = meta.get("target_timetable_id") or meta.get(
+        "starting_timetable_id"
     )
+    timetable = None
 
-    # Create new Timetable record
-    timetable = Timetable(term_id=term_uuid, is_active=True, solver_run_id=run_uuid)
-    db.add(timetable)
-    db.flush()
+    if target_timetable_id:
+        try:
+            timetable = db.get(Timetable, uuid.UUID(target_timetable_id))
+        except Exception:
+            timetable = None
+
+    if not timetable:
+        timetable = (
+            db.query(Timetable).filter_by(term_id=term_uuid, is_active=True).first()
+        )
+
+    if not timetable:
+        timetable = (
+            db.query(Timetable)
+            .filter_by(term_id=term_uuid)
+            .order_by(Timetable.created_at.desc())
+            .first()
+        )
+
+    if timetable:
+        timetable.solver_run_id = run_uuid
+        # Clear previous assignments for this draft timetable
+        db.query(TimetableAssignment).filter_by(timetable_id=timetable.id).delete()
+    else:
+        # Create new Timetable record only if no draft exists
+        timetable = Timetable(term_id=term_uuid, is_active=True, solver_run_id=run_uuid)
+        db.add(timetable)
+        db.flush()
 
     timeslot_map = mappings["timeslot_int_to_uuid"]
     room_map = mappings["room_int_to_uuid"]
@@ -507,11 +558,10 @@ def create_solver(
 ):
     if isinstance(payload, SolverRunRequestSchema):
         term_uuid = uuid.UUID(payload.term_id)
-        starting_uuid = (
-            uuid.UUID(payload.starting_timetable_id)
-            if payload.starting_timetable_id
-            else None
+        target_or_starting = (
+            payload.target_timetable_id or payload.starting_timetable_id
         )
+        starting_uuid = uuid.UUID(target_or_starting) if target_or_starting else None
 
         # 1. Create a solver run record in the DB
         run_record = TimetableSolverRun(
@@ -558,6 +608,9 @@ def create_solver(
                 {
                     "term_id": str(term_uuid),
                     "solver_run_id": str(run_record.id),
+                    "target_timetable_id": payload.target_timetable_id
+                    or payload.starting_timetable_id,
+                    "starting_timetable_id": payload.starting_timetable_id,
                     "mappings": mappings,
                     "persisted": False,
                 },

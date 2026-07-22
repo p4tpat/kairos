@@ -48,6 +48,44 @@ class Mutation:
         return tt
 
     @strawberry.mutation
+    def clone_timetable(
+        self, info: strawberry.Info, id: strawberry.ID
+    ) -> TimetableType:
+        db = info.context.db
+        source_uuid = uuid.UUID(str(id))
+        source_tt = db.get(Timetable, source_uuid)
+        if source_tt is None:
+            raise Exception(f"Timetable with ID {id} not found")
+
+        # Create cloned Timetable record
+        cloned_tt = Timetable(
+            term_id=source_tt.term_id,
+            is_active=False,
+            solver_run_id=source_tt.solver_run_id,
+        )
+        db.add(cloned_tt)
+        db.flush()
+
+        # Copy all assignments
+        source_asgs = (
+            db.query(TimetableAssignment).filter_by(timetable_id=source_uuid).all()
+        )
+        for asg in source_asgs:
+            cloned_asg = TimetableAssignment(
+                timetable_id=cloned_tt.id,
+                cohort_id=asg.cohort_id,
+                subject_id=asg.subject_id,
+                instructor_id=asg.instructor_id,
+                room_id=asg.room_id,
+                timeslot_id=asg.timeslot_id,
+                is_pinned=asg.is_pinned,
+            )
+            db.add(cloned_asg)
+
+        db.commit()
+        return cloned_tt
+
+    @strawberry.mutation
     def delete_timetable(self, info: strawberry.Info, id: strawberry.ID) -> bool:
         db = info.context.db
         try:
@@ -68,8 +106,26 @@ class Mutation:
     ) -> bool:
         db = info.context.db
         try:
-            asg_uuid = uuid.UUID(str(id))
-            asg = db.get(TimetableAssignment, asg_uuid)
+            id_str = str(id)
+            asg = None
+            if id_str.startswith("db-"):
+                parts = id_str.split("-")
+                if len(parts) >= 4:
+                    cohort_u = uuid.UUID(parts[1])
+                    subject_u = uuid.UUID(parts[2])
+                    ts_u = uuid.UUID(parts[3])
+                    asg = (
+                        db.query(TimetableAssignment)
+                        .filter_by(
+                            cohort_id=cohort_u,
+                            subject_id=subject_u,
+                            timeslot_id=ts_u,
+                        )
+                        .first()
+                    )
+            else:
+                asg = db.get(TimetableAssignment, uuid.UUID(id_str))
+
             if asg:
                 asg.is_pinned = is_pinned
                 db.commit()
