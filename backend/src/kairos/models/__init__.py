@@ -5,6 +5,7 @@ from .people.student import Student
 from .people.instructor import Instructor, EmploymentType
 from .people.blocked_timeslot import InstructorBlockedTimeslot
 from .people.subject_assignment import InstructorSubjectAssignment
+from .people.user import User, UserRole
 from .curriculum.subject import Subject
 from .curriculum.modality import Modality
 from .curriculum.cohort import Cohort
@@ -27,6 +28,8 @@ __all__ = [
     "EmploymentType",
     "InstructorBlockedTimeslot",
     "InstructorSubjectAssignment",
+    "User",
+    "UserRole",
     "Subject",
     "Modality",
     "Cohort",

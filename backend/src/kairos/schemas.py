@@ -1,5 +1,5 @@
 from typing import List, Dict, Optional, Union
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, EmailStr
 
 
 class TimeslotSchema(BaseModel):
@@ -123,3 +123,28 @@ class SolverRunRequestSchema(BaseModel):
     config: Optional[SolverConfigSchema] = None
     starting_timetable_id: Optional[str] = None
     respect_pins: bool = True
+
+
+# Authentication Request & Response Schemas
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+    role: Optional[str] = "admin"
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class UserResponse(BaseModel):
+    id: str
+    email: str
+    full_name: str
+    role: str
+    is_verified: bool = False
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse

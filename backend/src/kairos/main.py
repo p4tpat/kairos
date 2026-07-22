@@ -105,6 +105,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Auth Router
+from .auth_router import router as auth_router
+
+app.include_router(auth_router, prefix="/api/auth", tags=["Authentication"])
+app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
+
 
 # ---------------------------------------------------------
 # 2. GraphQL Context & Endpoint Configuration
