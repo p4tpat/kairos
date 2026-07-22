@@ -261,6 +261,13 @@ def build_schedule_request_from_db(
             .order_by(Timetable.created_at.desc())
             .first()
         )
+        if not active_tt:
+            active_tt = (
+                db.query(Timetable)
+                .filter_by(term_id=term_id)
+                .order_by(Timetable.created_at.desc())
+                .first()
+            )
         if active_tt:
             timetable_assignments = (
                 db.query(TimetableAssignment).filter_by(timetable_id=active_tt.id).all()

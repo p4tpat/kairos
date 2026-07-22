@@ -33,6 +33,44 @@ from kairos.models import (
 )
 
 
+def _find_assignment_by_id(db, id_str: str):
+    if id_str.startswith("db-"):
+        parts = id_str.split("-")
+        if len(parts) >= 3:
+            try:
+                cohort_u = uuid.UUID(parts[1])
+                subject_u = uuid.UUID(parts[2])
+                if len(parts) >= 4:
+                    try:
+                        ts_u = uuid.UUID(parts[3])
+                        asg = (
+                            db.query(TimetableAssignment)
+                            .filter_by(
+                                cohort_id=cohort_u,
+                                subject_id=subject_u,
+                                timeslot_id=ts_u,
+                            )
+                            .first()
+                        )
+                        if asg:
+                            return asg
+                    except Exception:
+                        pass
+                asg = (
+                    db.query(TimetableAssignment)
+                    .filter_by(cohort_id=cohort_u, subject_id=subject_u)
+                    .first()
+                )
+                if asg:
+                    return asg
+            except Exception:
+                pass
+    try:
+        return db.get(TimetableAssignment, uuid.UUID(id_str))
+    except Exception:
+        return None
+
+
 @strawberry.type
 class Mutation:
     # --- Timetable Mutations ---
@@ -106,26 +144,7 @@ class Mutation:
     ) -> bool:
         db = info.context.db
         try:
-            id_str = str(id)
-            asg = None
-            if id_str.startswith("db-"):
-                parts = id_str.split("-")
-                if len(parts) >= 4:
-                    cohort_u = uuid.UUID(parts[1])
-                    subject_u = uuid.UUID(parts[2])
-                    ts_u = uuid.UUID(parts[3])
-                    asg = (
-                        db.query(TimetableAssignment)
-                        .filter_by(
-                            cohort_id=cohort_u,
-                            subject_id=subject_u,
-                            timeslot_id=ts_u,
-                        )
-                        .first()
-                    )
-            else:
-                asg = db.get(TimetableAssignment, uuid.UUID(id_str))
-
+            asg = _find_assignment_by_id(db, str(id))
             if asg:
                 asg.is_pinned = is_pinned
                 db.commit()
@@ -146,26 +165,7 @@ class Mutation:
 
         db = info.context.db
         try:
-            id_str = str(id)
-            asg = None
-            if id_str.startswith("db-"):
-                parts = id_str.split("-")
-                if len(parts) >= 4:
-                    cohort_u = uuid.UUID(parts[1])
-                    subject_u = uuid.UUID(parts[2])
-                    ts_u = uuid.UUID(parts[3])
-                    asg = (
-                        db.query(TimetableAssignment)
-                        .filter_by(
-                            cohort_id=cohort_u,
-                            subject_id=subject_u,
-                            timeslot_id=ts_u,
-                        )
-                        .first()
-                    )
-            else:
-                asg = db.get(TimetableAssignment, uuid.UUID(id_str))
-
+            asg = _find_assignment_by_id(db, str(id))
             if asg:
                 ts = (
                     db.query(Timeslot)
@@ -195,26 +195,7 @@ class Mutation:
 
         db = info.context.db
         try:
-            id_str = str(id)
-            asg = None
-            if id_str.startswith("db-"):
-                parts = id_str.split("-")
-                if len(parts) >= 4:
-                    cohort_u = uuid.UUID(parts[1])
-                    subject_u = uuid.UUID(parts[2])
-                    ts_u = uuid.UUID(parts[3])
-                    asg = (
-                        db.query(TimetableAssignment)
-                        .filter_by(
-                            cohort_id=cohort_u,
-                            subject_id=subject_u,
-                            timeslot_id=ts_u,
-                        )
-                        .first()
-                    )
-            else:
-                asg = db.get(TimetableAssignment, uuid.UUID(id_str))
-
+            asg = _find_assignment_by_id(db, str(id))
             if asg:
                 if day_of_week is not None and slot_index is not None:
                     ts = (
@@ -576,7 +557,7 @@ class Mutation:
         instructor_id: strawberry.ID,
     ) -> TimetableAssignmentType:
         db = info.context.db
-        assign = db.get(TimetableAssignment, uuid.UUID(str(assignment_id)))
+        assign = _find_assignment_by_id(db, str(assignment_id))
         if assign is None:
             raise Exception("Timetable assignment not found")
         assign.timeslot_id = uuid.UUID(str(timeslot_id))

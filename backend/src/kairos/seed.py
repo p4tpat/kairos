@@ -132,9 +132,10 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
 
         # 6. Subjects from sample/subjects.csv
         subjects = []
-        subjects_path = os.path.join(
-            os.path.dirname(__file__), "..", "..", "sample", "subjects.csv"
+        repo_root = os.path.abspath(
+            os.path.join(os.path.dirname(__file__), "..", "..", "..")
         )
+        subjects_path = os.path.join(repo_root, "sample", "subjects.csv")
         if not os.path.exists(subjects_path):
             subjects_path = "sample/subjects.csv"
 
@@ -159,9 +160,7 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
         print(f"Created {len(subjects)} subjects from sample/subjects.csv.")
 
         # 7. Names from sample/names.txt
-        names_path = os.path.join(
-            os.path.dirname(__file__), "..", "..", "sample", "names.txt"
-        )
+        names_path = os.path.join(repo_root, "sample", "names.txt")
         if not os.path.exists(names_path):
             names_path = "sample/names.txt"
 
