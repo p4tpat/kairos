@@ -185,10 +185,17 @@ def _seed_database(session: Session) -> SeedData:
     session.flush()
     data.term_id = term.id
 
-    # 3. Timeslots (Mon–Fri, 3 slots per day = 15 total)
+    slot_times = {
+        0: ("08:00 AM", "11:00 AM"),
+        1: ("01:00 PM", "04:00 PM"),
+        2: ("05:00 PM", "08:00 PM"),
+    }
     for day in range(5):
         for slot_idx in range(3):
-            ts = Timeslot(day_of_week=day, slot_index=slot_idx)
+            st, et = slot_times.get(slot_idx, ("08:00 AM", "11:00 AM"))
+            ts = Timeslot(
+                day_of_week=day, slot_index=slot_idx, start_time=st, end_time=et
+            )
             session.add(ts)
             session.flush()
             data.timeslot_ids.append(ts.id)

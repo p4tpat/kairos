@@ -101,6 +101,23 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
+    # Validate that all timeslots in DB have start_time and end_time defined
+    db_val = SessionLocal()
+    try:
+        from .models import Timeslot
+
+        unpopulated_slots = (
+            db_val.query(Timeslot)
+            .filter((Timeslot.start_time == None) | (Timeslot.end_time == None))
+            .all()
+        )
+        if unpopulated_slots:
+            raise ValueError(
+                f"Database Integrity Error: {len(unpopulated_slots)} Timeslot record(s) are missing required start_time and end_time values in database."
+            )
+    finally:
+        db_val.close()
+
     yield
     # Cleanup all active solvers and release resources on shutdown
     solver_manager.shutdown()

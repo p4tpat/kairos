@@ -142,6 +142,36 @@ class Mutation:
             return False
 
     @strawberry.mutation
+    def publish_timetable(
+        self, info: strawberry.Info, id: strawberry.ID
+    ) -> TimetableType:
+        db = info.context.db
+        tt_uuid = uuid.UUID(str(id))
+        tt = db.get(Timetable, tt_uuid)
+        if tt is None:
+            raise Exception(f"Timetable with ID {id} not found")
+
+        # Deactivate all other timetables for the same term
+        db.query(Timetable).filter_by(term_id=tt.term_id).update({"is_active": False})
+        tt.is_active = True
+        db.commit()
+        return tt
+
+    @strawberry.mutation
+    def unpublish_timetable(
+        self, info: strawberry.Info, id: strawberry.ID
+    ) -> TimetableType:
+        db = info.context.db
+        tt_uuid = uuid.UUID(str(id))
+        tt = db.get(Timetable, tt_uuid)
+        if tt is None:
+            raise Exception(f"Timetable with ID {id} not found")
+
+        tt.is_active = False
+        db.commit()
+        return tt
+
+    @strawberry.mutation
     def toggle_assignment_pin(
         self, info: strawberry.Info, id: strawberry.ID, is_pinned: bool
     ) -> bool:
@@ -248,6 +278,17 @@ class Mutation:
             )
             slot_index = (max_slot + 1) if max_slot is not None else 0
 
+        default_slot_times = {
+            0: ("08:00 AM", "11:00 AM"),
+            1: ("01:00 PM", "04:00 PM"),
+            2: ("05:00 PM", "08:00 PM"),
+        }
+        fallback_st, fallback_et = default_slot_times.get(
+            slot_index, ("08:00 AM", "11:00 AM")
+        )
+        final_st = start_time or fallback_st
+        final_et = end_time or fallback_et
+
         existing = (
             db.query(Timeslot)
             .filter_by(day_of_week=day_of_week, slot_index=slot_index)
@@ -263,8 +304,8 @@ class Mutation:
         ts = Timeslot(
             day_of_week=day_of_week,
             slot_index=slot_index,
-            start_time=start_time,
-            end_time=end_time,
+            start_time=final_st,
+            end_time=final_et,
         )
         db.add(ts)
         db.commit()

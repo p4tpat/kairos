@@ -17,7 +17,9 @@ from kairos.models import Timeslot, Student, Instructor
 class TestTimeslotUUIDAndUniqueness:
     def test_timeslot_uuid_id_and_uniqueness(self, db_session):
         """Verify Timeslot IDs are UUIDs and uniqueness is enforced."""
-        slot1 = Timeslot(day_of_week=0, slot_index=1)
+        slot1 = Timeslot(
+            day_of_week=0, slot_index=1, start_time="01:00 PM", end_time="04:00 PM"
+        )
         db_session.add(slot1)
         db_session.flush()
 
@@ -30,7 +32,9 @@ class TestTimeslotUUIDAndUniqueness:
         assert retrieved.slot_index == 1
 
         # Duplicate should raise
-        slot2 = Timeslot(day_of_week=0, slot_index=1)
+        slot2 = Timeslot(
+            day_of_week=0, slot_index=1, start_time="01:00 PM", end_time="04:00 PM"
+        )
         db_session.add(slot2)
         with pytest.raises(IntegrityError):
             db_session.flush()
@@ -88,11 +92,15 @@ class TestRoleExclusivityTriggers:
 class TestTimeslotOverlapTrigger:
     def test_timeslot_overlap_trigger(self, db_session):
         """Overlapping timeslot (same day + slot_index) should trigger error."""
-        slot1 = Timeslot(day_of_week=3, slot_index=2)
+        slot1 = Timeslot(
+            day_of_week=3, slot_index=2, start_time="05:00 PM", end_time="08:00 PM"
+        )
         db_session.add(slot1)
         db_session.flush()
 
-        slot2 = Timeslot(day_of_week=3, slot_index=2)
+        slot2 = Timeslot(
+            day_of_week=3, slot_index=2, start_time="05:00 PM", end_time="08:00 PM"
+        )
         db_session.add(slot2)
         with pytest.raises(IntegrityError) as exc_info:
             db_session.flush()

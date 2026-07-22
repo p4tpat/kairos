@@ -93,10 +93,21 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
         db.flush()
 
         # 3. Timeslots (Mon-Fri, 3 slots per day)
+        slot_times = {
+            0: ("08:00 AM", "11:00 AM"),
+            1: ("01:00 PM", "04:00 PM"),
+            2: ("05:00 PM", "08:00 PM"),
+        }
         timeslots = []
         for day in range(5):  # 0=Mon..4=Fri
-            for slot_idx in range(3):  # 0=07:30-10:30, 1=11:30-14:30, 2=14:30-17:30
-                ts = Timeslot(day_of_week=day, slot_index=slot_idx)
+            for slot_idx in range(3):
+                st, et = slot_times.get(slot_idx, ("08:00 AM", "11:00 AM"))
+                ts = Timeslot(
+                    day_of_week=day,
+                    slot_index=slot_idx,
+                    start_time=st,
+                    end_time=et,
+                )
                 db.add(ts)
                 timeslots.append(ts)
         db.flush()

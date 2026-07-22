@@ -11,7 +11,9 @@ from kairos.models import Timeslot
 class TestSQLiteSchemaAndOperations:
     def test_sqlite_schema_and_operations(self, db_session):
         """Verify basic insert/query operations work with the test engine."""
-        slot = Timeslot(day_of_week=4, slot_index=2)
+        slot = Timeslot(
+            day_of_week=4, slot_index=2, start_time="05:00 PM", end_time="08:00 PM"
+        )
         db_session.add(slot)
         db_session.flush()
 

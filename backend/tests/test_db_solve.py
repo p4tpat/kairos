@@ -49,8 +49,12 @@ class TestDBOrchestatedSolving:
         db_session.add(term)
         db_session.flush()
 
-        ts1 = Timeslot(day_of_week=0, slot_index=0)
-        ts2 = Timeslot(day_of_week=0, slot_index=1)
+        ts1 = Timeslot(
+            day_of_week=0, slot_index=0, start_time="08:00 AM", end_time="11:00 AM"
+        )
+        ts2 = Timeslot(
+            day_of_week=0, slot_index=1, start_time="01:00 PM", end_time="04:00 PM"
+        )
         db_session.add_all([ts1, ts2])
         db_session.flush()
 

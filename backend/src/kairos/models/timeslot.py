@@ -17,9 +17,9 @@ class Timeslot(Base, UUIDv7Mixin, TimestampMixin):
     # The computed ordinal slot index of the day (0, 1, 2...)
     slot_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
-    # Optional custom time range boundaries (e.g. "08:00 AM", "11:00 AM")
-    start_time: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    end_time: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Required time range boundaries (e.g. "08:00 AM", "11:00 AM")
+    start_time: Mapped[str] = mapped_column(String(20), nullable=False)
+    end_time: Mapped[str] = mapped_column(String(20), nullable=False)
 
     __table_args__ = (
         CheckConstraint("day_of_week BETWEEN 0 AND 6", name="chk_timeslot_day_range"),
