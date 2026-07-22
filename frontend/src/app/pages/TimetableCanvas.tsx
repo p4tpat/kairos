@@ -19,6 +19,7 @@ import {
   Filter,
   Loader2,
   Copy,
+  AlertCircle,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import { api } from "../services/api";
@@ -68,6 +69,7 @@ export function TimetableCanvas() {
     [],
   );
   const [isRerunning, setIsRerunning] = useState<boolean>(false);
+  const [lastHardViolations, setLastHardViolations] = useState<number>(0);
 
   // Drag and Drop State
   const [draggedAssignmentId, setDraggedAssignmentId] = useState<string | null>(
@@ -388,6 +390,9 @@ export function TimetableCanvas() {
       const interval = setInterval(async () => {
         try {
           const progress = await api.getSolverProgress(res.solver_id);
+          if (progress.hard_violations !== undefined) {
+            setLastHardViolations(progress.hard_violations);
+          }
           if (progress.status === "completed") {
             clearInterval(interval);
             setIsRerunning(false);
@@ -636,6 +641,33 @@ export function TimetableCanvas() {
           </Button>
         </div>
       </div>
+
+      {/* Pin Conflict Notice Alert Banner */}
+      {lastHardViolations > 0 && (
+        <div className="p-3 bg-amber-950/60 border border-amber-500/40 rounded-xl text-amber-300 text-xs flex items-center justify-between gap-3 animate-in fade-in duration-200">
+          <div className="flex items-center gap-2.5">
+            <AlertCircle size={18} className="shrink-0 text-amber-400" />
+            <div>
+              <strong className="text-amber-200 font-semibold block mb-0.5">
+                Pin Conflict Notice: {lastHardViolations} Hard Violation(s)
+                Detected
+              </strong>
+              <span>
+                Your active pinned assignments have created a double-booking or
+                room/instructor conflict. The solver cannot achieve 0 hard
+                violations with these pins active. Unpin or move the conflicting
+                items.
+              </span>
+            </div>
+          </div>
+          <button
+            onClick={() => setLastHardViolations(0)}
+            className="text-amber-400 hover:text-amber-200 text-xs font-semibold px-2 py-1 bg-amber-900/40 hover:bg-amber-900/70 rounded-lg shrink-0 transition-colors"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Perspective Controls Bar */}
       <Card className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] p-4 shadow-md rounded-2xl">

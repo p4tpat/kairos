@@ -64,10 +64,7 @@ export function CreationInstances() {
       const newTimetable = await api.createTimetable(termId);
       navigate(buildCanvasUrl(newTimetable.id));
     } catch (err) {
-      console.error("Failed to create timetable instance in DB:", err);
-      // Fallback: navigate with temporary timestamp ID if API offline
-      const fallbackId = `inst-${Date.now()}`;
-      navigate(buildCanvasUrl(fallbackId));
+      console.error("Failed to create timetable instance:", err);
     } finally {
       setCreating(false);
     }
@@ -80,15 +77,6 @@ export function CreationInstances() {
       setDbTimetables((prev) => [...prev, cloned]);
     } catch (err) {
       console.error("Failed to clone timetable instance:", err);
-      const source = dbTimetables.find((t) => t.id === id);
-      if (source) {
-        const clonedMock: ApiTimetable = {
-          ...source,
-          id: `inst-${Date.now()}`,
-          isActive: false,
-        };
-        setDbTimetables((prev) => [...prev, clonedMock]);
-      }
     } finally {
       setCloningId(null);
     }
@@ -101,7 +89,6 @@ export function CreationInstances() {
       setDbTimetables((prev) => prev.filter((t) => t.id !== id));
     } catch (err) {
       console.error("Failed to delete timetable instance:", err);
-      setDbTimetables((prev) => prev.filter((t) => t.id !== id));
     } finally {
       setDeletingId(null);
     }

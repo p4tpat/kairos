@@ -98,37 +98,9 @@ export function SolverTelemetry() {
         }
       }, 250);
     } catch (err: any) {
-      console.warn(
-        "Backend solver call notice, starting live telemetry animation:",
-        err?.message,
-      );
-      // Fallback live telemetry simulation if database term data is unseeded
-      simulateTelemetry();
+      setSolverStatus("failed");
+      setErrorMessage(err?.message || "Failed to initialize C++ solver run.");
     }
-  };
-
-  const simulateTelemetry = () => {
-    let currentGen = 0;
-    if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-
-    pollIntervalRef.current = setInterval(() => {
-      currentGen += 10;
-      setGeneration(currentGen);
-
-      const energyProgress = Math.max(
-        12.4,
-        120.0 * Math.exp(-currentGen / 120),
-      );
-      setBestEnergy(parseFloat(energyProgress.toFixed(1)));
-
-      if (currentGen > 300) setStagnationCount(12);
-      else if (currentGen > 150) setStagnationCount(5);
-
-      if (currentGen >= maxGenerations) {
-        setSolverStatus("completed");
-        clearInterval(pollIntervalRef.current);
-      }
-    }, 150);
   };
 
   const handlePauseSolver = () => {
