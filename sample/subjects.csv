@@ -1,0 +1,31 @@
+course code,subject name,units,modality
+CS101,Introduction to Computer Science,3,Lecture
+MATH201,Calculus I,3,Lecture
+ENG102,Academic Writing and Research,3,Lecture
+HIST110,World History I,3,Lecture
+PHYS201,General Physics I,3,Lecture
+CHEM101,General Chemistry I,3,Lecture
+PSYC101,Introduction to Psychology,3,Lecture
+ECON101,Principles of Microeconomics,3,Lecture
+SOC101,Introduction to Sociology,3,Lecture
+PHIL101,Introduction to Philosophy,3,Lecture
+CS102,Data Structures and Algorithms,3,Lecture
+MATH202,Calculus II,3,Lecture
+MKTG201,Principles of Marketing,3,Lecture
+MGMT201,Fundamentals of Management,3,Lecture
+BIO101,General Biology I,3,Lecture
+STAT201,Elementary Statistics,3,Lecture
+POLS101,Introduction to Political Science,3,Lecture
+FIN201,Corporate Finance,3,Lecture
+ART101,Art Appreciation,3,Lecture
+COMM101,Media and Society,3,Lecture
+PE101,Physical Fitness and Wellness,2,Gym
+PE102,Rhythmic Activities,2,Gym
+NSTP101,National Service Training Program I,2,Lecture
+NSTP102,National Service Training Program II,2,Lecture
+CS101L,Introduction to Computer Science Laboratory,2,Laboratory
+PHYS201L,General Physics I Laboratory,2,Laboratory
+CHEM101L,General Chemistry I Laboratory,2,Laboratory
+BIO101L,General Biology I Laboratory,2,Laboratory
+SEM101,Freshman Orientation Seminar,2,Lecture
+ETH101,Ethics and Professional Conduct,2,Lecture

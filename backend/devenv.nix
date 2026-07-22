@@ -85,6 +85,7 @@ in
   scripts = {
     "backend:compile".exec = cmds.compile;
     "backend:run".exec = cmds.run;
+    "backend:db-seed".exec = "cd ${config.devenv.root} && uv run python -m kairos.seed";
     "backend:test".exec = "cd ${config.devenv.root}/backend && uv run pytest tests/";
     "backend:clean".exec = cmds.clean;
   };
