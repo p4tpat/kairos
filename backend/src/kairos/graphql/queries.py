@@ -42,7 +42,11 @@ class Query:
     @strawberry.field
     def timeslots(self, info: strawberry.Info) -> List[TimeslotType]:
         db = info.context.db
-        rows = db.query(Timeslot).all()
+        rows = (
+            db.query(Timeslot)
+            .order_by(Timeslot.day_of_week.asc(), Timeslot.slot_index.asc())
+            .all()
+        )
         return rows
 
     @strawberry.field

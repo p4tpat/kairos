@@ -146,8 +146,26 @@ class Mutation:
 
         db = info.context.db
         try:
-            asg_uuid = uuid.UUID(str(id))
-            asg = db.get(TimetableAssignment, asg_uuid)
+            id_str = str(id)
+            asg = None
+            if id_str.startswith("db-"):
+                parts = id_str.split("-")
+                if len(parts) >= 4:
+                    cohort_u = uuid.UUID(parts[1])
+                    subject_u = uuid.UUID(parts[2])
+                    ts_u = uuid.UUID(parts[3])
+                    asg = (
+                        db.query(TimetableAssignment)
+                        .filter_by(
+                            cohort_id=cohort_u,
+                            subject_id=subject_u,
+                            timeslot_id=ts_u,
+                        )
+                        .first()
+                    )
+            else:
+                asg = db.get(TimetableAssignment, uuid.UUID(id_str))
+
             if asg:
                 ts = (
                     db.query(Timeslot)
@@ -158,6 +176,62 @@ class Mutation:
                     asg.timeslot_id = ts.id
                     db.commit()
                     return True
+        except Exception:
+            pass
+        return False
+
+    @strawberry.mutation
+    def update_assignment_details(
+        self,
+        info: strawberry.Info,
+        id: strawberry.ID,
+        day_of_week: Optional[int] = None,
+        slot_index: Optional[int] = None,
+        room_id: Optional[strawberry.ID] = None,
+        instructor_id: Optional[strawberry.ID] = None,
+        is_pinned: Optional[bool] = None,
+    ) -> bool:
+        from kairos.models import Timeslot
+
+        db = info.context.db
+        try:
+            id_str = str(id)
+            asg = None
+            if id_str.startswith("db-"):
+                parts = id_str.split("-")
+                if len(parts) >= 4:
+                    cohort_u = uuid.UUID(parts[1])
+                    subject_u = uuid.UUID(parts[2])
+                    ts_u = uuid.UUID(parts[3])
+                    asg = (
+                        db.query(TimetableAssignment)
+                        .filter_by(
+                            cohort_id=cohort_u,
+                            subject_id=subject_u,
+                            timeslot_id=ts_u,
+                        )
+                        .first()
+                    )
+            else:
+                asg = db.get(TimetableAssignment, uuid.UUID(id_str))
+
+            if asg:
+                if day_of_week is not None and slot_index is not None:
+                    ts = (
+                        db.query(Timeslot)
+                        .filter_by(day_of_week=day_of_week, slot_index=slot_index)
+                        .first()
+                    )
+                    if ts:
+                        asg.timeslot_id = ts.id
+                if room_id is not None:
+                    asg.room_id = uuid.UUID(str(room_id))
+                if instructor_id is not None:
+                    asg.instructor_id = uuid.UUID(str(instructor_id))
+                if is_pinned is not None:
+                    asg.is_pinned = is_pinned
+                db.commit()
+                return True
         except Exception:
             pass
         return False

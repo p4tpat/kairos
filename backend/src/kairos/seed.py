@@ -49,17 +49,26 @@ def split_name(name: str):
     return parts[0], " ".join(parts[1:])
 
 
-def seed_database():
+def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
     used_emails.clear()
 
-    # If DB file exists and we are running seed script directly, recreate tables cleanly
-    print("Recreating database tables...")
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    if recreate_tables:
+        print("Recreating database tables...")
+        Base.metadata.drop_all(bind=engine)
+        Base.metadata.create_all(bind=engine)
 
-    db: Session = SessionLocal()
+    should_close_db = False
+    if db is None:
+        db = SessionLocal()
+        should_close_db = True
+
     try:
-        print("Seeding database...")
+        # Prevent re-seeding if term already exists
+        if db.query(Term).first() is not None:
+            print("Database already contains sample term data.")
+            return
+
+        print("Seeding database sample data...")
         default_pwd_hash = hash_password("12345678")
 
         # 1. Admin User
@@ -324,7 +333,8 @@ def seed_database():
         print(f"Error seeding database: {e}")
         raise
     finally:
-        db.close()
+        if should_close_db:
+            db.close()
 
 
 if __name__ == "__main__":

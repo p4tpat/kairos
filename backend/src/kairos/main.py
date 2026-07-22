@@ -165,7 +165,11 @@ def build_schedule_request_from_db(
     starting_timetable_id: Optional[uuid.UUID] = None,
 ):
     # 1. Timeslots
-    timeslots = db.query(Timeslot).all()
+    timeslots = (
+        db.query(Timeslot)
+        .order_by(Timeslot.day_of_week.asc(), Timeslot.slot_index.asc())
+        .all()
+    )
     timeslot_uuid_to_int = {ts.id: i for i, ts in enumerate(timeslots)}
 
     # 2. Modalities

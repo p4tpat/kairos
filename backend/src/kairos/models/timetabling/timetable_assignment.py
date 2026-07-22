@@ -46,7 +46,9 @@ class TimetableAssignment(Base, UUIDv7Mixin):
     is_pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # Relationships
-    timetable: Mapped["Timetable"] = relationship("Timetable", backref="assignments")
+    timetable: Mapped["Timetable"] = relationship(
+        "Timetable", back_populates="assignments"
+    )
     cohort: Mapped["Cohort"] = relationship("Cohort")
     subject: Mapped["Subject"] = relationship("Subject")
     instructor: Mapped["Instructor"] = relationship("Instructor")

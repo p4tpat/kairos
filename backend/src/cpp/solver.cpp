@@ -328,6 +328,9 @@ static void mutate_problematic_genes(
   for (size_t i = 0; i < k; ++i) {
     size_t idx = indices[i];
     auto &gene = timetable.assignments[idx];
+    if (gene.event.is_pinned) {
+      continue;
+    }
     if (gene.aggregate_penalty < mutation_threshold) {
       break;
     }
@@ -451,6 +454,9 @@ static void repair_conflicts(
   // 2. Iterate and resolve assignments with hard violations
   for (size_t gene_idx = 0; gene_idx < child.assignments.size(); ++gene_idx) {
     auto &gene = child.assignments[gene_idx];
+    if (gene.event.is_pinned) {
+      continue;
+    }
     if (gene.hard_penalty > 0.0) {
       auto it_domain = viable_domains.find(gene.event.event_id);
       if (it_domain == viable_domains.end() || it_domain->second.empty())

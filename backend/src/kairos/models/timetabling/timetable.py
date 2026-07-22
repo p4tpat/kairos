@@ -37,6 +37,9 @@ class Timetable(Base, UUIDv7Mixin):
     solver_run: Mapped["TimetableSolverRun | None"] = relationship(
         "TimetableSolverRun", backref="timetables"
     )
+    assignments: Mapped[list["TimetableAssignment"]] = relationship(
+        "TimetableAssignment", back_populates="timetable", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         # Enforce at most one active timetable per term
