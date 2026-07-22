@@ -20,6 +20,7 @@ import {
   Settings,
   Grid,
   Activity,
+  Clock,
 } from "lucide-react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -119,6 +120,12 @@ export function Layout() {
       path: buildTabPath("modalities"),
       icon: Layers,
       label: "Modalities",
+    },
+    {
+      tab: "timeslots",
+      path: buildTabPath("timeslots"),
+      icon: Clock,
+      label: "Timeslots & Schedule",
     },
   ];
 

@@ -241,3 +241,35 @@ export const Switch = forwardRef<
   </RadixSwitch.Root>
 ));
 Switch.displayName = RadixSwitch.Root.displayName;
+
+// Badge
+export function Badge({
+  className,
+  variant = "primary",
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLSpanElement> & {
+  variant?: "primary" | "secondary" | "outline" | "destructive";
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+        {
+          "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300":
+            variant === "primary",
+          "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200":
+            variant === "secondary",
+          "border border-slate-200 text-slate-800 dark:border-slate-700 dark:text-slate-300":
+            variant === "outline",
+          "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300":
+            variant === "destructive",
+        },
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </span>
+  );
+}

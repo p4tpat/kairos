@@ -100,6 +100,8 @@ export interface ApiTimeslot {
   id: string;
   dayOfWeek: number;
   slotIndex: number;
+  startTime?: string;
+  endTime?: string;
 }
 
 export interface ApiTimetable {
@@ -146,6 +148,21 @@ export const api = {
       }
     `);
     return data.modalities;
+  },
+
+  async getTimeslots(): Promise<ApiTimeslot[]> {
+    const data = await fetchGraphQL<{ timeslots: ApiTimeslot[] }>(`
+      query {
+        timeslots {
+          id
+          dayOfWeek
+          slotIndex
+          startTime
+          endTime
+        }
+      }
+    `);
+    return data.timeslots;
   },
 
   async getRooms(): Promise<ApiRoom[]> {
@@ -207,19 +224,6 @@ export const api = {
       }
     `);
     return data.terms;
-  },
-
-  async getTimeslots(): Promise<ApiTimeslot[]> {
-    const data = await fetchGraphQL<{ timeslots: ApiTimeslot[] }>(`
-      query {
-        timeslots {
-          id
-          dayOfWeek
-          slotIndex
-        }
-      }
-    `);
-    return data.timeslots;
   },
 
   async getCohorts(termId: string): Promise<ApiCohort[]> {
@@ -482,6 +486,65 @@ export const api = {
       { label },
     );
     return data.createModality;
+  },
+
+  async createTimeslot(
+    dayOfWeek: number,
+    slotIndex: number,
+    startTime?: string,
+    endTime?: string,
+  ): Promise<ApiTimeslot> {
+    const data = await fetchGraphQL<{ createTimeslot: ApiTimeslot }>(
+      `
+      mutation($dayOfWeek: Int!, $slotIndex: Int!, $startTime: String, $endTime: String) {
+        createTimeslot(dayOfWeek: $dayOfWeek, slotIndex: $slotIndex, startTime: $startTime, endTime: $endTime) {
+          id
+          dayOfWeek
+          slotIndex
+          startTime
+          endTime
+        }
+      }
+    `,
+      { dayOfWeek, slotIndex, startTime, endTime },
+    );
+    return data.createTimeslot;
+  },
+
+  async updateTimeslot(
+    id: string,
+    dayOfWeek?: number,
+    slotIndex?: number,
+    startTime?: string,
+    endTime?: string,
+  ): Promise<ApiTimeslot> {
+    const data = await fetchGraphQL<{ updateTimeslot: ApiTimeslot }>(
+      `
+      mutation($id: ID!, $dayOfWeek: Int, $slotIndex: Int, $startTime: String, $endTime: String) {
+        updateTimeslot(id: $id, dayOfWeek: $dayOfWeek, slotIndex: $slotIndex, startTime: $startTime, endTime: $endTime) {
+          id
+          dayOfWeek
+          slotIndex
+          startTime
+          endTime
+        }
+      }
+    `,
+      { id, dayOfWeek, slotIndex, startTime, endTime },
+    );
+    return data.updateTimeslot;
+  },
+
+  async deleteTimeslot(id: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ deleteTimeslot: boolean }>(
+      `
+      mutation($id: ID!) {
+        deleteTimeslot(id: $id)
+      }
+    `,
+      { id },
+    );
+    return data.deleteTimeslot;
   },
 
   async createRoom(code: string, modalityId: string): Promise<ApiRoom> {

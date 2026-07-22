@@ -7,6 +7,7 @@ import { Rooms as RoomsList } from "./Rooms";
 import { Subjects } from "./Subjects";
 import { InstructorsList } from "./Instructors";
 import { Modalities } from "./Modalities";
+import { Timeslots } from "./Timeslots";
 import { Sections } from "./Sections";
 import { Settings } from "./Settings";
 import { TimetableCanvas } from "./TimetableCanvas";
@@ -33,6 +34,8 @@ export function DashboardWrapper() {
       return <InstructorsList />;
     case "modalities":
       return <Modalities />;
+    case "timeslots":
+      return <Timeslots />;
     case "sections":
       return <Sections />;
     case "canvas":
