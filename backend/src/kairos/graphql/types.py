@@ -55,6 +55,22 @@ class InstructorType:
     employment_type: str
     max_units: int
 
+    @strawberry.field
+    def subject_ids(self, info: strawberry.Info) -> List[strawberry.ID]:
+        from kairos.models import InstructorSubjectAssignment
+
+        db = info.context.db
+        try:
+            inst_uuid = uuid.UUID(str(self.id))
+            rows = (
+                db.query(InstructorSubjectAssignment)
+                .filter_by(instructor_id=inst_uuid)
+                .all()
+            )
+            return [str(r.subject_id) for r in rows]
+        except Exception:
+            return []
+
 
 @strawberry.type
 class TermType:

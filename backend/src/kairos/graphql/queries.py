@@ -69,36 +69,48 @@ class Query:
 
     @strawberry.field
     def students(
-        self, info: strawberry.Info, term_id: strawberry.ID
+        self, info: strawberry.Info, term_id: Optional[strawberry.ID] = None
     ) -> List[StudentType]:
         db = info.context.db
-        term_uuid = uuid.UUID(str(term_id))
-        rows = (
-            db.query(Student)
-            .join(CohortAssignment)
-            .filter(CohortAssignment.term_id == term_uuid)
-            .all()
-        )
-        return rows
+        if term_id:
+            try:
+                term_uuid = uuid.UUID(str(term_id))
+                rows = (
+                    db.query(Student)
+                    .join(CohortAssignment)
+                    .filter(CohortAssignment.term_id == term_uuid)
+                    .all()
+                )
+                if rows:
+                    return rows
+            except Exception:
+                pass
+        return db.query(Student).all()
 
     @strawberry.field
     def cohorts(
-        self, info: strawberry.Info, term_id: strawberry.ID
+        self, info: strawberry.Info, term_id: Optional[strawberry.ID] = None
     ) -> List[CohortType]:
         db = info.context.db
-        term_uuid = uuid.UUID(str(term_id))
-        cohorts_from_assign = (
-            db.query(Cohort)
-            .join(CohortAssignment)
-            .filter(CohortAssignment.term_id == term_uuid)
-        )
-        cohorts_from_enroll = (
-            db.query(Cohort)
-            .join(CohortSubjectEnrollment)
-            .filter(CohortSubjectEnrollment.term_id == term_uuid)
-        )
-        rows = cohorts_from_assign.union(cohorts_from_enroll).all()
-        return rows
+        if term_id:
+            try:
+                term_uuid = uuid.UUID(str(term_id))
+                cohorts_from_assign = (
+                    db.query(Cohort)
+                    .join(CohortAssignment)
+                    .filter(CohortAssignment.term_id == term_uuid)
+                )
+                cohorts_from_enroll = (
+                    db.query(Cohort)
+                    .join(CohortSubjectEnrollment)
+                    .filter(CohortSubjectEnrollment.term_id == term_uuid)
+                )
+                rows = cohorts_from_assign.union(cohorts_from_enroll).all()
+                if rows:
+                    return rows
+            except Exception:
+                pass
+        return db.query(Cohort).all()
 
     @strawberry.field
     def cohort_assignments(

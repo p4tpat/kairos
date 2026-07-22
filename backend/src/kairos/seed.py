@@ -20,6 +20,7 @@ from kairos.models import (
     EmploymentType,
     CohortSubjectEnrollment,
     InstructorSubjectAssignment,
+    CohortAssignment,
 )
 from kairos.models.triggers import register_triggers
 
@@ -253,9 +254,18 @@ def seed_database():
             )
             db.add(stud_user)
 
+            # Assign student to cohort for the active term
+            cohort = cohorts[i % len(cohorts)]
+            ca = CohortAssignment(
+                student_id=student.id,
+                cohort_id=cohort.id,
+                term_id=term.id,
+            )
+            db.add(ca)
+
         db.flush()
         print(
-            f"Created {len(cohorts)} cohorts, {len(students)} students and user accounts."
+            f"Created {len(cohorts)} cohorts, {len(students)} students, user accounts, and cohort assignments."
         )
 
         # 11. Cohort Subject Enrollments
