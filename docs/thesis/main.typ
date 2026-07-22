@@ -139,7 +139,7 @@
 
 The administration of academic institutes heavily relies on four interdependent variables that must coordinate perfectly: faculty availability and expertise, room capacity and availability, student enrollment numbers, and course viability requirements. Scheduling is the essential connection that binds the four. However, as the institutions expand, the coordination becomes exponentially more complex. With specialized courses proliferating and diverse faculty availability increasingly fragmented, the traditional pen and paper or spreadsheet has become a bottleneck for the entire system.
 
-Some schools in the present still utilize scheduling processes that are managed primarily through manual human effort. This process is not only time-consuming, but also fragile. A single miscalculation like a room’s capacity or a teacher’s prior commitment, can cause a domino effect that results in indeterminable conflicts that can invalidate an entire semester’s preparations. This shows that the inefficiency of the whole process has outgrown the cognitive limits of the average individual.
+Some schools in the present still utilize scheduling processes that are managed primarily through manual human effort. This process is not only time-consuming, but also fragile. A single miscalculation like a room's capacity or a teacher's prior commitment, can cause a domino effect that results in indeterminable conflicts that can invalidate an entire semester's preparations. This shows that the inefficiency of the whole process has outgrown the cognitive limits of the average individual.
 
 This study proposes the development of a Hybrid Memetic Class Scheduling System. Unlike traditional single or double algorithm systems, this system uses a three stage architecture. Constraint Programming (CP) for the initialization, ensuring validity of the schedule, Genetic Algorithm (GA) for the global optimization, ensuring assured utmost quality, and Simulated Annealing (SA) for local refinement, for polishing details of the output. This sequenced approach enforces hard constraints such as overlapping and limitations, while enhancing the soft constraints such as gap minimization and preferences within minutes.
 
@@ -155,7 +155,7 @@ This study proposes the development of a Hybrid Memetic Class Scheduling System.
 
 Enrollment season across most Philippine schools spend weeks manually creating class schedules; Administrators coordinate faculty availability, room reservations, and student course loads that frequently result in long gaps between classes, scattered vacant periods, double-bookings and ignored preferences. A recent study from the University of the Philippines Manila (UPM) recorded manual scheduling various departmental constraints often result in inefficiencies, frequent conflicts, and delays (Pariñas, 2025). Similarly, College of Technology of Cebu Technological University documented faculty confusion and room shortages leading to incessant revisions (Abuloc et al., 2022).
 
-While softwares using single algorithms such as Constraint Programming and Genetic Algorithms have emerged, every method has its incapacities. This paper focuses on solving most algorithm’s limitations by developing a Three-Sequenced Algorithm Hybrid Memetic Process: Constraint Programming (CP), Genetic Algorithm (GA), and Simulated Annealing (SA). By using the web based prototype of the AI-Optimized Class Scheduling System, we aim to produce conflict-free and user-preferred schedules within minutes.
+While softwares using single algorithms such as Constraint Programming and Genetic Algorithms have emerged, every method has its incapacities. This paper focuses on solving most algorithm's limitations by developing a Three-Sequenced Algorithm Hybrid Memetic Process: Constraint Programming (CP), Genetic Algorithm (GA), and Simulated Annealing (SA). By using the web based prototype of the AI-Optimized Class Scheduling System, we aim to produce conflict-free and user-preferred schedules within minutes.
 
 == Project Objectives
 
@@ -205,23 +205,23 @@ The system relies on the assumption that the provided input data is fundamentall
   table.header([*Technology*], [*Use*]),
   table.cell(colspan: 2)[*Algorithms*],
   [*Constraint Programming (CP)*],
-  [Serves as the primary filter in Phase 1. The CP engine strictly enforces non-negotiable hard constraints (e.g., instructor qualification, room capacity, and preventing double-bookings). It drastically reduces the problem's complexity by mathematically eliminating all impossible schedule combinations before the main search begins.],
+  [Serves as the first phase filter using CP domain pruning. It pre-computes global viable domains ($D_("global")$) by enforcing non-negotiable hard constraints (room modalities, faculty qualifications, and time availability blackouts) to mathematically eliminate impossible schedule combinations before the main search begins.],
   [*Genetic Algorithm (GA)*],
-  [Handles the global evolutionary search in Phase 2. The GA mimics natural selection by combining and mutating a population of candidate timetables across multiple generations. It evaluates each schedule based on how well it balances hard rules against soft user preferences (such as minimizing student gaps), iteratively improving the schedule's overall quality.],
+  [Handles the global evolutionary search in Phase 2. Evaluates candidate timetables using Zobrist hashing, fitness sharing, rank selection, and uniform crossover preserving pinned assignment bounds to iteratively improve schedule quality.],
   [*Simulated Annealing (SA)*],
-  [Performs the final targeted refinement in Phase 3. By making small, surgical changes to the schedules produced by the GA, it addresses and corrects any remaining scheduling conflicts. It uses a probabilistic cooling mechanism that allows it to occasionally accept a temporary reduction in schedule quality to ensure the optimizer does not get trapped in suboptimal dead-ends before converging on the best possible result.],
+  [Performs the final targeted refinement in Phase 3 by executing micro-mutations on high-penalty genes using Metropolis acceptance criteria ($P_("acc") = e^(- Delta U / T)$), geometric cooling, and dynamic penalty escalation to escape shallow local minima.],
   table.cell(colspan: 2)[*Libraries & Frameworks*],
-  [*Pybind11 & C++23 Core*],
-  [Custom high-performance optimization kernel bridging native C++ solver routines (CP domain reduction, GA operators, and SA refinement) with Python backend services.],
+  [*Pybind11 FFI Bridge*],
+  [Zero-overhead, memory-safe interop layer connecting Python web endpoints to native C++ solver primitives while releasing Python's Global Interpreter Lock (GIL) during asynchronous multi-threaded optimization runs.],
   [*FastAPI / Strawberry GraphQL*],
-  [Asynchronous web framework and strongly-typed GraphQL API interface providing real-time execution subscriptions and administrative data endpoints.],
+  [Dual API architecture: GraphQL (`/api/graphql`) serves deeply nested relational data queries and mutations without over-fetching, while REST (`/api/solvers/*`) controls non-blocking solver lifecycle execution commands and telemetry.],
   [*React / Vite / TypeScript*],
-  [The frontend web framework used to build the responsive user interface, rendering visual timetables and interactive administrative matrices.],
+  [The frontend web framework used to build the responsive user interface, rendering interactive timetable matrices, Gantt canvas views, and administrative data management flows.],
   table.cell(colspan: 2)[*Development Tools & Environment*],
   [*Python 3.10+ / C++23*],
-  [Primary execution environment running backend API services, SQLAlchemy ORM models, and compiled C++ scheduler modules.],
+  [Primary execution environment running backend API services, SQLAlchemy ORM models, and compiled C++ scheduler kernel modules (`scheduler_core`).],
   [*SQLite (SQLAlchemy 2.0)*],
-  [Relational database engine used to persistently store and manage input variables: faculty rosters, classroom inventories, course requirements, and student enrollment data.],
+  [Relational database engine used to persistently store and manage input variables: faculty rosters, classroom inventories, course requirements, student enrollment loads, and generated schedules.],
   [*Git / GitHub / Nix (Devenv)*],
   [Version control and reproducible development environment tooling used to manage the system architecture during iterative testing.],
 )
@@ -234,7 +234,7 @@ The system relies on the assumption that the provided input data is fundamentall
 
 == Introduction
 
-The administration of academic institutes heavily relies on four interdependent variables that must coordinate perfectly: faculty availability and expertise, room capacity and availability, student enrollment numbers, and course viability requirements. Scheduling is the essential connection that binds the four. However, as the institutions expand, the coordination becomes exponentially more complex. With specialized courses proliferating and diverse faculty availability increasingly fragmented, the traditional pen and paper or spreadsheet has shown that this process is not only time-consuming, but also fragile. A single miscalculation like a room’s capacity or a teacher’s prior commitment, can cause a domino effect that results in indeterminable conflicts that can invalidate an entire semester’s preparations. This shows that the inefficiency of the whole process has outgrown the cognitive limits of the average individual.
+The administration of academic institutes heavily relies on four interdependent variables that must coordinate perfectly: faculty availability and expertise, room capacity and availability, student enrollment numbers, and course viability requirements. Scheduling is the essential connection that binds the four. However, as the institutions expand, the coordination becomes exponentially more complex. With specialized courses proliferating and diverse faculty availability increasingly fragmented, the traditional pen and paper or spreadsheet has shown that this process is not only time-consuming, but also fragile. A single miscalculation like a room's capacity or a teacher's prior commitment, can cause a domino effect that results in indeterminable conflicts that can invalidate an entire semester's preparations. This shows that the inefficiency of the whole process has outgrown the cognitive limits of the average individual.
 
 Although software utilizing single or dual algorithms such as Constraint Programming (CP) and Genetic Algorithms (GA) has been developed, each approach has its limitations. This study proposes the development of a Hybrid Memetic Class Scheduling System that uses a three stage architecture approach that enforces hard constraints such as overlapping and limitations, while enhancing the soft constraints such as gap minimization and preferences within minutes. Here are some studies that employ similar algorithms for school timetabling:
 
@@ -385,24 +385,25 @@ $ T(g) = T_0 dot gamma^g, quad gamma in [0.95, 0.999] $
 
 == Data Dictionary
 
-- *User Account:* `User-info = id + email + password_hash + full_name + role + is_active + is_verified + created_at + updated_at`
-- *Student:* `Student-info = id + email + first_name + [middle_name] + last_name + [suffix]`
-- *Instructor:* `Instructor-info = id + [email] + employment_type + max_units + first_name + [middle_name] + last_name + [suffix]`
-- *Academic Term:* `Term-info = id + name + start_date + end_date`
-- *Timeslot:* `Timeslot-info = id + day_of_week + slot_index`
+=== Persistent Master Data Models (No `term_id`)
 - *Instructional Modality:* `Modality-info = id + label`
-- *Subject / Course:* `Subject-info = id + code + description + units + Modality-id`
-- *Cohort:* `Cohort-info = id + code`
-- *Room:* `Room-info = id + code + Modality-id`
-- *Timetable Solver Run:* `SolverRun-info = id + status + parameters + [result] + [energy_score] + started_at + [completed_at]`
+- *Physical Room:* `Room-info = id + code + Modality-id`
+- *Academic Subject:* `Subject-info = id + code + description + units + Modality-id`
+- *Faculty Instructor:* `Instructor-info = id + [email] + employment_type + max_units + first_name + [middle_name] + last_name + [suffix]`
+- *Static Timeslot:* `Timeslot-info = id + day_of_week + slot_index`
+- *Instructor Subject Qualification:* `InstructorSubjectAssignment-info = Instructor-id + Subject-id`
+- *User Account:* `User-info = id + email + password_hash + full_name + role + is_active + is_verified + created_at + updated_at`
+
+=== Seasonal Term-Based Data Models (Enforces `term_id` FK)
+- *Academic Term:* `Term-info = id + name + start_date + end_date + is_active`
+- *Student Cohort:* `Cohort-info = id + Term-id + code`
+- *Student Roster Assignment:* `Student-info = id + email + first_name + [middle_name] + last_name + [suffix]`
+- *Instructor & Room Blocked Timeslots:* `BlockedTimeslot-info = [Instructor-id | Room-id] + Timeslot-id + Term-id`
 - *Generated Timetable:* `Timetable-info = id + Term-id + created_at + is_active + SolverRun-id + {Assignment-info}`
 - *Timetable Event Assignment:* `Assignment-info = id + Timetable-id + Cohort-id + Subject-id + Instructor-id + Room-id + Timeslot-id + is_pinned`
+- *Timetable Solver Run:* `SolverRun-info = id + Term-id + status + parameters + [result] + [energy_score] + started_at + [completed_at]`
 - *Timetable Preference:* `Preference-info = id + entity_type + entity_id + Term-id + preferences + [submitted_at]`
-- *Cohort Student Assignment:* `CohortAssignment-info = Student-id + Cohort-id + Term-id`
-- *Student Subject Adjustment:* `StudentSubjectAdjustment-info = Student-id + Subject-id + Term-id + is_addition + [reason]`
-- *Cohort Subject Enrollment:* `CohortSubjectEnrollment-info = Cohort-id + Subject-id + Term-id`
-- *Instructor Blocked Timeslot:* `InstructorBlockedTimeslot-info = Instructor-id + Timeslot-id + Term-id`
-- *Instructor Subject Qualification:* `InstructorSubjectAssignment-info = Instructor-id + Subject-id`
+
 
 
 == Process Specification
@@ -411,7 +412,7 @@ $ T(g) = T_0 dot gamma^g, quad gamma in [0.95, 0.999] $
 - *Input:* Raw Institutional Data (Faculty rosters, classroom inventories, course requirements, cohorts, and blocked timeslots).
 - *Logic:*
   1. Instantiate class event $p_i$ for every cohort-subject pair across all year levels (1st–4th Year) in active term $T$.
-  2. Apply CP-SAT unary constraint precomposition to prune invalid spatial coordinates $chevron.l t_i, r_i, f_i chevron.r$ based on room modalities, instructor qualifications, and availability blocks.
+  2. Apply Constraint Programming (CP) unary domain pruning to eliminate invalid spatial coordinates $chevron.l t_i, r_i, f_i chevron.r$ based on room modalities, instructor qualifications, and availability blocks.
   3. Compute global viable domains $D_("global")(p_i)$. If any event has zero viable choices ($|D_("global")(p_i)| = 0$), throw `SolvabilityConflictError` immediately before memory allocation.
   4. Build the Zobrist hashing table for constant-time state tracking and seed the candidate timetable population over pre-computed domains.
 - *Output:* Global viable domains $D_("global")$, seeded population, and initial Zobrist state table.
@@ -449,7 +450,7 @@ $ T(g) = T_0 dot gamma^g, quad gamma in [0.95, 0.999] $
 
 === Hybrid Polyglot Architecture & System Context
 
-To resolve the trade-off between computational search speed and web application development flexibility, the system employs a **Hybrid Polyglot Architecture**:
+To resolve the trade-off between computational search speed and web application development flexibility, the system employs a *Hybrid Polyglot Architecture*:
 - *Python Web API Layer (FastAPI, SQLAlchemy, Strawberry GraphQL):* Controls client communication, relational data persistence, schema validation, and real-time GraphQL API subscriptions.
 - *Native C++ Optimization Core (`kairos::Solver`):* Implements bare-metal mathematical optimization structures, vector-indexed constraint evaluations, Zobrist state tracking, and work-stealing thread parallelism.
 - *Pybind11 FFI Surface:* Exposes C++ solver primitives to Python as a zero-copy Foreign Function Interface (FFI) module (`scheduler_core`), releasing Python's Global Interpreter Lock (GIL) during asynchronous, multi-threaded optimization runs.

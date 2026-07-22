@@ -1,6 +1,6 @@
-# **AI Optimized Class Scheduling System:**
+# **Kairos:**
 
-**A Hybrid Memetic Approach**
+# **AI Optimized Class Scheduling System**
 
 A Design Project Proposal  
 Presented To
@@ -58,15 +58,15 @@ CONTENTS
 
 [**CHAPTER 3: THE PROPOSED SYSTEM 19**](#chapter-3:-the-proposed-system)
 
-[3.1 The System 19](#3.1-the-system)
+[3.1 The System 19](#heading=h.iw94w7w0deyw)
 
-[3.1.1 Problem Representation 20](#3.1.1-problem-representation)
+[3.1.1 Problem Representation 20](#heading=h.uionj79f2l64)
 
-[3.1.2 Phase 1: Constraint-Based Domain Reduction 20](#3.1.2-phase-1:-constraint-based-domain-reduction)
+[3.1.2 Phase 1: Constraint-Based Domain Reduction 20](#heading=h.fu8f06sjv5k9)
 
-[3.1.3 Phase 2: Evolutionary Population Search 21](#3.1.3-phase-2:-evolutionary-population-search)
+[3.1.3 Phase 2: Evolutionary Population Search 21](#heading=h.hgw466ouvlv9)
 
-[3.1.4 Phase 3: Simulated Annealing Refinement 23](#3.1.4-phase-3:-simulated-annealing-refinement)
+[3.1.4 Phase 3: Simulated Annealing Refinement 23](#heading=h.5rzh0tz6lxal)
 
 [3.2 Entity-Relationship Diagram (ERD) 25](<#3.2-entity-relationship-diagram-(erd)>)
 
@@ -152,20 +152,22 @@ The system relies on the assumption that the provided input data is fundamentall
 
 ## 1.4 Methodology {#1.4-methodology}
 
-| Technology                          | Use                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Algorithms**                      |                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| **Constraint Programming (CP)**     | Serves as the primary filter in Phase 1\. The CP engine strictly enforces non-negotiable hard constraints (e.g., instructor qualification, room capacity, and preventing double-bookings). It drastically reduces the problem's complexity by mathematically eliminating all impossible schedule combinations before the main search begins.                                                                                           |
-| **Genetic Algorithm (GA)**          | Handles the global evolutionary search in Phase 2\. The GA mimics natural selection by combining and mutating a population of candidate timetables across multiple generations. It evaluates each schedule based on how well it balances hard rules against soft user preferences (such as minimizing student gaps), iteratively improving the schedule's overall quality.                                                             |
-| **Simulated Annealing (SA)**        | Performs the final targeted refinement in Phase 3\. By making small, surgical changes to the schedules produced by the GA, it addresses and corrects any remaining scheduling conflicts. It uses a probabilistic cooling mechanism that allows it to occasionally accept a temporary reduction in schedule quality to ensure the optimizer does not get trapped in suboptimal dead-ends before converging on the best possible result. |
-| **Libraries & Frameworks**          |                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| **OR-Tools (CP-SAT)**               | Google's open-source mathematical optimization solver. It is utilized globally to rapidly evaluate scheduling variables and efficiently enforce the strict hard constraint requirements for the initial schedules.                                                                                                                                                                                                                     |
-| **DEAP**                            | (Distributed Evolutionary Algorithms in Python) A specialized framework that provides the core data structures for the genetic algorithm. It handles population generation, parental selection, and executes the crossover and mutation loops across generations.                                                                                                                                                                      |
-| **React/HTML**                      | The frontend web framework used to build the user interface. It translates the raw output data from the backend algorithms into an interactive, human-readable visual timetable for administrative review.                                                                                                                                                                                                                             |
-| **Development Tools & Environment** |                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| **C++(Backend)**                    | The primary programming language used to execute the computational workload, serving as the bridge between OR-Tools, DEAP, and the custom Simulated Annealing local search scripts.                                                                                                                                                                                                                                                    |
-| **PostgreSQL / SQLite**             | Relational database system used to persistently store and manage the input variables: faculty rosters, classroom inventories, course requirements, and student enrollment data.                                                                                                                                                                                                                                                        |
-| **Git / GitHub**                    | Version control system used to track changes to the system architecture during iterative testing and to facilitate team collaboration.                                                                                                                                                                                                                                                                                                 |
+| Technology                          | Use                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Algorithms**                      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Constraint Programming (CP)**     | Serves as the first phase filter using CP-SAT domain pruning. Pre-computes global_viable_domains by checking room modalities, faculty qualifications, and time availability. primary filter in Phase 1\. The CP engine strictly enforces non-negotiable hard constraints (e.g., instructor qualification, room capacity, and preventing double-bookings). It drastically reduces the problem's complexity by mathematically eliminating all impossible schedule combinations before the main search begins.                        |
+| **Genetic Algorithm (GA)**          | Handles the global evolutionary search in Phase 2\. Evaluates candidate timetables using Zobrist hashing, fitness sharing, rank selection, and uniform crossover. The GA mimics natural selection by combining and mutating a population of candidate timetables across multiple generations. It evaluates each schedule based on how well it balances hard rules against soft user preferences (such as minimizing student gaps), iteratively improving the schedule's overall quality.                                           |
+| **Simulated Annealing (SA)**        | Performs the final targeted refinement in Phase 3\. By executing targeted mutations on high penalty genes using Metropolis acceptance criteria. By making small, surgical changes to the schedules produced by the GA, it addresses and corrects any remaining scheduling conflicts. It uses a probabilistic cooling mechanism that allows it to occasionally accept a temporary reduction in schedule quality to ensure the optimizer does not get trapped in suboptimal dead-ends before converging on the best possible result. |
+| **Libraries & Frameworks**          |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **OR-Tools (CP-SAT)**               | Google's open-source mathematical optimization solver. It solves unary domain constraints during Solver::init to guarantee valid starting domain bounds.It is utilized globally to rapidly evaluate scheduling variables and efficiently enforce the strict hard constraint requirements for the initial schedules.                                                                                                                                                                                                                |
+| **DEAP & Custom C++ Engine**        | Native C++ memetic search structures handling vector indexed chromosome buckets, O(1) collision checks, and delta updates.(Distributed Evolutionary Algorithms in Python) A specialized framework that provides the core data structures for the genetic algorithm. It handles population generation, parental selection, and executes the crossover and mutation loops across generations.                                                                                                                                        |
+| **Pybind11 FFI Bridge**             | Zero overhead, memory safe interop layer connecting Python web endpoints to native C++ solvers while releasing the GIL during optimization.                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Strawberry GraphQL & FastAPI**    | Dual API boundary is used. GraphQL is for querying relational entity trees and REST is used for non-blocking process controls.                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **React/HTML**                      | The frontend web framework used to build the user interface. It translates the raw output data from the backend algorithms into an interactive, human-readable visual timetable for administrative review.                                                                                                                                                                                                                                                                                                                         |
+| **Development Tools & Environment** |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **C++(Backend)**                    | The primary programming language used to execute the computational workload, serving as the bridge between OR-Tools, DEAP, and the custom Simulated Annealing local search scripts.                                                                                                                                                                                                                                                                                                                                                |
+| **PostgreSQL / SQLite**             | Relational database system used to persistently store and manage the input variables: faculty rosters, classroom inventories, course requirements, and student enrollment data.                                                                                                                                                                                                                                                                                                                                                    |
+| **Git / GitHub**                    | Version control system used to track changes to the system architecture during iterative testing and to facilitate team collaboration.                                                                                                                                                                                                                                                                                                                                                                                             |
 
 # CHAPTER 2: RELATED THEORIES {#chapter-2:-related-theories}
 
@@ -238,151 +240,118 @@ Building upon these findings, the present study proposes a single-population mem
 
 # CHAPTER 3: THE PROPOSED SYSTEM {#chapter-3:-the-proposed-system}
 
-## 3.1 The System {#3.1-the-system}
+## **3.1 System Architecture**
 
-    The AI-Optimized Class Scheduling System is an automated, web-based solution designed to generate optimized weekly timetables for a single academic department encompassing multiple courses and majors. The system operates by processing essential prerequisite data, including room inventories, available timeslots, course subjects, and faculty assignments. A critical distinction is made between Hard Constraints, which are non-negotiable logical requirements such as preventing faculty double-bookings or room overlaps, and Soft Constraints, which involve optional student and faculty preferences regarding specific days, time patterns, and schedules. By categorizing these variables, the system ensures that while basic operational integrity is maintained, it also strives to achieve high user satisfaction through preference alignment.
+The **Kairos Class Scheduling System** is an automated, hybrid polyglot web platform designed to solve NP-hard university timetabling optimization problems. The system gathers data across all student cohorts and year levels (1st through 4th Year) concurrently to resolve resource competition such as room capacities, faculty availability, and laboratory modalities in a single pass. Once an academic term is created, it becomes active, and upon term completion, it is archived.
 
-    The scheduling process follows a structured, three-phase algorithmic pipeline where the administrator maintains control over the depth of optimization.
+                              ![][image4]
 
-### 3.1.1 Problem Representation {#3.1.1-problem-representation}
+### **3.1.1 Hybrid Polyglot Architecture & Protocol Decoupling**
 
-The system models each scheduling requirement as a **class event** [![][image4]](https://saxarona.github.io/mathjax-viewer/?input=p_i#2), which represents a specific cohort [![][image5]](https://saxarona.github.io/mathjax-viewer/?input=c_j#2) that must attend a specific subject [![][image6]](https://saxarona.github.io/mathjax-viewer/?input=s_j#2). A class event is only created if the subject appears in the cohort's enrollment:
+To balance rapid web application development with maximum mathematical processing speed, Kairos employs a **Hybrid Polyglot Architecture** that decouples the system into two distinct operational environments:
 
-[![][image7]](<https://saxarona.github.io/mathjax-viewer/?input=%5Cmathbf%7BP%7D%20%3D%20%5C%7Bp_i%20%5Cmid%20s_j%20%5Cin%20E(c_j)%5C%7D#0>)  
-To solve the timetable, every class event must be assigned a **state coordinate** [![][image8]](https://saxarona.github.io/mathjax-viewer/?input=x_i#2) that specifies when, where, and by whom the class is taught:  
-[![][image9]](https://saxarona.github.io/mathjax-viewer/?input=x_i%20%3D%20%5Clangle%20t_i%2C%20r_i%2C%20f_i%20%5Crangle#0)  
-where [![][image10]](https://saxarona.github.io/mathjax-viewer/?input=t_i#2) is the timeslot, [![][image11]](https://saxarona.github.io/mathjax-viewer/?input=r_i#2) is the room, and [![][image12]](https://saxarona.github.io/mathjax-viewer/?input=f_i#2) is the instructor. A complete **timetable** [![][image13]](https://saxarona.github.io/mathjax-viewer/?input=%5Comega#2) is a total mapping that assigns every class event to exactly one state coordinate:  
-[![][image14]](https://saxarona.github.io/mathjax-viewer/?input=%5Comega%3A%20%5Cmathbf%7BP%7D%20%5Crightarrow%20%5Cmathbf%7BX%7D#0)  
-In genetic algorithm terminology, the timetable [![][image15]](https://saxarona.github.io/mathjax-viewer/?input=%5Comega#2) serves as the chromosome, and each individual assignment [![][image16]](https://saxarona.github.io/mathjax-viewer/?input=a_i%20%3D%20%5Clangle%20p_i%2C%20x_i%20%5Crangle#2) serves as a gene.
+1. **Python Web Layer (**FastAPI **\+** SQLAlchemy **\+** Strawberry GraphQL**):** Handles client communication, database persistence, schema validation, and API routing. Data manipulation is decoupled across two protocols:
+   - **GraphQL (**/api/graphql**):** Serves complex, deeply nested relational tree queries (e.g., _Cohort → Subject → Instructor_) in a single request without over-fetching.
+   - **REST (**/api/solvers/\***):** Handles imperative process execution lifecycle commands (start, pause, resume, cancel) and non-blocking real-time telemetry polling.
+2. **Native C++ Algorithmic Core (**scheduler_core**):** Implements bare-metal mathematical optimization structures, vector-indexed constraint evaluations, and multi-core parallel processing.
 
-### 3.1.2 Phase 1: Constraint-Based Domain Reduction {#3.1.2-phase-1:-constraint-based-domain-reduction}
+### **3.1.2 Persistence & Database Tiering**
 
-In Phase 1, the system utilizes Constraint Programming (CP) to establish the feasible boundaries of the problem. Rather than searching for a complete solution, the CP engine pre-computes the set of valid placements for each class event by enforcing three hard constraint categories:
+To maintain strict relational boundary integrity, database entities are partitioned into three distinct operational tiers:
 
-1. **Instructor Qualification:** An instructor may only be assigned to subjects they are qualified to teach.
-2. **Spatial Capability:** The room type must match the pedagogical requirements of the subject (e.g., a laboratory course requires a laboratory room).
-3. **Non-Collision:** No two class events may share the same timeslot if they require the same room, the same instructor, or involve the same cohort.
+- **Tier 1: Persistent Master Data (No** term_id**):** Represents permanent, long-term school assets that remain constant across all terms (e.g., physical rooms, academic subjects, faculty instructors, and teaching modalities). Tagging these with a term_id is unnecessary and would cause redundant data duplication.
+- **Tier 2: Seasonal Term-Based Data (Enforces** term_id **FK):** Scopes configurations and enrollment loads that change every semester (e.g., student cohorts, term subject enrollments, and teacher/room blocked availability slots).
+- **Tier 3: Timetable Output Decision Tier (Enforces** instanceId **&** termId**):** Stores generated solver run outputs and 5-tuple scheduling decision vectors (timetables and timetable_assignments).
 
-   The result of this pre-computation is the **global viable domain** — the set of all valid state coordinates for a given class event:
+### **3.1.3 Foreign Function Interface (FFI) Bridge & Lifecycle Orchestration**
 
-[![][image17]](<https://saxarona.github.io/mathjax-viewer/?input=D_%7B%5Ctext%7Bglobal%7D%7D(p_i)%20%3D%20%5C%7Bx_i%20%5Cin%20%5Cmathbf%7BX%7D%20%5Cmid%20H_%7B%5Ctext%7Bint%7D%7D(p_i%2C%20x_i)%20%3D%200%5C%7D#0>)
+The Python Web Layer and C++ Algorithmic Core communicate via a memory-safe FFI built with pybind11. The FFI Bridge satisfies three critical operational goals:
 
-    where [![][image18]](https://saxarona.github.io/mathjax-viewer/?input=H_%7B%5Ctext%7Bint%7D%7D#2) represents intrinsic hard constraint violations. Any assignment outside this domain is physically or logically impossible and is permanently excluded. During the subsequent evolutionary search, validating any proposed assignment reduces to a constant-time domain membership check (![][image19]). This establishes a rigorous loop invariant: no offspring can ever inherit an intrinsically invalid state, thereby avoiding the computational cost of re-evaluating the entire constraint network inside the metaheuristic loop.
+1. **Zero-Overhead Primitive Type Safety (**StrongId\<Tag\>**):** Prevents raw integer type-mixing across language boundaries (e.g., accidentally passing a RoomId where an InstructorId is expected) by wrapping domain identifiers in zero-overhead C++ template structures exposed as distinct Python classes.
+2. **GIL-Free Execution Release:** Releases Python’s Global Interpreter Lock (GIL) during heavy C++ optimization runs. This allows the FastAPI server to respond instantly to client web requests and telemetry polling without thread starvation.
+3. **Resource-Conserving Lifecycle Management (**SolverManager**):** Managed via Python's SolverManager, the native ThreadPool is lazily initialized on demand when a scheduling task begins and hibernates when all tasks finish to conserve CPU and memory. Active solvers capture a C++ shared_from_this() reference to prevent Python's garbage collector from destroying running background tasks.
 
-### 3.1.3 Phase 2: Evolutionary Population Search {#3.1.3-phase-2:-evolutionary-population-search}
+### **3.1.4 Tripartite Memetic Optimization Core**
 
-Upon successful domain reduction, the system proceeds to Phase 2, which employs a Genetic Algorithm (GA) to evolve a population of candidate timetables. Unlike traditional fitness functions that produce a single aggregate score, the system evaluates schedule quality through a **unified system energy function** [![][image20]](<https://saxarona.github.io/mathjax-viewer/?input=U(%5Comega%2C%20g)#2>) that both the GA and SA phases share as their optimization objective:
+The native C++ engine optimizes timetables using a 3-Phase **Tripartite Memetic Algorithm (CP \+ GA \+ SA)**:  
+**Phase 1: CP-SAT Unary Precomposition (Solver::init):** Evaluates valid spatial coordinates ![][image5] for each class event by checking qualified resources against room modalities and availability blocks (global_viable_domains). If any event has 0 valid domain choices, the engine performs **Fast-Fail Constraint Pruning** and throws a SolvabilityConflictError immediately before allocating population memory, preventing wasted computation. It also precomputes the Zobrist hashing table.
 
-[![][image21]](<https://saxarona.github.io/mathjax-viewer/?input=U(%5Comega%2C%20g)%20%3D%20%5Clambda(g)%20%5Ccdot%20H(%5Comega)%20%2B%20%5Csum%20k_n%20%5Ccdot%20S_n(%5Comega)#0>)
+**Phase 2: Evolutionary Search Phase (Genetic Algorithm):** Applies niche fitness sharing ![][image6] to adjust chromosome energy and preserve population diversity. Parent chromosomes are selected via tournament selection and combined using uniform crossover, which swaps event assignments while strictly preserving pinned domain coordinates (is_pinned \= True).
 
-The system energy has two components. The first term, [![][image22]](<https://saxarona.github.io/mathjax-viewer/?input=H(%5Comega)#2>), is the **aggregate hard penalty** — a normalized count of remaining collision violations across the entire timetable. The second term, [![][image23]](<https://saxarona.github.io/mathjax-viewer/?input=%5Csum%20k_n%20%5Ccdot%20S_n(%5Comega)#2>), is the **weighted sum of soft penalties**, where each soft constraint [![][image24]](https://saxarona.github.io/mathjax-viewer/?input=S_n#2) (such as minimizing student gaps, balancing faculty workloads, or reducing idle days) is scaled by a stiffness coefficient [![][image25]](https://saxarona.github.io/mathjax-viewer/?input=k_n#2) that reflects its relative importance.
+**Phase 3: Memetic Refinement & Simulated Annealing (SA Micro-iterations):** Executes local micro-refinements on worker threads:
 
-The **dynamic penalty coefficient** [![][image26]](<https://saxarona.github.io/mathjax-viewer/?input=%5Clambda(g)#2>) controls the relative weight of hard violations and increases across generations:
+- repair_conflicts(): Scans offspring for hard penalty collisions (room double-booking or faculty overlap) and patches them by sampling alternative viable domain slots.
+- mutate_problematic_genes(): Applies targeted mutations specifically to genes contributing to high penalty scores rather than uniform random flipping.
+- Simulated Annealing(![][image7]): Executes SA micro-iterations per offspring using the Metropolis acceptance criterion ![][image8] under geometric cooling ![][image9]![][image10] and dynamic penalty escalation ![][image11]. Elitism preserves the best global candidate across generations.
 
-[![][image27]](<https://saxarona.github.io/mathjax-viewer/?input=%5Clambda(g)%20%3D%20M_0%20%2B%20(M_%7B%5Ctext%7Bmax%7D%7D%20-%20M_0)%20%5Cleft(%5Cfrac%7Bg%7D%7BG_%7B%5Ctext%7Bmax%7D%7D%7D%5Cright)%5E%5Ctheta#0>)
+### **3.1.5 Human-in-the-Loop Co-Optimization & Guided Reruns**
 
-At early generations ([![][image28]](https://saxarona.github.io/mathjax-viewer/?input=g%20%5Capprox%200#2)), [![][image29]](https://saxarona.github.io/mathjax-viewer/?input=%5Clambda#2) is low ([![][image30]](https://saxarona.github.io/mathjax-viewer/?input=%5Capprox%20M_0#2)), allowing the population to temporarily explore infeasible regions of the search space and use them as evolutionary stepping stones. As the optimization progresses toward the generation budget [![][image31]](https://saxarona.github.io/mathjax-viewer/?input=G_%7B%5Ctext%7Bmax%7D%7D#2), [![][image32]](https://saxarona.github.io/mathjax-viewer/?input=%5Clambda#2) escalates toward [![][image33]](https://saxarona.github.io/mathjax-viewer/?input=M_%7B%5Ctext%7Bmax%7D%7D#2), making hard violations increasingly costly and forcing the population to converge on feasible schedules. This dynamic escalation prevents the optimizer from settling in comfortable but physically impossible configurations.
+Kairos maintains human authority over automated schedule generation:
 
-At the individual gene level, the system computes a **hard penalty** for each assignment:
-
-[![][image34]](<https://saxarona.github.io/mathjax-viewer/?input=h(a_i%2C%20%5Comega)%20%3D%20%5Cfrac%7B1%7D%7B2%7D%5Cleft(P_%7B%5Ctext%7Bnogood%7D%7D(a_i)%20%2B%20%5Cfrac%7B1%7D%7B%7C%5Cmathbf%7BP%7D%7C%20-%201%7D%5Csum_%7Bj%20%5Cneq%20i%7D%20P_%7B%5Ctext%7Bcol%7D%7D(a_i%2C%20a_j)%5Cright)#0>)
-
-where [![][image35]](https://saxarona.github.io/mathjax-viewer/?input=P_%7B%5Ctext%7Bnogood%7D%7D#2) penalizes assignments historically associated with dead-end configurations and [![][image36]](https://saxarona.github.io/mathjax-viewer/?input=P_%7B%5Ctext%7Bcol%7D%7D#2) is a binary collision indicator. Similarly, the **soft penalty** per gene is:
-
-[![][image37]](<https://saxarona.github.io/mathjax-viewer/?input=s(a_i%2C%20%5Comega)%20%3D%20%5Csum%20k_n%20%5Ccdot%20S_n(a_i%2C%20%5Comega)#0>)
-
-Rather than mutating random genes, the system uses the per-gene penalty values to identify the most problematic entries. The **mutation vulnerability** function determines which genes are selected for mutation:
-
-![][image38]
-
-where [![][image39]](https://saxarona.github.io/mathjax-viewer/?input=a%5E*#2) is the worst offender (the gene with the highest penalty), [![][image40]](https://saxarona.github.io/mathjax-viewer/?input=%20%20T%20#2) is the current system temperature, and [![][image41]](https://saxarona.github.io/mathjax-viewer/?input=%5Ctau_%5Cmu#2) is the mutation activation threshold. At early generations (high temperatures), this function allows standard random mutations across a broad set of schedule entries. However, as [![][image42]](https://saxarona.github.io/mathjax-viewer/?input=%20T%20#2) decreases, the algorithm stops mutating randomly and instead converges toward targeting only the most critical bottlenecks—it isolates the specific class events that carry the heaviest soft-constraint penalties and mutates only those assignments. This transforms the genetic algorithm from a blind stochastic search into a highly efficient, directed local search.
-
-### 3.1.4 Phase 3: Simulated Annealing Refinement {#3.1.4-phase-3:-simulated-annealing-refinement}
-
-If further improvement is desired, the system moves to Phase 3, which utilizes Simulated Annealing (SA). For each offspring produced by the GA, SA performs a sequence of micro-mutations targeting the highest-penalty schedule entries. The probability of accepting a proposed state transition from timetable [![][image43]](https://saxarona.github.io/mathjax-viewer/?input=%5Comega#2) to a perturbed neighbor [![][image44]](https://saxarona.github.io/mathjax-viewer/?input=%5Comega'#2) is governed by the \*\*Metropolis acceptance criterion\*\* (Kirkpatrick et al., 1983):
-
-![][image45]
-
-where [![][image46]](<https://saxarona.github.io/mathjax-viewer/?input=%5CDelta%20U%20%3D%20U(%5Comega'%2C%20g)%20-%20U(%5Comega%2C%20g)#2>). If the proposed change reduces the system energy, it is always accepted. If it increases the energy, it is accepted with a probability that decreases as the temperature drops. This mechanism allows the search to escape shallow local minima by occasionally accepting slightly worse configurations.
-
-The system temperature decays across generations using a **geometric cooling schedule**:
-
-[![][image47]](<https://saxarona.github.io/mathjax-viewer/?input=T(g)%20%3D%20T_0%20%5Ccdot%20%5Cgamma%5Eg#0>)
-
-where [![][image48]](https://saxarona.github.io/mathjax-viewer/?input=T_0#2) is the initial temperature and [![][image49]](https://saxarona.github.io/mathjax-viewer/?input=%5Cgamma%20%5Cin%20%5B0.95%2C%200.999%5D#2) is the cooling rate. At high temperatures, the algorithm performs a broad stochastic exploration; as [![][image50]](https://saxarona.github.io/mathjax-viewer/?input=T%20%5Crightarrow%200#2), it converges to a greedy descent that only accepts strictly improving moves.
-
-The process concludes once the system reaches a stable, low-energy state, resulting in a finalized, AI-optimized timetable that balances structural validity with maximum user preference.
+1. **Interactive Manual Overrides:** Users can manually move, edit, or override any class event directly on the interactive web canvas.
+2. **Assignment Locking (**is_pinned \= True**):** When a user locks a specific class assignment, the C++ solver treats it as an immutable hard constraint.
+3. **Seeded Co-Optimization Reruns:** When re-running a schedule generation, existing assignments are passed as a starting_state seed. The solver strictly preserves all pinned human decisions while automatically optimizing unpinned events around them.
 
 ## 3.2 Entity-Relationship Diagram (ERD) {#3.2-entity-relationship-diagram-(erd)}
 
-![][image51]
+![][image12]
 
 ## 3.3 Data Flow Diagram (DFD) {#3.3-data-flow-diagram-(dfd)}
 
-DATA FLOW DIAGRAM LEVEL 0  
-![][image52]  
-DATA FLOW DIAGRAM LEVEL 1  
-![][image53]
+DATA FLOW DIAGRAM LEVEL 0
+
+DATA FLOW DIAGRAM LEVEL 1
 
 ## 3.4 Data Dictionary {#3.4-data-dictionary}
 
-**Regular Student**  
-RegularStudent-construct \= {Student-info}  
-Student-info \=\[schedule preference\] \+ \[term schedule\]
+**(NOT COMPLETE)**  
+**1\. Persistent Master Data Models**
 
-**Faculty**  
-Faculty-construct \= {Faculty-info}  
-Faculty-info \= id \+ name \+ employment type \+ maxUnits \+ \[schedule preference\] \+ \[term schedule\]
+**1.1 Modality (backend/src/kairos/models/curriculum/modality.py)**  
+**\* Defines instruction delivery types (e.g., "Lecture", "Laboratory").**  
+**\* Attributes: id (Integer PK), name (String, unique).**
 
-**Registrar Office Staff**  
-Registrar-construct \= {Registrar-info}  
-Registrar-info \= \[generated schedule\] \+ \[schedule requirements\] \+ \[Room slots\] \+ \[Course requirements\] \+ \[Student list\] \+ \[Faculty list\]
+**1.2 Room (backend/src/kairos/models/space/room.py)**  
+**\* Represents physical classrooms and laboratories.**  
+**\* Attributes: id (Integer PK), code (String, unique), capacity (Integer), modality_id (FK to Modality).**
 
-**Term**  
-Term-construct \= {Term-info}  
-Term-info \= id \+ name \+ \[Our System\]
+**1.3 Subject (backend/src/kairos/models/curriculum/subject.py)**  
+**\* Represents academic courses.**  
+**\* Attributes: id (Integer PK), code (String, unique), name (String), units (Integer), modality_id (FK to Modality).**
 
-**Course**  
-Course-construct \= {Course-info}  
-Course-Info \= id+ code+ requiredRoomTypeId
+**1.4 Instructor (backend/src/kairos/models/people/instructor.py)**  
+**\* Represents faculty personnel.**  
+**\* Attributes: id (Integer PK), name (String), email (String, unique), max_units (Integer).**
 
-**Cohort**  
-Cohort-construct \= {Cohort-info}  
-Cohort-info \= id \+ name
+**1.5 Timeslot (backend/src/kairos/models/timeslot.py)**  
+**\* Static weekly reference grid coordinate.**  
+**\* Attributes: id (Integer PK), day_of_week (Integer: 0=Mon..4=Fri), slot_type (Integer: 0=Morning, 1=Afternoon, 2=Evening), start_time (Time), end_time (Time).**
 
-**Room**  
-Room-construct \= {Room-info}  
-Room-info \= id+name
+**1.6 InstructorSubjectAssignment (backend/src/kairos/models/people/subject_assignment.py)**  
+**\* Join table mapping which subjects an instructor is qualified to teach.**  
+**\* Attributes: instructor_id (FK), subject_id (FK).**
 
-**Class Section**  
-Section-construct \= {Section-info}  
-Section-info \= id  
-**Section Timeslot**  
-SectionTimeslot-construct \= {SectionTimeslot-info}  
-SectionTimeslot-info=\[Class Section\] \+ \[Timeslot\]
+**2\. Seasonal Term-Based Data Models**
 
-**Timeslot**  
-Timeslot-construct \= {Timeslot-info}  
-Timeslot-info \= id \+ dayOfWeek \+ startTime \+ endTime
+**2.1 Term (backend/src/kairos/models/term.py)**  
+**\* Scopes academic semesters/quarters.**  
+**\* Attributes: id (UUID PK), name (String), is_active (Boolean).**
 
-**Faculty Time Availability**  
-Availability-construct {Availability-info}  
-Availability-info \= isAvailable \+ preference weight
+**2.2 Cohort (backend/src/kairos/models/curriculum/cohort.py)**  
+**\* Student section/year groupings generated per term.**  
+**\* Attributes: id (Integer PK), term_id (FK to Term), name (String).**
 
-**Soft Constraint DB**  
-SoftConstraint-construct \= {SC-info}  
-SC-info \= \[student and faculty soft constraints\]
+**2.3 InstructorBlockedTimeslot & RoomBlockedTimeslot**  
+**\* Term-specific availability overrides blocking faculty or rooms from assignment.**
 
-**Schedule Data**  
-ScheduleData-construct \= {Schedule-data-info}  
-Schedule-data-info \= schedule data \+ Rooms, courses, students and faculty details
+**2.4 Timetable & TimetableAssignment (backend/src/kairos/models/timetabling/)**  
+**\* Persistent optimized schedules.**  
+**\* Timetable Attributes: id (UUID PK), term_id (FK), energy (Float), hard_total (Float), soft_total (Float).**  
+**\* TimetableAssignment Attributes: Stores mapped coordinates (timeslot_id, room_id, instructor_id), is_pinned lock status, and starting state coordinates for guided reruns.**
 
-**Schedule DB**  
-Schedule-DB-construct \= {Schedule-info}  
-Schedule-info \= formatted generated CP Algorithm schedule \+ formatted generated GA Algorithm schedule \+ formatted generated SA Algorithm schedule \+ formatted chosen schedule
-
-**Implement Generated Schedule**  
-Implementation-construct \= {Implementation-info} Implementation-info \= received formatted schedule
+**2.5 TimetableSolverRun (backend/src/kairos/models/timetabling/solver_run.py)**  
+**\* Tracks active and historic solver execution jobs in the database.**  
+**\* Attributes: id (UUID PK), term_id (FK), status (Enum: ready, running, paused, completed, failed), current_generation (Integer), best_energy (Float), error_message (String).**
 
 ## 3.5 Process Specification {#process-1.0:-constraint-based-domain-reduction}
 
@@ -390,42 +359,42 @@ Implementation-construct \= {Implementation-info} Implementation-info \= receive
 
 - **Input:** Raw Institutional Data (Faculty, Rooms, Courses, Enrollments).
 - **Logic:**
-  1. Instantiate a class event ([![][image54]](https://saxarona.github.io/mathjax-viewer/?input=p_i#2)) for every cohort-subject pair in the enrollment mapping.
+  1. Instantiate a class event ([![][image13]](https://saxarona.github.io/mathjax-viewer/?input=p_i#2)) for every cohort-subject pair in the enrollment mapping.
   2. Apply forward checking via the CP-SAT solver to enforce hard constraints (instructor qualification, room-type matching, non-collision).
-  3. Prune the search space by computing the global viable domain [![][image55]](<https://saxarona.github.io/mathjax-viewer/?input=D_%7B%5Ctext%7Bglobal%7D%7D(p_i)#2>), eliminating all assignments that violate intrinsic constraints.
-  4. Generate an initial population of [![][image56]](https://saxarona.github.io/mathjax-viewer/?input=%20N%20#2) valid (but not yet optimized) timetables over the pre-computed domains.
+  3. Prune the search space by computing the global viable domain [![][image14]](<https://saxarona.github.io/mathjax-viewer/?input=D_%7B%5Ctext%7Bglobal%7D%7D(p_i)#2>), eliminating all assignments that violate intrinsic constraints.
+  4. Generate an initial population of [![][image15]](https://saxarona.github.io/mathjax-viewer/?input=%20N%20#2) valid (but not yet optimized) timetables over the pre-computed domains.
 - **Output:** Pre-computed feasible domains and initial population.
 
 ### Process 2.0: Evolutionary Population Search (GA) {#process-2.0:-evolutionary-population-search-(ga)}
 
-- **Input:** Valid population, system energy function [![][image57]](<https://saxarona.github.io/mathjax-viewer/?input=U(%5Comega%2C%20g)#2>).
+- **Input:** Valid population, system energy function [![][image16]](<https://saxarona.github.io/mathjax-viewer/?input=U(%5Comega%2C%20g)#2>).
 - **Logic:**
-  1. **Evaluation:** Compute the system energy [![][image58]](<https://saxarona.github.io/mathjax-viewer/?input=U(%5Comega%2C%20g)#2>) for each individual. Rank the population in ascending order of energy (lowest energy \= best).
-  2. **Selection:** Sample [![][image59]](https://saxarona.github.io/mathjax-viewer/?input=N_%7B%5Ctext%7Bparents%7D%7D#2) individuals via fitness-weighted rank selection.
-  3. **Reproduction:** Construct offspring by merging parental assignments, with each gene's probability weighted by the parent's rank. Validate each assignment against [![][image60]](<https://saxarona.github.io/mathjax-viewer/?input=D_%7B%5Ctext%7Bglobal%7D%7D(p_i)#2>).
+  1. **Evaluation:** Compute the system energy [![][image17]](<https://saxarona.github.io/mathjax-viewer/?input=U(%5Comega%2C%20g)#2>) for each individual. Rank the population in ascending order of energy (lowest energy \= best).
+  2. **Selection:** Sample [![][image18]](https://saxarona.github.io/mathjax-viewer/?input=N_%7B%5Ctext%7Bparents%7D%7D#2) individuals via fitness-weighted rank selection.
+  3. **Reproduction:** Construct offspring by merging parental assignments, with each gene's probability weighted by the parent's rank. Validate each assignment against [![][image19]](<https://saxarona.github.io/mathjax-viewer/?input=D_%7B%5Ctext%7Bglobal%7D%7D(p_i)#2>).
   4. **Mutation:** Identify the highest-penalty entries via the mutation vulnerability function and reassign them from the feasible domain.
 - **Output:** New offspring population.
 
 ### Process 3.0: Simulated Annealing Refinement {#process-3.0:-simulated-annealing-refinement}
 
-- **Input:** New offspring, system temperature [![][image61]](<https://saxarona.github.io/mathjax-viewer/?input=T(g)#2>), cooling rate [![][image62]](https://saxarona.github.io/mathjax-viewer/?input=%5Cgamma#2).
+- **Input:** New offspring, system temperature [![][image20]](<https://saxarona.github.io/mathjax-viewer/?input=T(g)#2>), cooling rate [![][image21]](https://saxarona.github.io/mathjax-viewer/?input=%5Cgamma#2).
 - **Logic:**
   1. Identify the highest-penalty entries in the timetable using the localized penalty profile.
   2. Perform a micro-mutation by reassigning a target entry to a new state coordinate from the feasible domain.
-  3. Compute the energy differential [![][image63]](<https://saxarona.github.io/mathjax-viewer/?input=%5CDelta%20U%20%3D%20U(%5Comega'%2C%20g)%20-%20U(%5Comega%2C%20g)#2>).
-  4. If [![][image64]](https://saxarona.github.io/mathjax-viewer/?input=%5CDelta%20U%20%3C%200#2), accept the move (greedy improvement).
-  5. If [![][image65]](https://saxarona.github.io/mathjax-viewer/?input=%5CDelta%20U%20%3E%200#2), accept the move with probability [![][image66]](<https://saxarona.github.io/mathjax-viewer/?input=P_%7B%5Ctext%7Bacc%7D%7D%20%3D%20e%5E%7B-%5CDelta%20U%20%2F%20T(g)%7D#2>) (Metropolis criterion).
-  6. Decay temperature: [![][image67]](<https://saxarona.github.io/mathjax-viewer/?input=T(g)%20%3D%20T_0%20%5Ccdot%20%5Cgamma%5Eg#2>).
+  3. Compute the energy differential [![][image22]](<https://saxarona.github.io/mathjax-viewer/?input=%5CDelta%20U%20%3D%20U(%5Comega'%2C%20g)%20-%20U(%5Comega%2C%20g)#2>).
+  4. If [![][image23]](https://saxarona.github.io/mathjax-viewer/?input=%5CDelta%20U%20%3C%200#2), accept the move (greedy improvement).
+  5. If [![][image24]](https://saxarona.github.io/mathjax-viewer/?input=%5CDelta%20U%20%3E%200#2), accept the move with probability [![][image25]](<https://saxarona.github.io/mathjax-viewer/?input=P_%7B%5Ctext%7Bacc%7D%7D%20%3D%20e%5E%7B-%5CDelta%20U%20%2F%20T(g)%7D#2>) (Metropolis criterion).
+  6. Decay temperature: [![][image26]](<https://saxarona.github.io/mathjax-viewer/?input=T(g)%20%3D%20T_0%20%5Ccdot%20%5Cgamma%5Eg#2>).
 - **Output:** Refined timetable individuals.
 
 ### Process 4.0: Survivor Selection & Convergence Check {#process-4.0:-survivor-selection-&-convergence-check}
 
 - **Input:** Refined offspring, previous generation parents.
 - **Logic:**
-  1. Compare the system energy [![][image68]](<https://saxarona.github.io/mathjax-viewer/?input=U(%5Comega%2C%20g)#2>) of offspring against parents (elitism).
-  2. Select the [![][image69]](https://saxarona.github.io/mathjax-viewer/?input=%20K%20#2) lowest-energy individuals to form the next generation's pool.
-  3. Check for convergence: halt if the change in average population energy falls below target threshold [![][image70]](https://saxarona.github.io/mathjax-viewer/?input=%5Cepsilon_%7B%5Ctext%7Btarget%7D%7D#2), if no improvement occurs for [![][image71]](https://saxarona.github.io/mathjax-viewer/?input=n_%7B%5Ctext%7Bstag%7D%7D#2) consecutive generations, or if the generation budget [![][image72]](https://saxarona.github.io/mathjax-viewer/?input=G_%7B%5Ctext%7Bmax%7D%7D#2) is reached.
-  4. Final optimized timetable [![][image73]](https://saxarona.github.io/mathjax-viewer/?input=%5Comega%5E*#2).
+  1. Compare the system energy [![][image27]](<https://saxarona.github.io/mathjax-viewer/?input=U(%5Comega%2C%20g)#2>) of offspring against parents (elitism).
+  2. Select the [![][image28]](https://saxarona.github.io/mathjax-viewer/?input=%20K%20#2) lowest-energy individuals to form the next generation's pool.
+  3. Check for convergence: halt if the change in average population energy falls below target threshold [![][image29]](https://saxarona.github.io/mathjax-viewer/?input=%5Cepsilon_%7B%5Ctext%7Btarget%7D%7D#2), if no improvement occurs for [![][image30]](https://saxarona.github.io/mathjax-viewer/?input=n_%7B%5Ctext%7Bstag%7D%7D#2) consecutive generations, or if the generation budget [![][image31]](https://saxarona.github.io/mathjax-viewer/?input=G_%7B%5Ctext%7Bmax%7D%7D#2) is reached.
+  4. Final optimized timetable [![][image32]](https://saxarona.github.io/mathjax-viewer/?input=%5Comega%5E*#2).
 - **Output:** Pre-computed feasible domains and initial population.
 
 ## 3.6 Software Requirements {#3.6-software-requirements}
@@ -436,102 +405,112 @@ Implementation-construct \= {Implementation-info} Implementation-info \= receive
 
 - **Python 3.x:** The primary runtime environment utilized for its robust scientific computing ecosystem. Python handles the orchestration of the three-phase memetic architecture, bridging the constraint solver, the genetic algorithm, and the local search scripts.
 - **Google OR-Tools (CP-SAT Solver):** An open-source mathematical optimization solver used exclusively in Phase 1 to enforce hard constraints and dynamically compute the global viable domain for each class event.
-- **DEAP (Distributed Evolutionary Algorithms in Python):** A specialized framework that provides the foundational data structures and operations for Phase 2, including population initialization, ranked parental selection, and managing mutation generations.
+- **Genetic algorithm**
+- **Simulated annealing**
+- **C++23**
+- **Pybind11**
+- **FastAPI**
+- **SQLAlchemy**
+- **Strawberry GraphQL**
+- **Uvicorn**
 
 ### 3.6.2 Frontend Web Interface {#3.6.2-frontend-web-interface}
 
 - **React:** The core frontend web framework utilized to construct a responsive, component-based user interface. It translates the multidimensional JSON output generated by the backend into an interactive, human-readable visual timetable matrix.
-- **HTML5 / Vanilla CSS:** Used alongside React to provide semantic structure and maintain robust, customizable styling across the administrative and student dashboards.
+- Vite
+- Typescript
+- tailwind
 
 ### 3.6.3 Database and Data Persistence {#3.6.3-database-and-data-persistence}
 
-- **PostgreSQL / SQLite:** Relational database management systems utilized to persistently store and map input data, including faculty rosters, classroom inventories, course requirements, and student enrollment records.
+- **SQLite:** Relational database management systems utilized to persistently store and map input data, including faculty rosters, classroom inventories, course requirements, and student enrollment records.
 
 ### 3.6.4 Development Tools {#3.6.4-development-tools}
 
 - **Git and GitHub:** Employed for strict version control, systematically tracking iterative changes to both the software architecture and the formal mathematical model, and enabling seamless codebase collaboration.
+- bun, npm/nodejs uv, devenv, cmake
 
 ## 3.7 Mockup Screen {#3.7-mockup-screen}
 
-![][image74]  
+![][image33]  
 **Figure 1.0: Home page**  
 This shows the home page of the app. Showing information about the Systems used within the Timetable Generation.  
-![][image75]  
+![][image34]  
 **Figure 1.1 Login Page**  
 Clicking get started, you are shown a log in page. Clicking one signifies to the app that you are either an Administrator, Faculty Member, or a Student.  
-![][image76]  
+![][image35]  
 **Figure 1.3 Login Page**  
 Here, user should input their credentials to be able to go into the application.
 
-**![][image77]**  
+**![][image36]**  
 **Figure 2.0: Dashboard Page (Admin)**  
 This page shows the overview of the inputted sections, subjects, faculty members and rooms. Under that is the Optimization pipeline where running each stage will provide a generated timetable based on the given soft and hard constraints. Running each stage will show the generated timetable that was generated from the stage of the pipeline.  
-![][image78]  
+![][image37]  
 **Figure 2.1: Schedule Preview**
 
 Once all three stages have been finished, the admin can then publish the schedule and download it.
 
-![][image79]  
+![][image38]  
 **Figure 3.0:** **Sections page**  
 Here, the admin can add new sections, see the information of each already existing section, and the students within it. They can add new students, edit student name and email, and remove students within that section. They can also filter and search the section if there are many that have been made to find a specific one.
 
-![][image80]  
+![][image39]  
 **Figure 4.0: Subjects Page**  
 Here, the admin can see each section and the given curriculum to be partaken by the students within the section. The admin can add subjects, edit the subject name, units, category, and whether it's a lab subject or not, and remove a subject for that section.  
-![][image81]**Figure 5.0: Faculty Management Page**  
+![][image40]**Figure 5.0: Faculty Management Page**  
 The admin can see each employed professor on this page. Clicking each professor will let you see what subject that professor may handle, and assign a new subject for that professor to teach.  
-![][image82]  
+![][image41]  
 **Figure 5.1 Faculty Edit Menu**  
 The admin is also able to edit the information of the professor’s name, email, employment type (I.E. Part-time, or Full-time), education Category (I.E. General Education or Specialized Education), and schedule availability.
 
-**![][image83]**  
+**![][image42]**  
 **Figure 5.2 Add Faculty Menu**  
 Shown in the figure above is how an admin could add a new faculty member into the program. Needing the Professor’s name, Email, Employment type, and Education Category.
 
-![][image84]  
+![][image43]  
 **Figure 6.0: Room Management Page**  
 The figure above shows the page to manage the availability of each room. The admin can fill / clear each time slot where the room would be usable.
 
-![][image85]  
+![][image44]  
 **Figure 6.1: Add New Room Menu**  
 Adding new rooms, you must provide the room name or number, and the type (I.E. Classroom or Laboratory). Editing a room also shows the same but only changing what is there, not adding a new room.
 
-![][image86]  
+![][image45]  
 **Figure 7.0: Preference Page**  
 Here, the admin would find the schedule preferences of each professor, and each student. The preference is sent to the application, where it is stored here. Those who have not submitted their preferences will be marked as not yet submitted. The difference will be shown below.  
-![][image87]  
+![][image46]  
 **Figure 7.1: Submitted Preference**  
 Here, it shows the Work Day Preference, Time of day Bias, and Gap minimization of a professor. It also shows the preference weight of each category. On a scale of 1-10, how preferred it is for the professor.
 
-![][image88]  
+![][image47]  
 **Figure 7.2: Unsubmitted Preference**  
 The figure shows a professor that has not submitted their schedule preference. Admin can send an Email reminder from the application.
 
-![][image89]  
+![][image48]  
 **Figure 7.3: Student Schedule Preference Page**  
 The figure shows the schedule preferences of students, categorized by sections.
 
-![][image90]  
-![][image91]  
-![][image92]  
-![][image93]  
+![][image49]  
+![][image50]  
+![][image51]  
+![][image52]  
 **Figure 7.4, 7.5, 7.6, & 7.7: Section Preference**  
 The figures above show the preference of the students that have answered in this section. Categorized as Work Day Preferences, Time of Day Bias, and Gap Minimization, along with a summary of the statistics and clicking the students answered button shows which has and which has not answered. User can also send a reminder via email for those who have not sent their preference.  
-![][image94]  
-![][image95]  
-![][image96]  
+![][image53]  
+![][image54]  
+![][image55]  
 **Figure 7.8, 7.9, 7.10: Student Preference Weight**  
 The figures above shows the statistical weight of the preferences of each student within that section. Along with a summary about the preferences of the section.
 
-![][image97]  
+![][image56]  
 **Figure 8: Settings Page**  
 In this page, the admin could verify thor email address, change their password, change the appearance of the application, and log out of the application.
 
-![][image98]  
-![][image99]  
-![][image100]  
+![][image57]  
+![][image58]  
+![][image59]  
 **Figure 9.0, 9.1, 9.2:** **Faculty Dashboard**  
-This is a dashboard for Faculty members showing their assigned subjects, Schedule preferences that the faculty member to input, edit, and send, and the generated schedule for the faculty members to follow.![][image101]![][image102]![][image103]  
+This is a dashboard for Faculty members showing their assigned subjects, Schedule preferences that the faculty member to input, edit, and send, and the generated schedule for the faculty members to follow.![][image60]![][image61]![][image62]  
 **Figure 10.0, 10.1, 10.2: Student Dashboard**  
 The Student Dashboard shows the enrolled subjects the student is in, a menu for the student’s preferences where he can change and send it, and the given schedule that was generated for his section.
 
@@ -614,43 +593,3 @@ Kirkpatrick, S., Gelatt, C. D., Jr., & Vecchi, M. P. (1983). Optimization by Sim
 [image61]: <Omitted Binary Data>
 [image62]: <Omitted Binary Data>
 [image63]: <Omitted Binary Data>
-[image64]: <Omitted Binary Data>
-[image65]: <Omitted Binary Data>
-[image66]: <Omitted Binary Data>
-[image67]: <Omitted Binary Data>
-[image68]: <Omitted Binary Data>
-[image69]: <Omitted Binary Data>
-[image70]: <Omitted Binary Data>
-[image71]: <Omitted Binary Data>
-[image72]: <Omitted Binary Data>
-[image73]: <Omitted Binary Data>
-[image74]: <Omitted Binary Data>
-[image75]: <Omitted Binary Data>
-[image76]: <Omitted Binary Data>
-[image77]: <Omitted Binary Data>
-[image78]: <Omitted Binary Data>
-[image79]: <Omitted Binary Data>
-[image80]: <Omitted Binary Data>
-[image81]: <Omitted Binary Data>
-[image82]: <Omitted Binary Data>
-[image83]: <Omitted Binary Data>
-[image84]: <Omitted Binary Data>
-[image85]: <Omitted Binary Data>
-[image86]: <Omitted Binary Data>
-[image87]: <Omitted Binary Data>
-[image88]: <Omitted Binary Data>
-[image89]: <Omitted Binary Data>
-[image90]: <Omitted Binary Data>
-[image91]: <Omitted Binary Data>
-[image92]: <Omitted Binary Data>
-[image93]: <Omitted Binary Data>
-[image94]: <Omitted Binary Data>
-[image95]: <Omitted Binary Data>
-[image96]: <Omitted Binary Data>
-[image97]: <Omitted Binary Data>
-[image98]: <Omitted Binary Data>
-[image99]: <Omitted Binary Data>
-[image100]: <Omitted Binary Data>
-[image101]: <Omitted Binary Data>
-[image102]: <Omitted Binary Data>
-[image103]: <Omitted Binary Data>
