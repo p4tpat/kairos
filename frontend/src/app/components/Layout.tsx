@@ -28,9 +28,12 @@ export function cn(...inputs: ClassValue[]) {
 
 export function Layout() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const { userRole, activeTerm } = useAppContext();
+  const { userRole, currentUser, activeTerm } = useAppContext();
   const navigate = useNavigate();
   const location = useLocation();
+
+  const userName = currentUser?.full_name || `${userRole} User`;
+  const userEmail = currentUser?.email || `${userRole}@kairos.edu`;
 
   const token =
     typeof window !== "undefined" ? localStorage.getItem("kairos_token") : null;
@@ -110,7 +113,6 @@ export function Layout() {
   const handleSignOut = (e: React.MouseEvent) => {
     e.stopPropagation();
     localStorage.removeItem("kairos_token");
-    localStorage.removeItem("kairos_user");
     navigate("/auth/login");
   };
 
@@ -215,10 +217,10 @@ export function Layout() {
           >
             <div className="flex-1 overflow-hidden">
               <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate capitalize group-hover:text-[#155DFC] dark:group-hover:text-[#38BDF8] transition-colors">
-                {userRole} User
+                {userName}
               </p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {`${userRole}@iacademy.edu.ph`}
+                {userEmail}
               </p>
             </div>
             <button

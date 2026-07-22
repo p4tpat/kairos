@@ -161,7 +161,7 @@ export function InstructorsList() {
     if (selectedInstructor && selectedInstructor.type === "Part-time") {
       const slotKey = `${day}-${slotId}`;
       toggleInstructorAvailability(selectedInstructor.id, slotKey);
-      setSelectedInstructor((prev) => {
+      setSelectedInstructor((prev: Instructor | null) => {
         if (!prev) return null;
         const avail = prev.availability || {};
         return {

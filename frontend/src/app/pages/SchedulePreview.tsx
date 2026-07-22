@@ -1,5 +1,7 @@
+import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router";
 import { useAppContext } from "../context/AppContext";
+import { api, ApiTimetableAssignment } from "../services/api";
 
 interface SchedulePreviewProps {
   stage?: string;
@@ -12,11 +14,29 @@ export function SchedulePreview({
 }: SchedulePreviewProps) {
   const [searchParams] = useSearchParams();
   const stage = propStage || searchParams.get("stage") || "1";
-  const { sections, subjects } = useAppContext();
+  const { sections, subjects, rooms, activeTerm } = useAppContext();
+  const [assignments, setAssignments] = useState<ApiTimetableAssignment[]>([]);
 
-  const mockDays = ["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  useEffect(() => {
+    if (activeTerm) {
+      api
+        .getTimetables(activeTerm.id)
+        .then((ttList) => {
+          const activeTT = ttList.find((t) => t.isActive) || ttList[0];
+          if (activeTT && activeTT.assignments) {
+            setAssignments(activeTT.assignments);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [activeTerm]);
+
+  const mockDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
   const mockTimes = ["7:30-11:00 AM", "11:00 AM-2:30 PM", "2:30 - 6:00 PM"];
-  const mockRooms = ["Room 801", "Lab 1004", "Room 802", "Lab 1005"];
+  const roomNames =
+    rooms.length > 0
+      ? rooms.map((r) => r.name)
+      : ["Room 801", "Lab 1004", "Room 802", "Lab 1005"];
 
   return (
     <div
@@ -82,15 +102,24 @@ export function SchedulePreview({
                     secSubjects.map((sub, index) => {
                       const lec = sub.isLab ? 2 : 3;
                       const lab = sub.isLab ? 1 : 0;
-                      // Generate somewhat consistent random data based on index and stage
+                      // Match real assignment from DB if present, or deterministic calculation
+                      const assignMatch = assignments.find(
+                        (a) => a.subjectId === sub.id,
+                      );
+                      const assignedRoomObj = assignMatch
+                        ? rooms.find((r) => r.id === assignMatch.roomId)
+                        : null;
                       const randDay =
                         mockDays[(index + parseInt(stage)) % mockDays.length];
                       const randTime =
                         mockTimes[(index * parseInt(stage)) % mockTimes.length];
                       const randRoom =
-                        mockRooms[
-                          (index + parseInt(stage) * 2) % mockRooms.length
+                        roomNames[
+                          (index + parseInt(stage) * 2) % roomNames.length
                         ];
+                      const displayRoom =
+                        assignedRoomObj?.name ||
+                        (sub.isLab ? roomNames[1] || randRoom : randRoom);
 
                       return (
                         <tr
@@ -112,7 +141,7 @@ export function SchedulePreview({
                             {randTime}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
-                            {sub.isLab ? mockRooms[1] : randRoom}
+                            {displayRoom}
                           </td>
                         </tr>
                       );

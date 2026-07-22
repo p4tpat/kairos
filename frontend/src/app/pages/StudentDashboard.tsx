@@ -9,7 +9,7 @@ import {
   Label,
   Slider,
 } from "../components/ui";
-import { useAppContext } from "../context/AppContext";
+import { useAppContext, Student } from "../context/AppContext";
 import {
   Info,
   AlertCircle,
@@ -28,12 +28,36 @@ const SLOTS = [
   { id: "afternoon", label: "2:30 PM - 6:00 PM" },
 ];
 
-export function StudentDashboard() {
-  const { subjects, isSchedulePublished, sections, students, updateStudent } =
-    useAppContext();
+import { api } from "../services/api";
 
-  // Mock finding current student context
-  const currentStudent = students[0];
+export function StudentDashboard() {
+  const {
+    subjects,
+    isSchedulePublished,
+    sections,
+    students,
+    updateStudent,
+    activeTerm,
+    currentUser,
+  } = useAppContext();
+
+  // Dynamic lookup for logged in student or fallback
+  const currentStudent: Student | undefined =
+    students.find(
+      (stu) =>
+        stu.email?.toLowerCase() === currentUser?.email?.toLowerCase() ||
+        stu.id === currentUser?.id,
+    ) ||
+    (currentUser
+      ? ({
+          id: currentUser.id || "current_student",
+          name: currentUser.full_name || "Student User",
+          email: currentUser.email || "student@kairos.edu",
+          sectionId: sections[0]?.id || "sec1",
+          preferencesFilled: false,
+        } as Student)
+      : students[0]);
+
   const currentSection = sections.find(
     (s) => s.id === currentStudent?.sectionId,
   );
@@ -144,6 +168,29 @@ export function StudentDashboard() {
           },
         },
       });
+
+      if (activeTerm) {
+        const dayRatings = Object.entries(dayPrefs).map(([_, score], idx) => ({
+          day: idx,
+          score,
+        }));
+        const slotRatings = Object.entries(timePrefs).map(
+          ([_, score], idx) => ({
+            slot_id: idx,
+            score,
+          }),
+        );
+        api
+          .savePreferences(
+            activeTerm.id,
+            currentStudent.id,
+            "student",
+            dayRatings,
+            slotRatings,
+            gapHoursWeight,
+          )
+          .catch(() => {});
+      }
     }
     setPreferencesFilled(true);
     alert("Preferences and weights saved successfully!");

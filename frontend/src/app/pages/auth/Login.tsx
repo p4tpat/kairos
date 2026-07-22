@@ -51,30 +51,24 @@ export function Login() {
         return;
       }
 
-      if (data.access_token) {
-        localStorage.setItem("kairos_token", data.access_token);
-        if (data.user) {
-          localStorage.setItem("kairos_user", JSON.stringify(data.user));
-          if (data.user.role) {
-            setUserRole(data.user.role as "admin" | "instructor" | "student");
-          }
-        }
-      } else {
-        setUserRole(role);
+      if (!data.access_token) {
+        setErrorMessage("Authentication failed: No access token returned.");
+        setIsLoading(false);
+        return;
+      }
+
+      localStorage.setItem("kairos_token", data.access_token);
+      if (data.user?.role) {
+        setUserRole(data.user.role as "admin" | "instructor" | "student");
       }
 
       setIsLoading(false);
       navigate(targetUrl);
     } catch (err) {
-      console.warn(
-        "Backend auth API unreachable, fallback to client state",
-        err,
+      setErrorMessage(
+        "Unable to connect to the backend server. Please verify the backend API is running.",
       );
-      // Generate client session token if backend is offline
-      localStorage.setItem("kairos_token", `mock_token_${Date.now()}`);
-      setUserRole(role);
       setIsLoading(false);
-      navigate(targetUrl);
     }
   };
 

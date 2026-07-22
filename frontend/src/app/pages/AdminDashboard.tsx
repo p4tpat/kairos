@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Card, CardContent, Button, Input, Label } from "../components/ui";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Button,
+  Input,
+  Label,
+} from "../components/ui";
 import { useAppContext } from "../context/AppContext";
 import { Calendar, Plus, CheckCircle2, ArrowRight, X } from "lucide-react";
 import { useNavigate } from "react-router";
@@ -36,7 +44,7 @@ export function AdminDashboard() {
             Recorded Academic Terms
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Manage academic semesters and track draft creation runs. The latest
+            Manage academic terms and track schedule generation runs. The latest
             term is automatically the active planning scope.
           </p>
         </div>
@@ -112,47 +120,58 @@ export function AdminDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-[#1E2E4A]">
-                {terms.map((term, index) => {
-                  const isLatest = index === 0;
-                  return (
-                    <tr
-                      key={term.id}
-                      className={`transition-colors hover:bg-slate-50 dark:hover:bg-[#0B1220]/50 ${
-                        isLatest ? "bg-blue-50/40 dark:bg-[#0B1220]/70" : ""
-                      }`}
+                {terms.length > 0 ? (
+                  terms.map((term, index) => {
+                    const isLatest = index === 0;
+                    return (
+                      <tr
+                        key={term.id}
+                        className={`transition-colors hover:bg-slate-50 dark:hover:bg-[#0B1220]/50 ${
+                          isLatest ? "bg-blue-50/40 dark:bg-[#0B1220]/70" : ""
+                        }`}
+                      >
+                        <td className="px-4 py-4 font-bold text-slate-900 dark:text-slate-100 flex items-center gap-3">
+                          <Calendar
+                            size={16}
+                            className={
+                              isLatest ? "text-[#155DFC]" : "text-slate-400"
+                            }
+                          />
+                          <span>{term.name}</span>
+                        </td>
+                        <td className="px-4 py-4 text-slate-600 dark:text-slate-300">
+                          {term.startDate}
+                        </td>
+                        <td className="px-4 py-4 text-slate-600 dark:text-slate-300">
+                          {term.endDate}
+                        </td>
+                        <td className="px-4 py-4 text-slate-600 dark:text-slate-300">
+                          {term.instancesCount} Drafts
+                        </td>
+                        <td className="px-4 py-4 text-right">
+                          {isLatest ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-400 rounded-full">
+                              ● Active Planning Scope
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full">
+                              Archived
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-4 py-8 text-center text-slate-500"
                     >
-                      <td className="px-4 py-4 font-bold text-slate-900 dark:text-slate-100 flex items-center gap-3">
-                        <Calendar
-                          size={16}
-                          className={
-                            isLatest ? "text-[#155DFC]" : "text-slate-400"
-                          }
-                        />
-                        <span>{term.name}</span>
-                      </td>
-                      <td className="px-4 py-4 text-slate-600 dark:text-slate-300">
-                        {term.startDate}
-                      </td>
-                      <td className="px-4 py-4 text-slate-600 dark:text-slate-300">
-                        {term.endDate}
-                      </td>
-                      <td className="px-4 py-4 text-slate-600 dark:text-slate-300">
-                        {term.instancesCount} Drafts
-                      </td>
-                      <td className="px-4 py-4 text-right">
-                        {isLatest ? (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-400 rounded-full">
-                            ● Active Planning Scope
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-1 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 rounded-full">
-                            Archived
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                      No academic terms found in the database.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -161,76 +180,78 @@ export function AdminDashboard() {
 
       {/* Create Term Modal Overlay */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
-            <div className="flex justify-between items-center px-6 py-4 border-b border-slate-200 dark:border-[#1E2E4A]">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <Card className="w-full max-w-md bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-2xl rounded-2xl">
+            <CardHeader className="flex flex-row items-center justify-between pb-3">
+              <CardTitle className="text-lg font-bold text-slate-900 dark:text-slate-100">
                 Create Academic Term
-              </h3>
+              </CardTitle>
               <button
                 onClick={() => setShowModal(false)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1 rounded-lg"
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <X size={18} />
               </button>
-            </div>
-            <form onSubmit={handleCreateTerm} className="p-6 space-y-4">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Term Name
-                </Label>
-                <Input
-                  required
-                  placeholder="e.g. 2027-Spring Semester"
-                  value={termName}
-                  onChange={(e) => setTermName(e.target.value)}
-                  className="bg-white dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm h-10 text-slate-900 dark:text-slate-100 focus:border-[#155DFC]"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCreateTerm} className="space-y-4">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                    Start Date
+                    Term Name
                   </Label>
                   <Input
-                    type="date"
                     required
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    placeholder="e.g. 2027-Term 1"
+                    value={termName}
+                    onChange={(e) => setTermName(e.target.value)}
                     className="bg-white dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm h-10 text-slate-900 dark:text-slate-100 focus:border-[#155DFC]"
                   />
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                    End Date
-                  </Label>
-                  <Input
-                    type="date"
-                    required
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="bg-white dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm h-10 text-slate-900 dark:text-slate-100 focus:border-[#155DFC]"
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      Start Date
+                    </Label>
+                    <Input
+                      type="date"
+                      required
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      className="bg-white dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm h-10 text-slate-900 dark:text-slate-100 focus:border-[#155DFC]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                      End Date
+                    </Label>
+                    <Input
+                      type="date"
+                      required
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="bg-white dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm h-10 text-slate-900 dark:text-slate-100 focus:border-[#155DFC]"
+                    />
+                  </div>
                 </div>
-              </div>
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowModal(false)}
-                  className="bg-slate-100 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#1E2E4A]"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium"
-                >
-                  Create Term
-                </Button>
-              </div>
-            </form>
-          </div>
+                <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowModal(false)}
+                    className="bg-slate-100 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#1E2E4A]"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium"
+                  >
+                    Create Term
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
         </div>
       )}
     </div>

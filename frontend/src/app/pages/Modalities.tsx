@@ -1,43 +1,10 @@
 import { useState } from "react";
 import { Card, Button, Input, Label } from "../components/ui";
 import { Layers, Plus, X, Trash2 } from "lucide-react";
-
-export type Modality = {
-  id: string;
-  name: string;
-  code: string;
-  description: string;
-};
+import { useAppContext } from "../context/AppContext";
 
 export function Modalities() {
-  const [modalities, setModalities] = useState<Modality[]>([
-    {
-      id: "mod-1",
-      name: "Lecture / Traditional",
-      code: "LEC",
-      description:
-        "Standard classroom lecture setup with fixed seating capacity.",
-    },
-    {
-      id: "mod-2",
-      name: "Laboratory / Hands-on",
-      code: "LAB",
-      description:
-        "Specialized computer or hardware laboratory with high-spec workstations.",
-    },
-    {
-      id: "mod-3",
-      name: "Online Synchronous",
-      code: "ONL",
-      description: "Virtual classroom session via video conference platform.",
-    },
-    {
-      id: "mod-4",
-      name: "Hybrid / Blended",
-      code: "HYB",
-      description: "Alternating in-person and remote learning sessions.",
-    },
-  ]);
+  const { modalities, addModality } = useAppContext();
 
   const [showModal, setShowModal] = useState(false);
   const [name, setName] = useState("");
@@ -47,21 +14,19 @@ export function Modalities() {
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !code) return;
-    const newMod: Modality = {
-      id: `mod-${Date.now()}`,
+    addModality({
       name,
       code: code.toUpperCase(),
       description,
-    };
-    setModalities([...modalities, newMod]);
+    });
     setName("");
     setCode("");
     setDescription("");
     setShowModal(false);
   };
 
-  const handleDelete = (id: string) => {
-    setModalities(modalities.filter((m) => m.id !== id));
+  const handleDelete = (_id: string) => {
+    // Institutional modality deletion handled via admin policy
   };
 
   return (

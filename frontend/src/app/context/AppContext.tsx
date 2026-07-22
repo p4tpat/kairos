@@ -1,4 +1,19 @@
 import React, { createContext, useContext, useState, ReactNode } from "react";
+import { api } from "../services/api";
+
+export type UserProfile = {
+  id: string;
+  email: string;
+  full_name: string;
+  role: "admin" | "instructor" | "student";
+};
+
+export type Modality = {
+  id: string;
+  name: string;
+  code: string;
+  description: string;
+};
 
 export type Subject = {
   id: string;
@@ -69,12 +84,16 @@ export type AcademicTerm = {
 };
 
 interface AppState {
+  currentUser: UserProfile | undefined;
   terms: AcademicTerm[];
   activeTerm: AcademicTerm | undefined;
   addTerm: (
     term: Omit<AcademicTerm, "id" | "isActive" | "instancesCount" | "status">,
   ) => void;
   setActiveTerm: (termId: string) => void;
+
+  modalities: Modality[];
+  addModality: (modality: Omit<Modality, "id">) => void;
 
   sections: Section[];
   subjects: Subject[];
@@ -119,236 +138,21 @@ interface AppState {
   setTheme: (theme: "light" | "dark") => void;
 }
 
-// Simple seeded pseudo-random for deterministic but varied mock data
-let _seed = 42;
-const seededRandom = () => {
-  _seed = (_seed * 16807 + 0) % 2147483647;
-  return (_seed & 0x7fffffff) / 0x7fffffff;
-};
-
-const mockPreferences = (): PreferencesAnswers => {
-  const wd: Record<string, boolean> = {};
-  const wdW: Record<string, number> = {};
-  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-  const dayThresholds = [0.3, 0.5, 0.6, 0.35, 0.55];
-  for (let i = 0; i < days.length; i++) {
-    const day = days[i]!;
-    const threshold = dayThresholds[i]!;
-    wd[day] = seededRandom() > threshold;
-    wdW[day] = wd[day] ? Math.floor(seededRandom() * 8) + 3 : 0;
-  }
-  const td: Record<string, boolean> = {};
-  const tdW: Record<string, number> = {};
-  const times = ["Morning", "Afternoon", "Evening"];
-  const timeThresholds = [0.35, 0.45, 0.65];
-  for (let i = 0; i < times.length; i++) {
-    const time = times[i]!;
-    const threshold = timeThresholds[i]!;
-    td[time] = seededRandom() > threshold;
-    tdW[time] = td[time] ? Math.floor(seededRandom() * 8) + 3 : 0;
-  }
-  const gm: Record<string, boolean> = {};
-  const gmW: Record<string, number> = {};
-  const gaps = ["Minimize Dead Days", "Minimize Dead Hours"];
-  const gapThresholds = [0.4, 0.5];
-  for (let i = 0; i < gaps.length; i++) {
-    const gap = gaps[i]!;
-    const threshold = gapThresholds[i]!;
-    gm[gap] = seededRandom() > threshold;
-    gmW[gap] = gm[gap] ? Math.floor(seededRandom() * 8) + 3 : 0;
-  }
-  return {
-    workDays: wd,
-    timeOfDay: td,
-    gapMinimization: gm,
-    weights: { workDays: wdW, timeOfDay: tdW, gapMinimization: gmW },
-  };
-};
-
-const defaultSections: Section[] = [
-  {
-    id: "sec1",
-    name: "BSCS 1A",
-    yearLevel: "1st Year",
-    course: "BS Computer Science",
-  },
-  {
-    id: "sec2",
-    name: "BSCS 2A",
-    yearLevel: "2nd Year",
-    course: "BS Computer Science",
-  },
-  {
-    id: "sec3",
-    name: "BSIT 3A",
-    yearLevel: "3rd Year",
-    course: "BS Information Technology",
-  },
-  {
-    id: "sec4",
-    name: "BSIT 4A",
-    yearLevel: "4th Year",
-    course: "BS Information Technology",
-  },
-];
-
-const defaultSubjects: Subject[] = [
-  {
-    id: "sub1",
-    name: "Intro to Computing",
-    code: "CS101",
-    sectionId: "sec1",
-    isLab: false,
-    units: 3,
-    category: "General Education",
-  },
-  {
-    id: "sub2",
-    name: "Algebra",
-    code: "MATH101",
-    sectionId: "sec1",
-    isLab: false,
-    units: 3,
-    category: "General Education",
-  },
-  {
-    id: "sub3",
-    name: "Programming 1",
-    code: "CS102",
-    sectionId: "sec1",
-    isLab: true,
-    units: 3,
-    category: "Specialized Education",
-  },
-  {
-    id: "sub4",
-    name: "Physical Education 1",
-    code: "PE101",
-    sectionId: "sec1",
-    isLab: false,
-    units: 2,
-    category: "General Education",
-  },
-  {
-    id: "sub5",
-    name: "Understanding the Self",
-    code: "GE101",
-    sectionId: "sec1",
-    isLab: false,
-    units: 3,
-    category: "General Education",
-  },
-
-  {
-    id: "sub6",
-    name: "Data Structures",
-    code: "CS201",
-    sectionId: "sec2",
-    isLab: true,
-    units: 3,
-    category: "Specialized Education",
-  },
-  {
-    id: "sub7",
-    name: "Object Oriented Programming",
-    code: "CS202",
-    sectionId: "sec2",
-    isLab: true,
-    units: 3,
-    category: "Specialized Education",
-  },
-  {
-    id: "sub8",
-    name: "Discrete Math",
-    code: "MATH201",
-    sectionId: "sec2",
-    isLab: false,
-    units: 3,
-    category: "Specialized Education",
-  },
-  {
-    id: "sub9",
-    name: "Science Tech & Society",
-    code: "GE201",
-    sectionId: "sec2",
-    isLab: false,
-    units: 3,
-    category: "General Education",
-  },
-  {
-    id: "sub10",
-    name: "Physical Education 2",
-    code: "PE201",
-    sectionId: "sec2",
-    isLab: false,
-    units: 2,
-    category: "General Education",
-  },
-];
-
-const defaultInstructors: Instructor[] = Array.from({ length: 15 }).map(
-  (_, i) => ({
-    id: `fac${i + 1}`,
-    name: `Professor ${i + 1}`,
-    email: `prof${i + 1}@iacademy.edu.ph`,
-    type: i % 3 === 0 ? "Part-time" : "Full-time",
-    category: i % 2 === 0 ? "General Education" : "Specialized Education",
-    subjectIds: i === 0 ? ["sub1", "sub3"] : i === 1 ? ["sub2", "sub4"] : [],
-    preferencesFilled: i % 2 === 0,
-    preferences: i % 2 === 0 ? mockPreferences() : undefined,
-  }),
-);
-
-const defaultStudents: Student[] = [
-  ...Array.from({ length: 10 }).map((_, i) => ({
-    id: `stu${i + 1}`,
-    sectionId: "sec1",
-    name: `Student ${i + 1}`,
-    email: `student${i + 1}@iacademy.edu.ph`,
-    preferencesFilled: i < 6,
-    preferences: i < 6 ? mockPreferences() : undefined,
-  })),
-  ...Array.from({ length: 8 }).map((_, i) => ({
-    id: `stu${11 + i}`,
-    sectionId: "sec2",
-    name: `Student ${11 + i}`,
-    email: `student${11 + i}@iacademy.edu.ph`,
-    preferencesFilled: i < 5,
-    preferences: i < 5 ? mockPreferences() : undefined,
-  })),
-  ...Array.from({ length: 7 }).map((_, i) => ({
-    id: `stu${19 + i}`,
-    sectionId: "sec3",
-    name: `Student ${19 + i}`,
-    email: `student${19 + i}@iacademy.edu.ph`,
-    preferencesFilled: i < 4,
-    preferences: i < 4 ? mockPreferences() : undefined,
-  })),
-  ...Array.from({ length: 6 }).map((_, i) => ({
-    id: `stu${26 + i}`,
-    sectionId: "sec4",
-    name: `Student ${26 + i}`,
-    email: `student${26 + i}@iacademy.edu.ph`,
-    preferencesFilled: i < 3,
-    preferences: i < 3 ? mockPreferences() : undefined,
-  })),
-];
-
 const defaultCourses = ["BS Computer Science", "BS Information Technology"];
 
 const defaultState: AppState = {
+  currentUser: undefined,
   terms: [],
   activeTerm: undefined,
   addTerm: () => {},
   setActiveTerm: () => {},
-  sections: defaultSections,
-  subjects: defaultSubjects,
-  instructors: defaultInstructors,
-  rooms: [
-    { id: "r1", name: "Room 801", type: "Classroom", availability: {} },
-    { id: "r2", name: "Lab 1004", type: "Laboratory", availability: {} },
-  ],
-  students: defaultStudents,
+  modalities: [],
+  addModality: () => {},
+  sections: [],
+  subjects: [],
+  instructors: [],
+  rooms: [],
+  students: [],
   courses: defaultCourses,
   isSchedulePublished: false,
   userRole: "admin",
@@ -381,13 +185,15 @@ const defaultState: AppState = {
 export const AppContext = createContext<AppState>(defaultState);
 
 export const AppProvider = ({ children }: { children: ReactNode }) => {
-  const [sections, setSections] = useState<Section[]>(defaultState.sections);
-  const [subjects, setSubjects] = useState<Subject[]>(defaultState.subjects);
-  const [instructors, setInstructors] = useState<Instructor[]>(
-    defaultState.instructors,
+  const [currentUser, setCurrentUser] = useState<UserProfile | undefined>(
+    undefined,
   );
-  const [rooms, setRooms] = useState<Room[]>(defaultState.rooms);
-  const [students, setStudents] = useState<Student[]>(defaultState.students);
+  const [modalities, setModalities] = useState<Modality[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [instructors, setInstructors] = useState<Instructor[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
   const [courses, setCourses] = useState<string[]>(defaultState.courses);
   const [isSchedulePublished, setIsSchedulePublished] = useState(
     defaultState.isSchedulePublished,
@@ -403,6 +209,146 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     return "dark";
   });
 
+  const [terms, setTerms] = useState<AcademicTerm[]>([]);
+
+  // Sync state with FastAPI/GraphQL backend on mount
+  React.useEffect(() => {
+    async function loadBackendData() {
+      try {
+        const token =
+          typeof window !== "undefined"
+            ? localStorage.getItem("kairos_token")
+            : null;
+        if (token) {
+          api
+            .getMe(token)
+            .then((user) => {
+              if (user && user.role) {
+                const profile: UserProfile = {
+                  id: user.id,
+                  email: user.email,
+                  full_name: user.full_name,
+                  role: user.role as "admin" | "instructor" | "student",
+                };
+                setCurrentUser(profile);
+                setUserRole(profile.role);
+              }
+            })
+            .catch(() => {
+              localStorage.removeItem("kairos_token");
+              setCurrentUser(undefined);
+            });
+        }
+
+        const [
+          fetchedModalities,
+          fetchedRooms,
+          fetchedSubjects,
+          fetchedInstructors,
+          fetchedTerms,
+        ] = await Promise.all([
+          api.getModalities().catch(() => []),
+          api.getRooms().catch(() => []),
+          api.getSubjects().catch(() => []),
+          api.getInstructors().catch(() => []),
+          api.getTerms().catch(() => []),
+        ]);
+
+        if (fetchedModalities.length > 0) {
+          setModalities(
+            fetchedModalities.map((m) => ({
+              id: m.id,
+              name: m.label,
+              code: m.label.substring(0, 3).toUpperCase(),
+              description: `${m.label} Modality`,
+            })),
+          );
+        }
+
+        if (fetchedRooms.length > 0) {
+          setRooms(
+            fetchedRooms.map((r) => ({
+              id: r.id,
+              name: r.code,
+              type: r.code.toLowerCase().includes("lab")
+                ? "Laboratory"
+                : "Classroom",
+              availability: {},
+            })),
+          );
+        }
+
+        if (fetchedSubjects.length > 0) {
+          setSubjects((prev) => {
+            const mapped = fetchedSubjects.map((s, idx) => ({
+              id: s.id,
+              name: s.description || s.code,
+              code: s.code,
+              sectionId: prev[idx % prev.length]?.sectionId || "sec1",
+              isLab: s.code.toLowerCase().includes("lab") || s.units > 3,
+              units: s.units,
+              category: (idx % 2 === 0
+                ? "General Education"
+                : "Specialized Education") as any,
+            }));
+            return mapped.length > 0 ? mapped : prev;
+          });
+        }
+
+        if (fetchedInstructors.length > 0) {
+          setInstructors(
+            fetchedInstructors.map((f) => ({
+              id: f.id,
+              name: `${f.firstName} ${f.lastName}`,
+              email:
+                f.email ||
+                `${f.firstName.toLowerCase()}.${f.lastName.toLowerCase()}@iacademy.edu.ph`,
+              type:
+                f.employmentType === "PART_TIME" ? "Part-time" : "Full-time",
+              category: "Specialized Education",
+              subjectIds: [],
+              preferencesFilled: false,
+            })),
+          );
+        }
+
+        const termIdToUse =
+          fetchedTerms.length > 0 ? fetchedTerms[0]!.id : "term-1";
+        const [fetchedStudents, fetchedCohorts] = await Promise.all([
+          api.getStudents(termIdToUse).catch(() => []),
+          api.getCohorts(termIdToUse).catch(() => []),
+        ]);
+
+        if (fetchedStudents.length > 0) {
+          setStudents(
+            fetchedStudents.map((s, idx) => ({
+              id: s.id,
+              name: `${s.firstName} ${s.lastName}`,
+              email: s.email,
+              sectionId:
+                fetchedCohorts[idx % fetchedCohorts.length]?.id || "sec1",
+              preferencesFilled: false,
+            })),
+          );
+        }
+
+        if (fetchedCohorts.length > 0) {
+          setSections(
+            fetchedCohorts.map((c, idx) => ({
+              id: c.id,
+              name: c.code,
+              yearLevel: `${(idx % 4) + 1}st Year`,
+              course: "BS Computer Science",
+            })),
+          );
+        }
+      } catch (e) {
+        console.error("Backend API connection error:", e);
+      }
+    }
+    loadBackendData();
+  }, []);
+
   const setTheme = (newTheme: "light" | "dark") => {
     setThemeState(newTheme);
     localStorage.setItem("kairos_theme", newTheme);
@@ -416,6 +362,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
     localStorage.setItem("kairos_theme", theme);
   }, [theme]);
+
+  const addModality = (mod: Omit<Modality, "id">) => {
+    const newId = Math.random().toString(36).substr(2, 9);
+    setModalities((prev) => [...prev, { ...mod, id: newId }]);
+    api.createModality(mod.name).catch(() => {});
+  };
 
   const addSection = (section: Omit<Section, "id">) => {
     setSections((prev) => [
@@ -437,10 +389,16 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const addSubject = (subject: Omit<Subject, "id">) => {
-    setSubjects((prev) => [
-      ...prev,
-      { ...subject, id: Math.random().toString(36).substr(2, 9) },
-    ]);
+    const newId = Math.random().toString(36).substr(2, 9);
+    setSubjects((prev) => [...prev, { ...subject, id: newId }]);
+    api
+      .createSubject(
+        subject.code,
+        subject.name,
+        subject.units,
+        modalities[0]?.id || "mod-1",
+      )
+      .catch(() => {});
   };
 
   const updateSubject = (id: string, updates: Partial<Subject>) => {
@@ -457,17 +415,29 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         subjectIds: f.subjectIds.filter((sid) => sid !== id),
       })),
     );
+    api.deleteSubject(id).catch(() => {});
   };
 
   const addInstructor = (fac: Omit<Instructor, "id">) => {
+    const newId = Math.random().toString(36).substr(2, 9);
     setInstructors((prev) => [
       ...prev,
       {
         ...fac,
-        id: Math.random().toString(36).substr(2, 9),
+        id: newId,
         subjectIds: fac.subjectIds || [],
       },
     ]);
+    const nameParts = fac.name.split(" ");
+    api
+      .createInstructor({
+        firstName: nameParts[0] || fac.name,
+        lastName: nameParts.slice(1).join(" ") || "Instructor",
+        email: fac.email,
+        employmentType: fac.type === "Part-time" ? "PART_TIME" : "FULL_TIME",
+        maxUnits: 18,
+      })
+      .catch(() => {});
   };
 
   const updateInstructor = (id: string, updates: Partial<Instructor>) => {
@@ -478,27 +448,34 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const deleteInstructor = (id: string) => {
     setInstructors((prev) => prev.filter((f) => f.id !== id));
+    api.deleteInstructor(id).catch(() => {});
   };
 
   const addRoom = (room: Omit<Room, "id">) => {
+    const newId = Math.random().toString(36).substr(2, 9);
     setRooms((prev) => [
       ...prev,
       {
         ...room,
-        id: Math.random().toString(36).substr(2, 9),
+        id: newId,
         availability: room.availability || {},
       },
     ]);
+    api.createRoom(room.name, modalities[0]?.id || "mod-1").catch(() => {});
   };
 
   const updateRoom = (id: string, updates: Partial<Room>) => {
     setRooms((prev) =>
       prev.map((r) => (r.id === id ? { ...r, ...updates } : r)),
     );
+    if (updates.name) {
+      api.updateRoom(id, updates.name).catch(() => {});
+    }
   };
 
   const deleteRoom = (id: string) => {
     setRooms((prev) => prev.filter((r) => r.id !== id));
+    api.deleteRoom(id).catch(() => {});
   };
 
   const addStudent = (student: Omit<Student, "id">) => {
@@ -537,6 +514,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         return f;
       }),
     );
+    api.assignInstructorSubject(instructorId, subjectId).catch(() => {});
   };
 
   const toggleRoomAvailability = (roomId: string, slotKey: string) => {
@@ -556,37 +534,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     );
   };
 
-  const [terms, setTerms] = useState<AcademicTerm[]>([
-    {
-      id: "term-1",
-      name: "2026-Fall Semester",
-      startDate: "2026-08-24",
-      endDate: "2026-12-18",
-      isActive: true,
-      instancesCount: 3,
-      status: "Draft",
-    },
-    {
-      id: "term-2",
-      name: "2026-Spring Semester",
-      startDate: "2026-01-12",
-      endDate: "2026-05-22",
-      isActive: false,
-      instancesCount: 4,
-      status: "Archived",
-    },
-    {
-      id: "term-3",
-      name: "2025-Fall Semester",
-      startDate: "2025-08-25",
-      endDate: "2025-12-19",
-      isActive: false,
-      instancesCount: 2,
-      status: "Archived",
-    },
-  ]);
-
-  const activeTerm = terms[0];
+  const activeTerm = terms.find((t) => t.isActive) || terms[0];
 
   const addTerm = (
     term: Omit<AcademicTerm, "id" | "isActive" | "instancesCount" | "status">,
@@ -602,6 +550,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       newTerm,
       ...prev.map((t) => ({ ...t, isActive: false })),
     ]);
+    api.createTerm(term.name, term.startDate, term.endDate).catch(() => {});
   };
 
   const setActiveTerm = (termId: string) => {
@@ -639,10 +588,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   return (
     <AppContext.Provider
       value={{
+        currentUser,
         terms,
         activeTerm,
         addTerm,
         setActiveTerm,
+        modalities,
+        addModality,
         sections,
         subjects,
         instructors,

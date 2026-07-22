@@ -1,0 +1,474 @@
+/**
+ * Kairos API Client Service
+ * Handles interaction with FastAPI backend & Strawberry GraphQL endpoint.
+ */
+
+const GRAPHQL_ENDPOINT = "/api/graphql";
+
+async function fetchGraphQL<T = any>(
+  query: string,
+  variables?: Record<string, any>,
+): Promise<T> {
+  try {
+    const response = await fetch(GRAPHQL_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ query, variables }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`GraphQL HTTP error! status: ${response.status}`);
+    }
+
+    const result = await response.json();
+    if (result.errors && result.errors.length > 0) {
+      throw new Error(result.errors[0].message || "GraphQL query error");
+    }
+
+    return result.data;
+  } catch (err: any) {
+    console.warn("Backend API offline or unreachable:", err?.message || err);
+    throw err;
+  }
+}
+
+export interface ApiModality {
+  id: string;
+  label: string;
+}
+
+export interface ApiRoom {
+  id: string;
+  code: string;
+  modalityId: string;
+}
+
+export interface ApiSubject {
+  id: string;
+  code: string;
+  description: string;
+  units: number;
+  modalityId: string;
+}
+
+export interface ApiInstructor {
+  id: string;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  suffix?: string;
+  email?: string;
+  employmentType: string;
+  maxUnits: number;
+}
+
+export interface ApiTerm {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+}
+
+export interface ApiCohort {
+  id: string;
+  code: string;
+}
+
+export interface ApiStudent {
+  id: string;
+  studentId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+export interface ApiTimetableAssignment {
+  cohortId: string;
+  subjectId: string;
+  instructorId: string;
+  roomId: string;
+  timeslotId: string;
+  isPinned: boolean;
+}
+
+export interface ApiTimetable {
+  id: string;
+  termId: string;
+  isActive: boolean;
+  assignments: ApiTimetableAssignment[];
+}
+
+export const api = {
+  // --- QUERIES ---
+
+  async getModalities(): Promise<ApiModality[]> {
+    const data = await fetchGraphQL<{ modalities: ApiModality[] }>(`
+      query {
+        modalities {
+          id
+          label
+        }
+      }
+    `);
+    return data.modalities;
+  },
+
+  async getRooms(): Promise<ApiRoom[]> {
+    const data = await fetchGraphQL<{ rooms: ApiRoom[] }>(`
+      query {
+        rooms {
+          id
+          code
+          modalityId
+        }
+      }
+    `);
+    return data.rooms;
+  },
+
+  async getSubjects(): Promise<ApiSubject[]> {
+    const data = await fetchGraphQL<{ subjects: ApiSubject[] }>(`
+      query {
+        subjects {
+          id
+          code
+          description
+          units
+          modalityId
+        }
+      }
+    `);
+    return data.subjects;
+  },
+
+  async getInstructors(): Promise<ApiInstructor[]> {
+    const data = await fetchGraphQL<{ instructors: ApiInstructor[] }>(`
+      query {
+        instructors {
+          id
+          firstName
+          middleName
+          lastName
+          suffix
+          email
+          employmentType
+          maxUnits
+        }
+      }
+    `);
+    return data.instructors;
+  },
+
+  async getTerms(): Promise<ApiTerm[]> {
+    const data = await fetchGraphQL<{ terms: ApiTerm[] }>(`
+      query {
+        terms {
+          id
+          name
+          startDate
+          endDate
+        }
+      }
+    `);
+    return data.terms;
+  },
+
+  async getCohorts(termId: string): Promise<ApiCohort[]> {
+    const data = await fetchGraphQL<{ cohorts: ApiCohort[] }>(
+      `
+      query($termId: ID!) {
+        cohorts(termId: $termId) {
+          id
+          code
+        }
+      }
+    `,
+      { termId },
+    );
+    return data.cohorts;
+  },
+
+  async getStudents(termId: string): Promise<ApiStudent[]> {
+    const data = await fetchGraphQL<{ students: ApiStudent[] }>(
+      `
+      query($termId: ID!) {
+        students(termId: $termId) {
+          id
+          studentId
+          firstName
+          lastName
+          email
+        }
+      }
+    `,
+      { termId },
+    );
+    return data.students;
+  },
+
+  async getTimetables(termId: string): Promise<ApiTimetable[]> {
+    const data = await fetchGraphQL<{ timetables: ApiTimetable[] }>(
+      `
+      query($termId: ID!) {
+        timetables(termId: $termId) {
+          id
+          termId
+          isActive
+          assignments {
+            cohortId
+            subjectId
+            instructorId
+            roomId
+            timeslotId
+            isPinned
+          }
+        }
+      }
+    `,
+      { termId },
+    );
+    return data.timetables;
+  },
+
+  // --- MUTATIONS ---
+
+  async createModality(label: string): Promise<ApiModality> {
+    const data = await fetchGraphQL<{ createModality: ApiModality }>(
+      `
+      mutation($label: String!) {
+        createModality(label: $label) {
+          id
+          label
+        }
+      }
+    `,
+      { label },
+    );
+    return data.createModality;
+  },
+
+  async createRoom(code: string, modalityId: string): Promise<ApiRoom> {
+    const data = await fetchGraphQL<{ createRoom: ApiRoom }>(
+      `
+      mutation($code: String!, $modalityId: ID!) {
+        createRoom(code: $code, modalityId: $modalityId) {
+          id
+          code
+          modalityId
+        }
+      }
+    `,
+      { code, modalityId },
+    );
+    return data.createRoom;
+  },
+
+  async updateRoom(
+    id: string,
+    code?: string,
+    modalityId?: string,
+  ): Promise<ApiRoom> {
+    const data = await fetchGraphQL<{ updateRoom: ApiRoom }>(
+      `
+      mutation($id: ID!, $code: String, $modalityId: ID) {
+        updateRoom(id: $id, code: $code, modalityId: $modalityId) {
+          id
+          code
+          modalityId
+        }
+      }
+    `,
+      { id, code, modalityId },
+    );
+    return data.updateRoom;
+  },
+
+  async deleteRoom(id: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ deleteRoom: boolean }>(
+      `
+      mutation($id: ID!) {
+        deleteRoom(id: $id)
+      }
+    `,
+      { id },
+    );
+    return data.deleteRoom;
+  },
+
+  async createSubject(
+    code: string,
+    description: string,
+    units: number,
+    modalityId: string,
+  ): Promise<ApiSubject> {
+    const data = await fetchGraphQL<{ createSubject: ApiSubject }>(
+      `
+      mutation($code: String!, $description: String!, $units: Int!, $modalityId: ID!) {
+        createSubject(code: $code, description: $description, units: units, modalityId: $modalityId) {
+          id
+          code
+          description
+          units
+          modalityId
+        }
+      }
+    `,
+      { code, description, units, modalityId },
+    );
+    return data.createSubject;
+  },
+
+  async deleteSubject(id: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ deleteSubject: boolean }>(
+      `
+      mutation($id: ID!) {
+        deleteSubject(id: $id)
+      }
+    `,
+      { id },
+    );
+    return data.deleteSubject;
+  },
+
+  async createInstructor(input: {
+    firstName: string;
+    lastName: string;
+    employmentType: string;
+    maxUnits: number;
+    email?: string;
+    middleName?: string;
+  }): Promise<ApiInstructor> {
+    const data = await fetchGraphQL<{ createInstructor: ApiInstructor }>(
+      `
+      mutation(
+        $firstName: String!,
+        $lastName: String!,
+        $employmentType: String!,
+        $maxUnits: Int!,
+        $email: String,
+        $middleName: String
+      ) {
+        createInstructor(
+          firstName: $firstName,
+          lastName: $lastName,
+          employmentType: $employmentType,
+          maxUnits: $maxUnits,
+          email: $email,
+          middleName: $middleName
+        ) {
+          id
+          firstName
+          lastName
+          email
+          employmentType
+          maxUnits
+        }
+      }
+    `,
+      input,
+    );
+    return data.createInstructor;
+  },
+
+  async deleteInstructor(id: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ deleteInstructor: boolean }>(
+      `
+      mutation($id: ID!) {
+        deleteInstructor(id: $id)
+      }
+    `,
+      { id },
+    );
+    return data.deleteInstructor;
+  },
+
+  async assignInstructorSubject(
+    instructorId: string,
+    subjectId: string,
+  ): Promise<boolean> {
+    const data = await fetchGraphQL<{ assignInstructorSubject: boolean }>(
+      `
+      mutation($instructorId: ID!, $subjectId: ID!) {
+        assignInstructorSubject(instructorId: $instructorId, subjectId: $subjectId)
+      }
+    `,
+      { instructorId, subjectId },
+    );
+    return data.assignInstructorSubject;
+  },
+
+  async createTerm(
+    name: string,
+    startDate: string,
+    endDate: string,
+  ): Promise<ApiTerm> {
+    const data = await fetchGraphQL<{ createTerm: ApiTerm }>(
+      `
+      mutation($name: String!, $startDate: String!, $endDate: String!) {
+        createTerm(name: $name, startDate: $startDate, endDate: $endDate) {
+          id
+          name
+          startDate
+          endDate
+        }
+      }
+    `,
+      { name, startDate, endDate },
+    );
+    return data.createTerm;
+  },
+
+  async savePreferences(
+    termId: string,
+    entityId: string,
+    entityType: "instructor" | "student",
+    dayRatings: Array<{ day: number; score: number }>,
+    slotRatings: Array<{ slot_id: number; score: number }>,
+    gapDesire: number,
+  ) {
+    const data = await fetchGraphQL<{ savePreferences: any }>(
+      `
+      mutation(
+        $termId: ID!,
+        $entityId: ID!,
+        $entityType: String!,
+        $dayRatings: JSON!,
+        $slotRatings: JSON!,
+        $gapDesire: Int!
+      ) {
+        savePreferences(
+          termId: $termId,
+          entityId: $entityId,
+          entityType: $entityType,
+          dayRatings: $dayRatings,
+          slotRatings: $slotRatings,
+          gapDesire: $gapDesire
+        ) {
+          id
+          entityId
+          entityType
+        }
+      }
+    `,
+      { termId, entityId, entityType, dayRatings, slotRatings, gapDesire },
+    );
+    return data.savePreferences;
+  },
+
+  async getMe(
+    token: string,
+  ): Promise<{ id: string; email: string; full_name: string; role: string }> {
+    const response = await fetch("/api/auth/me", {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) {
+      throw new Error("Invalid or expired session token");
+    }
+    return response.json();
+  },
+};

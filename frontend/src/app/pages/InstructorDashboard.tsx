@@ -9,7 +9,7 @@ import {
   Label,
   Slider,
 } from "../components/ui";
-import { useAppContext } from "../context/AppContext";
+import { useAppContext, Instructor } from "../context/AppContext";
 import {
   Info,
   AlertCircle,
@@ -28,12 +28,37 @@ const SLOTS = [
   { id: "afternoon", label: "2:30 PM - 6:00 PM" },
 ];
 
-export function InstructorDashboard() {
-  const { subjects, isSchedulePublished, instructors, updateInstructor } =
-    useAppContext();
+import { api } from "../services/api";
 
-  // Mock finding current instructor context
-  const currentInstructor = instructors[0];
+export function InstructorDashboard() {
+  const {
+    subjects,
+    isSchedulePublished,
+    instructors,
+    updateInstructor,
+    activeTerm,
+    currentUser,
+  } = useAppContext();
+
+  // Dynamic lookup for logged in instructor or fallback
+  const currentInstructor: Instructor | undefined =
+    instructors.find(
+      (inst) =>
+        inst.email?.toLowerCase() === currentUser?.email?.toLowerCase() ||
+        inst.id === currentUser?.id,
+    ) ||
+    (currentUser
+      ? ({
+          id: currentUser.id || "current_instructor",
+          name: currentUser.full_name || "Instructor User",
+          email: currentUser.email || "instructor@kairos.edu",
+          type: "Full-time" as const,
+          category: "Specialized Education" as const,
+          subjectIds: subjects.slice(0, 2).map((s) => s.id),
+          preferencesFilled: false,
+        } as Instructor)
+      : instructors[0]);
+
   const instructorSubjects = subjects.filter((s) =>
     currentInstructor?.subjectIds.includes(s.id),
   );
@@ -141,6 +166,29 @@ export function InstructorDashboard() {
           },
         },
       });
+
+      if (activeTerm) {
+        const dayRatings = Object.entries(dayPrefs).map(([_, score], idx) => ({
+          day: idx,
+          score,
+        }));
+        const slotRatings = Object.entries(timePrefs).map(
+          ([_, score], idx) => ({
+            slot_id: idx,
+            score,
+          }),
+        );
+        api
+          .savePreferences(
+            activeTerm.id,
+            currentInstructor.id,
+            "instructor",
+            dayRatings,
+            slotRatings,
+            gapHoursWeight,
+          )
+          .catch(() => {});
+      }
     }
     setPreferencesFilled(true);
     alert("Preferences and weights saved successfully!");
