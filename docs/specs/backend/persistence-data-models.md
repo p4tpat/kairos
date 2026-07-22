@@ -6,9 +6,11 @@ The **Persistence & Data Model Subsystem** governs relational data schemas, ORM 
 
 ### Core Intent & Design Objectives
 
-- **Structural Boundary Partitioning**: Partition data into two distinct scopes to isolate long-term physical/academic assets from term-specific schedule configurations.
-  1. **Persistent Master Data**: Long-term resources independent of active academic terms.
-  2. **Seasonal Term-Based Data**: Scoped configurations, availability blocks, cohorts, and generated timetable runs tied to specific academic terms.
+- **Structural Boundary Partitioning**: Partition data into three distinct relational tiers to isolate long-term physical/academic assets from term-specific schedule configurations and solver output runs:
+  1. **Persistent Master Data (Tier 1 — No `term_id`)**: Long-term resources independent of active academic terms (`terms`, `rooms`, `subjects`, `instructors`, `modalities`, `instructor_subject_assignments`).
+  2. **Seasonal Term-Based Data (Tier 2 — Enforces `term_id` FK)**: Scoped configurations, availability blocks, cohorts, and enrolled subject loads tied to specific academic terms (`cohort_assignments`, `cohort_subject_enrollments`, `instructor_blocked_timeslots`, `room_blocked_timeslots`, `student_subject_adjustments`).
+  3. **Timetable Output Decision Tier (Tier 3 — Enforces `instanceId` & `termId`)**: Generated solver run outputs and 5-tuple scheduling decision vectors (`timetables`, `timetable_assignments`).
+- **Term Scope Multi-Year Level Inclusiveness**: An Academic Term (`terms` table e.g. `2026-Fall`) represents an entire calendar semester. A single term is **inclusive across all student year levels** (1st Year `BSCS-1A`, 2nd Year `BSCS-2A`, 3rd Year `BSCS-3A`, 4th Year `BSCS-4A`). During `2026-Fall`, all year levels attend classes concurrently and contend for shared institutional resources (instructors, rooms, and timeslots).
 - **Fail-Fast Boundary Invariants**: Enforce role exclusivity and timeslot overlap constraints directly at the database layer (via triggers and unique constraints) to reject invalid data states _before_ constructing solver input payloads.
 
 ---

@@ -7,6 +7,7 @@ The **Algorithmic Solver Core Subsystem** is a high-performance, native C++ opti
 ### Core Intent & Design Objectives
 
 - **Maximum Search Efficiency**: Solve NP-hard timetabling optimization problems by coupling global population-level exploration with intensive local micro-refinement in a **Tripartite Memetic Algorithm (CP + GA + SA)**.
+- **Multi-Year Term Scope Ingestion**: Ingest all student cohorts across all year levels (1st Year through 4th Year) in a single optimization pass for active term $T$. Resolves global resource contention (faculty, room capacities, lab modalities, timeslot blackouts) across the entire institution simultaneously.
 - **Fast-Fail Constraint Pruning**: Prune impossible domain coordinates early (`Solver::init`) using CP-SAT unary constraint filtering. Throw `SolvabilityConflictError` immediately if an event has 0 valid domain choices, preventing wasted computation on unresolvable tasks.
 - **Cache-Optimized Memory Locality**: Replaced $O(N^2)$ dynamic map allocations with contiguous pre-allocated vector-indexed buckets (`slot_assignments`) and incremental $O(k)$ delta updates (`update_timetable_assignment`) for $O(1)$ collision detection.
 - **Lock-Free Thread Concurrency**: Scale optimization across all CPU cores using a custom work-stealing `ThreadPool` with thread-local deterministic RNG seeding (`std::mt19937`) to eliminate mutex locks during parallel loop steps.

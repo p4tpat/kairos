@@ -13,6 +13,16 @@ The **Client State & Data Subsystem** acts as the communication nervous system o
 - **Optimistic UI Updates**: Apply UI state mutations (e.g. assignment pinning, drag-and-drop movements) immediately on the client canvas, rolling back gracefully if backend mutations fail.
 - **Robust Exception Translation**: Map C++ backend exception HTTP codes (`400`, `409`, `422`) to actionable UI notification banners and diagnostic dialogs.
 
+### 0.1 Term Scope & Multi-Year Level Inclusiveness
+
+In the Kairos relational schema, an **Academic Term** (`terms` table e.g. `2026-Fall`) models an entire calendar semester.
+
+- **Unified Multi-Year Scope**: A term is inclusive across **all student year levels** (1st Year `BSCS-1A`, 2nd Year `BSCS-2A`, 3rd Year `BSCS-3A`, 4th Year `BSCS-4A`). During `2026-Fall`, all year levels attend classes concurrently and contend for shared institutional resources (faculty, rooms, and timeslots).
+- **Relational Data Tiering**:
+  - **Master Static Tier (Stage 1 — No `term_id`)**: `terms`, `rooms`, `subjects`, `instructors`, `modalities`, `instructor_subject_assignments`. Domain qualifications and physical facility attributes persist permanently across semesters.
+  - **Per-Term Operational Tier (Stage 2 — Enforces `term_id` FK)**: `cohort_assignments`, `cohort_subject_enrollments`, `instructor_blocked_timeslots`, `room_blocked_timeslots`, `student_subject_adjustments`. Stores semester-specific offerings, cohort enrollments, and timeslot blackouts.
+  - **Solver Timetable Decision Tier (Stage 3 — Enforces `instanceId` & `termId`)**: `timetables`, `timetable_assignments`. Stores solver output decision 5-tuples $(C, S, I, R, T)$ with `is_pinned` state flags.
+
 ---
 
 ## 1. Dual-Layer Data Flow Architecture

@@ -132,13 +132,22 @@ flowchart LR
 
 The Administrator Dashboard is structured around 3 core operational screens matching database relational scopes:
 
-1. **Screen 1: Academic Terms Management** ([admin-dashboard-screen1-terms-institutional.svg](file:///home/tsukuyomi/dev/school/kairos/docs/specs/frontend/admin-dashboard-screen1-terms-institutional.svg))
+> [!NOTE]
+> **Term Scope & Multi-Year Level Inclusiveness**
+> In Kairos, an Academic Term (`terms` table e.g. `2026-Fall`) represents a single unified calendar semester. A term is **inclusive across all student year levels** (1st Year `BSCS-1A`, 2nd Year `BSCS-2A`, 3rd Year `BSCS-3A`, 4th Year `BSCS-4A`) because all year levels operate concurrently during the semester and contend for the same shared institutional resources (instructors, rooms, and timeslots). The solver resolves room, faculty, and cohort conflicts across all year levels simultaneously for that active term.
+
+#### Database Relational Tiering & UX Stage Isolation:
+
+1. **Screen 1: Academic Terms Management (Institutional Master Level — No `term_id`)** ([admin-dashboard-screen1-terms-institutional.svg](file:///home/tsukuyomi/dev/school/kairos/docs/specs/frontend/admin-dashboard-screen1-terms-institutional.svg))
+   - **Database Scope**: Master static entity tables (`terms`, `rooms`, `subjects`, `instructors`, `modalities`, `instructor_subject_assignments`).
    - **Sidebar**: Vertical navigation listing Master entity screens (`Academic Terms`, `Rooms & Spaces`, `Curriculum & Subjects`, `Instructors`, `Modalities`), with `Settings` anchored at the very bottom.
-   - **Main Workspace Dashboard**: Dedicated single-pane Academic Terms Management view showing active term banner (`is_active = True`), creation run counts, term date ranges, and recorded semester history table.
-2. **Screen 2: Term Data & Cohorts Management** ([admin-dashboard-screen2-instances-termdata.svg](file:///home/tsukuyomi/dev/school/kairos/docs/specs/frontend/admin-dashboard-screen2-instances-termdata.svg))
+   - **Main Workspace Dashboard**: Dedicated single-pane Academic Terms Management view showing active term banner (`is_active = True`), creation run counts, term date ranges, and recorded semester history table. Master screens hide term-specific timeslot availability/blackout grids.
+2. **Screen 2: Term Data & Cohorts Management (Per-Term Operational Level — Enforces `term_id`)** ([admin-dashboard-screen2-instances-termdata.svg](file:///home/tsukuyomi/dev/school/kairos/docs/specs/frontend/admin-dashboard-screen2-instances-termdata.svg))
+   - **Database Scope**: Term-specific junction tables (`cohort_assignments`, `cohort_subject_enrollments`, `instructor_blocked_timeslots`, `room_blocked_timeslots`, `student_subject_adjustments`).
    - **Sidebar**: Vertical navigation listing Per-Term Data screens (`Creation Instances`, `Cohorts & Students`, `Room Blocked Slots`, `Instructor Availability`, `Subject Adjustments`), with `Settings` anchored at the very bottom.
-   - **Main Workspace Dashboard**: Dedicated single-pane Cohorts & Enrolled Students Management view showing section cohorts (`BSCS 1A`, `BSCS 2A`, `BSIT 3A`), degree programs, enrolled student counts, and preference submission percentages.
-3. **Screen 3: Timetable Canvas & Solver Settings** ([admin-dashboard-screen3-timetable-solver.svg](file:///home/tsukuyomi/dev/school/kairos/docs/specs/frontend/admin-dashboard-screen3-timetable-solver.svg))
+   - **Main Workspace Dashboard**: Dedicated single-pane Cohorts & Enrolled Students Management view showing section cohorts (`BSCS 1A`, `BSCS 2A`, `BSIT 3A`), degree programs, enrolled student counts, and term-specific availability matrix overrides.
+3. **Screen 3: Timetable Canvas & Solver Settings (Active Timetable Instance — Enforces `instanceId`)** ([admin-dashboard-screen3-timetable-solver.svg](file:///home/tsukuyomi/dev/school/kairos/docs/specs/frontend/admin-dashboard-screen3-timetable-solver.svg))
+   - **Database Scope**: Solver run output and decision tables (`timetables`, `timetable_assignments`).
    - **Sidebar**: Vertical navigation listing Solver workspace items exclusively (`Timetable Canvas`, `Solver Telemetry`, `Soft Weight Settings`, `Guided Rerun Control`), with `Settings` anchored at the very bottom.
    - **Main Workspace**: Left panel displaying solver soft weight sliders and live energy convergence chart, right panel displaying 2D Gantt Timetable Grid with gold lock pinning badges (`is_pinned = True`).
 
