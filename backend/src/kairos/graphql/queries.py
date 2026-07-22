@@ -44,7 +44,11 @@ class Query:
         db = info.context.db
         rows = (
             db.query(Timeslot)
-            .order_by(Timeslot.day_of_week.asc(), Timeslot.slot_index.asc())
+            .order_by(
+                Timeslot.day_of_week.asc(),
+                Timeslot.slot_index.asc(),
+                Timeslot.created_at.asc(),
+            )
             .all()
         )
         return rows

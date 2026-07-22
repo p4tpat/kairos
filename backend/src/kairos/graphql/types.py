@@ -9,6 +9,8 @@ class TimeslotType:
     id: strawberry.ID
     day_of_week: int
     slot_index: int
+    start_time: Optional[str] = None
+    end_time: Optional[str] = None
 
 
 @strawberry.type

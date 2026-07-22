@@ -167,7 +167,11 @@ def build_schedule_request_from_db(
     # 1. Timeslots
     timeslots = (
         db.query(Timeslot)
-        .order_by(Timeslot.day_of_week.asc(), Timeslot.slot_index.asc())
+        .order_by(
+            Timeslot.day_of_week.asc(),
+            Timeslot.slot_index.asc(),
+            Timeslot.created_at.asc(),
+        )
         .all()
     )
     timeslot_uuid_to_int = {ts.id: i for i, ts in enumerate(timeslots)}

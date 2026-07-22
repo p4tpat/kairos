@@ -2,7 +2,9 @@ import strawberry
 import uuid
 from datetime import datetime
 from typing import Optional, List
+from sqlalchemy import func
 from .types import (
+    TimeslotType,
     RoomType,
     SubjectType,
     ModalityType,
@@ -17,6 +19,7 @@ from .types import (
     TimetableType,
 )
 from kairos.models import (
+    Timeslot,
     Room,
     Subject,
     Modality,
@@ -225,6 +228,86 @@ class Mutation:
         db.add(mod)
         db.commit()
         return ModalityType(id=str(mod.id), label=mod.label)
+
+    # --- Timeslot Mutations ---
+    @strawberry.mutation
+    def create_timeslot(
+        self,
+        info: strawberry.Info,
+        day_of_week: int,
+        slot_index: Optional[int] = None,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+    ) -> TimeslotType:
+        db = info.context.db
+        if slot_index is None:
+            max_slot = (
+                db.query(func.max(Timeslot.slot_index))
+                .filter_by(day_of_week=day_of_week)
+                .scalar()
+            )
+            slot_index = (max_slot + 1) if max_slot is not None else 0
+
+        existing = (
+            db.query(Timeslot)
+            .filter_by(day_of_week=day_of_week, slot_index=slot_index)
+            .first()
+        )
+        if existing:
+            if start_time is not None:
+                existing.start_time = start_time
+            if end_time is not None:
+                existing.end_time = end_time
+            db.commit()
+            return existing
+        ts = Timeslot(
+            day_of_week=day_of_week,
+            slot_index=slot_index,
+            start_time=start_time,
+            end_time=end_time,
+        )
+        db.add(ts)
+        db.commit()
+        return ts
+
+    @strawberry.mutation
+    def update_timeslot(
+        self,
+        info: strawberry.Info,
+        id: strawberry.ID,
+        day_of_week: Optional[int] = None,
+        slot_index: Optional[int] = None,
+        start_time: Optional[str] = None,
+        end_time: Optional[str] = None,
+    ) -> TimeslotType:
+        db = info.context.db
+        ts = db.get(Timeslot, uuid.UUID(str(id)))
+        if ts is None:
+            raise Exception("Timeslot not found")
+        if day_of_week is not None:
+            ts.day_of_week = day_of_week
+        if slot_index is not None:
+            ts.slot_index = slot_index
+        if start_time is not None:
+            ts.start_time = start_time
+        if end_time is not None:
+            ts.end_time = end_time
+        db.commit()
+        return ts
+
+    @strawberry.mutation
+    def delete_timeslot(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+        db = info.context.db
+        try:
+            ts_uuid = uuid.UUID(str(id))
+            ts = db.get(Timeslot, ts_uuid)
+            if ts:
+                db.delete(ts)
+                db.commit()
+                return True
+        except Exception:
+            pass
+        return False
 
     # --- Room Mutations ---
     @strawberry.mutation

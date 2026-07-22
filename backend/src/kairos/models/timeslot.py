@@ -1,9 +1,9 @@
-from sqlalchemy import Integer, CheckConstraint, UniqueConstraint
+from sqlalchemy import Integer, String, CheckConstraint, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, validates
-from .base import Base, UUIDv7Mixin
+from .base import Base, UUIDv7Mixin, TimestampMixin
 
 
-class Timeslot(Base, UUIDv7Mixin):
+class Timeslot(Base, UUIDv7Mixin, TimestampMixin):
     """
     Discrete time windows in the weekly scheduling grid.
     Maps to the formal set T = {0, 1, ..., T_N-1}.
@@ -16,6 +16,10 @@ class Timeslot(Base, UUIDv7Mixin):
 
     # The computed ordinal slot index of the day (0, 1, 2...)
     slot_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    # Optional custom time range boundaries (e.g. "08:00 AM", "11:00 AM")
+    start_time: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    end_time: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     __table_args__ = (
         CheckConstraint("day_of_week BETWEEN 0 AND 6", name="chk_timeslot_day_range"),
