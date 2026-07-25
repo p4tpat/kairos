@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
   const backendTarget =
     env.BACKEND_URL ||
     process.env.BACKEND_URL ||
-    `http://127.0.0.1:${backendPort}`;
+    `http://localhost:${backendPort}`;
   const frontendPort = Number(
     env.FRONTEND_PORT || process.env.FRONTEND_PORT || 5173,
   );
@@ -35,6 +35,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      allowedHosts: true,
       port: frontendPort,
       proxy: {
         "/api": {

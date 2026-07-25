@@ -11,6 +11,7 @@
   # Declarative system-level packages
   packages = [
     pkgs.git
+    pkgs.ngrok
   ];
 
   # Enable delta pager for git

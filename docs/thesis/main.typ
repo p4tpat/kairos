@@ -580,6 +580,180 @@ The web application implementation provides comprehensive administrative managem
   )[Figure 3.7: System Settings, Appearance Theme, and Account Management]
 ]
 
+= CHAPTER 4: Software Analysis and Results
+
+== Overview and Questionnaire
+This chapter presents the quantitative and qualitative data gathered from the evaluation survey conducted for KAIROS. The survey evaluated system usability, performance, reliability, accessibility, and user satisfaction based on responses collected from platform users. We gathered a total of #strong[10 responses].
+
+To gather this data, respondents evaluated the platform using the following questions (Note: All questions use a 5 point likert scale from 1 for Strongly Disagree to 5 for Strongly Agree, unless stated otherwise):
+
+=== Quantitative Questions
+
+#emph[
+  Scale: 1 = Strongly Disagree, 2 = Disagree, 3 = Neutral, 4 = Agree, 5 = Strongly Agree
+  #list(
+    indent: 1em,
+    body-indent: 0.8em,
+    [The system successfully generates conflict-free schedules that account for key academic constraints (such as room capacity, instructor availability, and course modalities).],
+    [The user interface (including the schedule preview canvas and dashboard) is clean, intuitive, and easy to navigate.],
+    [The manual override and pinning features allow users to effectively customize and retain specific schedules without hassle.],
+    [Schedule generation speed and real-time progress updates (telemetry) are fast, responsive, and provide clear feedback during processing.],
+    [Kairos effectively reduces the complexity and manual effort required for institutional class scheduling compared to traditional manual methods.],
+  )
+]
+
+=== Qualitative Questions (Open-Ended)
+
+#emph[
+  #list(
+    indent: 1em,
+    body-indent: 0.8em,
+    [What features or aspects of the Kairos prototype did you find most useful?],
+    [What issues, bugs, or improvements did you observe while using the prototype?],
+  )
+]
+
+== Quantitative Data
+
+The researchers interpreted the data by calculating the average score for questions 1 through 5 and gathered common themes of questions 6 and 7 to measure overall performance and usability. Below is summary of the averages and interpretations for each question:
+
+#[
+  #show table.cell: it => {
+    if it.y > 0 and (it.x == 0 or it.x == 2) {
+      text(style: "italic", it)
+    } else {
+      it
+    }
+  }
+
+  #table(
+    columns: (2.5fr, 1.3fr, 3fr),
+    // Middle column width increased to 1.3fr
+    align: (left + horizon, center + horizon, left + horizon),
+    stroke: 0.5pt + luma(150),
+    fill: (x, y) => if y == 0 { rgb("f0f4f8") } else { none },
+
+    table.header([*Question*], [*Average Score*], [*Interpretation*]),
+
+    [The system successfully generates conflict-free schedules that account for key academic constraints (such as room capacity, instructor availability, and course modalities).],
+    [4.70],
+    [The optimization engine reliably generated conflict-free schedules while satisfying core academic constraints for all respondents.],
+
+    [The user interface (including the schedule preview canvas and dashboard) is clean, intuitive, and easy to navigate.],
+    [4.30],
+    [Overall page structure and navigation were clear to most respondents, though a moderate neutral portion suggests the UI layout can still be slightly refined for clarity.],
+
+    [The manual override and pinning features allow users to effectively customize and retain specific schedules without hassle.],
+    [4.10],
+    [The manual override and pinning features allowed most respondents to effectively lock schedules, though a minority were slightly neutral regarding the override workflow.],
+
+    [Schedule generation speed and real-time progress updates (telemetry) are fast, responsive, and provide clear feedback during processing.],
+    [4.10],
+    [Generation speed and real-time telemetry were fast and responsive for the majority, though a slight score variation suggests processing feedback and execution latency can be further optimized.],
+
+    [Kairos effectively reduces the complexity and manual effort required for institutional class scheduling compared to traditional manual methods.],
+    [4.70],
+    [Respondents overwhelmingly agreed that Kairos effectively reduces the overall complexity and manual effort required for class scheduling compared to traditional methods.],
+  )
+]
+
+== Qualitative Data
+
+In addition to the numerical ratings, users provided qualitative feedback regarding system bugs, mobile responsiveness, and feature recommendations from questions 6 and 7 (none/NA responses will not be shown).
+
+#table(
+  columns: (1.5fr, 3.5fr),
+  align: (left + horizon, left + horizon),
+  stroke: 0.5pt + luma(150),
+  fill: (x, y) => if y == 0 { rgb("f0f4f8") } else { none },
+  table.header(
+    [*Category / Focus Area*],
+    [*Qualitative Response & Analytical Interpretation*],
+  ),
+
+  table.cell(colspan: 2, fill: rgb("e8eef5"))[
+    *Question 6: What features or aspects of the Kairos prototype did you find most useful?*
+  ],
+
+  [Automated Generation],
+  [As a student, the lack of things to choose from helps ease the stress of picking a suitable schedule that a student wants without diving too deep looking through each schedule per class. The automatic generation carries all of that for the student.],
+
+  [Arrangement Efficiency],
+  [It shows its efficiency in arranging the courses/subjects.],
+
+  [Timeslot Assignment],
+  [Assigning timeslots is very easy and fast.],
+
+  [Core Scheduling Engine],
+  [The scheduling system. \
+    #text(
+      style: "italic",
+    )[Scheduling highlights automated timetable generation and rapid timeslot assignment as core strengths that eliminate manual effort and reduce cognitive stress for students selecting schedules.]],
+
+  [Schedule Customization],
+  [The idea of students can specify what to choose in days and opinion for the dead hours of class.],
+
+  [User Preference Controls],
+  [The fact that I can choose my preferences for what I can have in my schedules.],
+
+  [Institutional Model Alignment],
+  [iACADEMY style scheduling system - schedule preference customization options (such as preferred days and break/gap hours), aligning the system with modern flexible institutional scheduling models.],
+
+  [UI & System Performance],
+  [Very usable, great UI, eye-catching and well optimized website.],
+
+  table.cell(colspan: 2, fill: rgb("e8eef5"))[
+    *Question 7: What issues, bugs, or improvements did you observe while using the prototype?*
+  ],
+
+  [Navigation & UI Clarity],
+  [Difficult to navigate. Less explanation on what each button does.],
+
+  [Onboarding & Learning Curve],
+  ["More on quality of life since using the website for the first time without a guide feels like being shoved into the cockpit of a plane." \
+    #text(
+      style: "italic",
+    )[(Indicates an initial learning curve for first-time users due to a lack of tooltips or onboarding guidance, making complex administrative actions feel overwhelming without explicit instructions.)]],
+
+  [Mobile Viewport Responsiveness],
+  ["As someone who uses mobile majority of the time, the only issue as of the version that was given during the time of this survey is that some assets clip; making the program slightly hard to see in mobile view. Though, taking consideration of the researchers behind this survey's limitation, this is just a comment to consider but not to be heavily prioritized as of now. Pointing this information out since some students who enrolled in a new semester don't always have a computer accessible to them at all times." \
+    #text(
+      style: "italic",
+    )[(Identifies minor visual clipping issues on mobile screen viewports, highlighting the need for mobile UI responsiveness for students who access the system via smartphones.)]],
+
+  [Admin Dashboard Controls],
+  [In the admin account, after you assign the subjects, you should remove buttons.],
+
+  [Feature Enhancement],
+  ["Overview of related iACADEMY events with relation to my course would be a big improvement but it is good as it is." \
+    #text(
+      style: "italic",
+    )[(Suggests specific quality-of-life feature enhancements, such as adding explicit subject removal/unassign actions in the administrator dashboard and integrating course-related event displays.)]],
+
+  [Overall Prototype Stability],
+  [For me there is no issue about the prototype and it's already good as it is.],
+)
+
+The qualitative feedback indicates that improving initial user onboarding and mobile viewport responsiveness should be the primary focus for future iterations of Kairos. While the core scheduling engine, preference customization, and overall web design were praised for their speed and visual appeal, first-time users noted a steep learning curve due to a lack of interactive guides or button tooltips when navigating complex scheduling controls. Additionally, minor asset clipping was reported on mobile screens, emphasizing the need for mobile UI refinements for students accessing the platform via smartphones. Feature requests such as adding explicit subject removal buttons on the admin dashboard and integrating course-related campus events represent practical quality-of-life additions for future updates. Overall, the core automated timetabling features and desktop experience were exceptionally well received, with feedback focusing mainly on onboarding guidance and minor mobile UI polish.
+
+== Summary of Feedback
+
+Overall, the quantitative and qualitative results indicate that Kairos performs well in its desktop experience, constraint satisfaction, and automated scheduling functionality, while identifying onboarding support and mobile responsiveness as the main priorities for improvement. Although the researchers received high ratings for system efficiency, interface usability, and constraint satisfaction, some feedback highlights specific issues such as mobile asset clipping, a lack of button tooltips, and initial navigation learning curves, which will be addressed alongside planned quality-of-life features like admin subject removal controls and course-related event displays.
+
+
+// =============================================================================
+// CHAPTER 5: RECOMMENDATIONS
+// =============================================================================
+
+#pagebreak()
+
+= CHAPTER 5: Recommendations
+
+The evaluation results in Chapter IV shows the platform's core functions such as the Timetable Generator, User Interface, Manual Override, Generation speed, and overall efficiency and utility performed well, with respondents concluding that the system performed well within expectations. However, the survey responses also showed addressable weaknesses within the application that would serve as a guide for the next development phase. Focusing on the consistency of the application system performance and responsiveness, improvement on user interface and mobile experience, and further debugging.
+
+An urgent improvement that is needed for this application is the mobile user experience, and an improvement on the navigation of the application itself. The qualitative data showed that there are problems with quality of life, the users seem to have a difficult time navigating as assets within the application are unclear. Mobile view seemed to be hard to navigate as well as there is UI overlapping, making it difficult to navigate. The development team should prioritize improving the user experience, to ensure overlapping does not occur, and provide a better experience for mobile users for accessibility. A tutorial would also be helpful to users to better understand how the application works. A short walkthrough will better provide an explanation to the application's inner workings and better improve the user experience. Other features like overview of iACADEMY events and such could be added later on, as the functionality, responsiveness, and efficiency of the generation and user experience is the main focus of this design.
+
+Altogether, these recommendations does not conclude that Kairos's logic or architecture is flawed, but refinements and fixes could be added later on. Addressing the user experience, mobile experience, debugging, and a tutorial to improve the user experience, would allow the researchers to improve the product, and fix the problems brought up by the testers.
 
 
 // =============================================================================
