@@ -4,6 +4,7 @@ import csv
 from datetime import date
 from sqlalchemy.orm import Session
 from kairos.database import engine, SessionLocal
+from typing import Optional
 from kairos.auth import hash_password
 from kairos.models import (
     Base,
