@@ -591,12 +591,12 @@ export function Preferences() {
             </Card>
           </div>
           <DialogContent title="Student List">
-            <div className="max-h-[60vh] overflow-y-auto space-y-2 mt-4">
+            <div className="kairos-scroll max-h-[60vh] overflow-y-auto overflow-x-hidden space-y-2 mt-4 min-w-0">
               {sectionStudents.length > 0 ? (
                 sectionStudents.map((student) => (
                   <div key={student.id} className="kairos-offscreen-row">
                     <div
-                      className={`flex justify-between items-center p-3 rounded cursor-pointer transition-colors ${
+                      className={`flex justify-between items-center gap-3 p-3 rounded cursor-pointer transition-colors ${
                         student.preferencesFilled
                           ? "bg-neutral-50 dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                           : "bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-900/30 hover:bg-red-100 dark:hover:bg-red-900/20"
@@ -607,11 +607,11 @@ export function Preferences() {
                         )
                       }
                     >
-                      <div>
-                        <div className="font-medium text-sm">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-sm truncate">
                           {student.name}
                         </div>
-                        <div className="text-xs text-neutral-500">
+                        <div className="text-xs text-neutral-500 truncate">
                           {student.email}
                         </div>
                       </div>

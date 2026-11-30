@@ -321,12 +321,12 @@ export function Sections() {
                 onClick={() => setSelectedSectionId(section.id)}
               >
                 <div className="flex justify-between items-center gap-2">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">
                         {section.name}
                       </h3>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#1E2E4A] shrink-0">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#1E2E4A] whitespace-nowrap shrink-0">
                         {memberCount}
                       </span>
                     </div>
@@ -396,12 +396,12 @@ export function Sections() {
         <div className="w-full lg:w-2/3 min-w-0 flex flex-col">
           {activeSection ? (
             <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
-              <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-                <div>
-                  <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+                <div className="min-w-0 flex-1">
+                  <CardTitle className="text-slate-900 dark:text-slate-100 text-lg truncate">
                     {activeSection.name} Enrolled Students
                   </CardTitle>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                     {sectionStudents.length} Students Enrolled in this Cohort
                     Section
                   </p>
@@ -410,7 +410,7 @@ export function Sections() {
                   variant="primary"
                   size="sm"
                   onClick={openAddStudent}
-                  className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5"
+                  className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5 shrink-0 self-start sm:self-auto"
                 >
                   <Plus size={15} /> Add Student
                 </Button>
@@ -442,11 +442,11 @@ export function Sections() {
                           </td>
                           <td className="px-4 py-3">
                             {student.preferencesFilled ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400">
+                              <span className="inline-flex items-center whitespace-nowrap gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400">
                                 <UserCheck size={12} /> Submitted
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-400">
+                              <span className="inline-flex items-center whitespace-nowrap gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-400">
                                 <UserX size={12} /> Pending
                               </span>
                             )}

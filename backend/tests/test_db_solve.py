@@ -171,3 +171,94 @@ class TestDBOrchestatedSolving:
 
         # 6. Cleanup
         client.delete(f"/api/solvers/{solver_id}")
+
+    def test_db_preflight_reports_all_readable_solvability_conflicts(
+        self, client, db_session
+    ):
+        """
+        DB-backed solver initialization should collect and format ALL unary
+        conflicts with cohort/subject codes instead of stopping on opaque C++ IDs.
+        """
+        lec_mod = Modality(label="Lecture-Preflight")
+        gym_mod = Modality(label="Gym-Preflight")
+        db_session.add_all([lec_mod, gym_mod])
+        db_session.flush()
+
+        term = Term(
+            name="2026-Preflight",
+            start_date=date(2026, 9, 1),
+            end_date=date(2026, 12, 15),
+        )
+        db_session.add(term)
+        db_session.flush()
+
+        ts = Timeslot(
+            day_of_week=0, slot_index=0, start_time="08:00 AM", end_time="11:00 AM"
+        )
+        db_session.add(ts)
+        db_session.flush()
+
+        # Lecture room exists, but NO Gym-Preflight room exists.
+        db_session.add(Room(code="R-PRE1", modality_id=lec_mod.id))
+
+        # Subject 1: missing Gym-Preflight room (has instructor).
+        s_gym = Subject(
+            code="PFIT-GYM",
+            description="Basketball Gym",
+            units=2,
+            modality_id=gym_mod.id,
+        )
+        # Subject 2: has Lecture room, missing qualified instructor.
+        s_no_inst = Subject(
+            code="CS-NOINST",
+            description="Orphan Course",
+            units=3,
+            modality_id=lec_mod.id,
+        )
+        db_session.add_all([s_gym, s_no_inst])
+        db_session.flush()
+
+        inst = Instructor(
+            first_name="Pre",
+            last_name="Flight",
+            employment_type=EmploymentType.FULL_TIME,
+            max_units=12,
+            email="preflight.inst@test.edu",
+        )
+        db_session.add(inst)
+        db_session.flush()
+        db_session.add(
+            InstructorSubjectAssignment(instructor_id=inst.id, subject_id=s_gym.id)
+        )
+
+        coh1 = Cohort(code="BSCS-PF1")
+        coh2 = Cohort(code="BSIT-PF2")
+        db_session.add_all([coh1, coh2])
+        db_session.flush()
+
+        db_session.add_all(
+            [
+                CohortSubjectEnrollment(
+                    cohort_id=coh1.id, subject_id=s_gym.id, term_id=term.id
+                ),
+                CohortSubjectEnrollment(
+                    cohort_id=coh2.id, subject_id=s_no_inst.id, term_id=term.id
+                ),
+            ]
+        )
+        db_session.commit()
+
+        res = client.post(
+            "/api/solvers",
+            json={"term_id": str(term.id), "config": {"max_generations": 20}},
+        )
+        assert res.status_code == 400
+        detail = res.json()["detail"]
+        assert detail["error_type"] == "SolvabilityConflictError"
+        assert len(detail["conflicts"]) == 2
+        assert "BSCS-PF1" in detail["message"]
+        assert "PFIT-GYM" in detail["message"]
+        assert "no rooms configured with modality 'Gym-Preflight'" in detail["message"]
+        assert "BSIT-PF2" in detail["message"]
+        assert "CS-NOINST" in detail["message"]
+        assert "no qualified instructors assigned" in detail["message"]

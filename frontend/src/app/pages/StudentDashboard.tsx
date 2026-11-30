@@ -560,20 +560,25 @@ export function StudentDashboard() {
                 {studentSubjects.map((sub) => (
                   <div
                     key={sub.id}
-                    className="flex items-center p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
+                    className="flex items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
                   >
                     <div className="flex-1 min-w-0">
-                      <div className="font-semibold flex flex-wrap items-center gap-2 text-slate-900 dark:text-slate-100">
-                        {sub.code}
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300">
+                      <div className="font-semibold flex items-center gap-2 min-w-0 text-slate-900 dark:text-slate-100">
+                        <span className="shrink-0 whitespace-nowrap">
+                          {sub.code}
+                        </span>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap">
                           {sub.category}
                         </span>
                       </div>
-                      <div className="text-sm text-slate-500 dark:text-slate-400 mt-1 truncate">
+                      <div
+                        className="text-sm text-slate-500 dark:text-slate-400 mt-1 truncate"
+                        title={sub.name}
+                      >
                         {sub.name}
                       </div>
                     </div>
-                    <div className="text-xs font-bold bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] px-3 py-1 rounded-lg shadow-xs shrink-0">
+                    <div className="text-xs font-bold bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] px-3 py-1 rounded-lg shadow-xs shrink-0 whitespace-nowrap">
                       {sub.units} Units
                     </div>
                   </div>

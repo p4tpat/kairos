@@ -102,7 +102,7 @@ def remake_iacademy_database(
                 db.flush()
             modality_by_label[label] = mod
 
-        # 4. Insert all 30 iACADEMY campus rooms
+        # 4. Insert all canonical iACADEMY campus rooms
         inserted_rooms = []
         for room_spec in IACADEMY_ROOMS:
             mod = modality_by_label[room_spec.modality]

@@ -30,7 +30,7 @@ MODALITIES: List[str] = [
 # - Unlabelled floors 6/7/8 rooms -> Lecture
 # - Whole 10th floor (1002-1013), MPSD Lab 1/2, split Sound Labs (615-617), and 7thPhoto Room -> Laboratory
 # - 7th Fash 1 & 2 -> Fashion Studio (dedicated modality)
-# - LP-PE1 -> PE Classroom (distinct from Gym)
+# - LP-PE1 -> PE Classroom; Gymnasium (Lower Penthouse) -> Gym
 IACADEMY_ROOMS: List[RoomSpec] = [
     RoomSpec("Room 601", "Lecture"),
     RoomSpec("Room 602", "Lecture"),
@@ -64,6 +64,7 @@ IACADEMY_ROOMS: List[RoomSpec] = [
     RoomSpec("7th Fash 1", "Fashion Studio"),
     RoomSpec("7th Fash 2", "Fashion Studio"),
     RoomSpec("LP-PE1", "PE Classroom"),
+    RoomSpec("Gymnasium (Lower Penthouse)", "Gym"),
 ]
 
 # Canonical deduplicated iACADEMY course list (160 unique courses):

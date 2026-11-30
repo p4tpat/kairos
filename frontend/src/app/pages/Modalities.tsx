@@ -78,20 +78,23 @@ export function Modalities() {
           {modalities.map((mod) => (
             <Card key={mod.id} className="rounded-2xl p-5 shadow-sm">
               <div className="flex justify-between items-start gap-3">
-                <div className="flex items-start gap-3 min-w-0">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
                   <div className="p-2.5 bg-blue-50 dark:bg-[#0B1220] border border-blue-100 dark:border-[#1E2E4A] text-[#155DFC] dark:text-[#38BDF8] rounded-xl shrink-0">
                     <Layers size={20} />
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 truncate">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h3
+                        className="font-bold text-base text-slate-900 dark:text-slate-100 truncate min-w-0 flex-1"
+                        title={mod.name}
+                      >
                         {mod.name}
                       </h3>
-                      <span className="px-2 py-0.5 text-xs font-extrabold bg-blue-50 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] rounded-md border border-blue-200/70 dark:border-blue-800/40">
+                      <span className="shrink-0 whitespace-nowrap px-2 py-0.5 text-xs font-extrabold bg-blue-50 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] rounded-md border border-blue-200/70 dark:border-blue-800/40">
                         {mod.code}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 text-pretty">
                       {mod.description || "No description provided."}
                     </p>
                   </div>

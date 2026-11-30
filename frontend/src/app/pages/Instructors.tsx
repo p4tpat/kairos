@@ -279,7 +279,8 @@ export function InstructorsList() {
         if (
           sq &&
           !s.name.toLowerCase().includes(sq) &&
-          !s.code.toLowerCase().includes(sq)
+          !s.code.toLowerCase().includes(sq) &&
+          !(s.modalityLabel || "").toLowerCase().includes(sq)
         ) {
           continue;
         }
@@ -289,6 +290,8 @@ export function InstructorsList() {
         unassigned.push(s);
       }
     }
+    assigned.sort((a, b) => a.code.localeCompare(b.code));
+    unassigned.sort((a, b) => a.code.localeCompare(b.code));
     return { instructorSubjects: assigned, unassignedSubjects: unassigned };
   }, [activeInstructor, subjects, deferredSubjectSearch, subjectFilter]);
 
@@ -378,13 +381,16 @@ export function InstructorsList() {
                 onClick={() => setSelectedInstructorId(fac.id)}
               >
                 <div className="flex justify-between items-center gap-2">
-                  <div className="min-w-0">
-                    <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">
+                  <div className="min-w-0 flex-1">
+                    <h3
+                      className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate"
+                      title={fac.name}
+                    >
                       {fac.name}
                     </h3>
                     <div className="flex gap-1.5 flex-wrap mt-1.5">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        className={`inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           fac.type === "Full-time"
                             ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/30"
                             : "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-400 border border-amber-300 dark:border-amber-500/30"
@@ -392,7 +398,7 @@ export function InstructorsList() {
                       >
                         {fac.type}
                       </span>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                      <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                         {isPerTermMode
                           ? `${blockedCount} blocked`
                           : `${fac.subjectIds.length} subj`}
@@ -464,12 +470,12 @@ export function InstructorsList() {
               {!isPerTermMode ? (
                 /* STAGE 1: MASTER QUALIFIED SUBJECTS ASSIGNMENT CARD */
                 <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
-                  <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-                    <div>
-                      <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
+                  <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="text-slate-900 dark:text-slate-100 text-lg truncate">
                         {activeInstructor.name}'s Qualified Subjects
                       </CardTitle>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                         {activeInstructor.email} • {activeInstructor.type} (
                         {activeInstructor.category})
                       </p>
@@ -482,24 +488,24 @@ export function InstructorsList() {
                         <Button
                           variant="primary"
                           size="sm"
-                          className="bg-[#155DFC] hover:bg-blue-600 text-white text-xs gap-1.5"
+                          className="bg-[#155DFC] hover:bg-blue-600 text-white text-xs gap-1.5 shrink-0 self-start sm:self-auto"
                         >
                           <Plus size={15} /> Assign Subject
                         </Button>
                       </DialogTrigger>
                       <DialogContent
                         title={`Assign Subject to ${activeInstructor.name}`}
-                        className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] max-w-lg"
+                        className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] max-w-xl"
                       >
-                        <div className="space-y-4 pt-2">
-                          <div className="flex items-center gap-2">
-                            <div className="relative flex-1">
+                        <div className="space-y-4 pt-2 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="relative flex-1 min-w-0">
                               <Search
                                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                                 size={14}
                               />
                               <Input
-                                placeholder="Search subject..."
+                                placeholder="Search by code, name, or modality..."
                                 className="pl-9 text-xs"
                                 value={subjectSearch}
                                 onChange={(e) =>
@@ -508,7 +514,7 @@ export function InstructorsList() {
                               />
                             </div>
                             <select
-                              className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
+                              className="h-10 shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
                               value={subjectFilter}
                               onChange={(e) => setSubjectFilter(e.target.value)}
                             >
@@ -519,7 +525,7 @@ export function InstructorsList() {
                               </option>
                             </select>
                           </div>
-                          <div className="max-h-64 overflow-y-auto space-y-2 border border-slate-200 dark:border-[#1E2E4A] rounded-xl p-2 bg-slate-50 dark:bg-[#0B1220]">
+                          <div className="kairos-scroll max-h-72 overflow-y-auto overflow-x-hidden space-y-2 border border-slate-200 dark:border-[#1E2E4A] rounded-xl p-2 bg-slate-50 dark:bg-[#0B1220]">
                             {unassignedSubjects.length === 0 ? (
                               <div className="p-4 text-center text-xs text-slate-400">
                                 No unassigned subjects found.
@@ -528,21 +534,30 @@ export function InstructorsList() {
                               unassignedSubjects.map((sub) => (
                                 <div
                                   key={sub.id}
-                                  className="kairos-offscreen-row flex items-center justify-between gap-2 p-2.5 rounded-lg bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] hover:border-[#155DFC]"
+                                  className="kairos-offscreen-row flex items-center justify-between gap-3 p-2.5 rounded-lg bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] hover:border-[#155DFC]"
                                 >
-                                  <div className="min-w-0">
-                                    <div className="font-bold text-xs text-slate-900 dark:text-slate-100 truncate">
+                                  <div className="min-w-0 flex-1">
+                                    <div
+                                      className="font-bold text-xs text-slate-900 dark:text-slate-100 truncate"
+                                      title={`${sub.code} - ${sub.name}`}
+                                    >
                                       {sub.code} - {sub.name}
                                     </div>
-                                    <div className="text-[10px] text-slate-500">
-                                      {sub.modalityLabel || sub.category} • {sub.units} Units
+                                    <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5 min-w-0">
+                                      <span className="truncate min-w-0">
+                                        {sub.modalityLabel || sub.category}
+                                      </span>
+                                      <span className="shrink-0 whitespace-nowrap">
+                                        • {sub.units}{" "}
+                                        {sub.units === 1 ? "Unit" : "Units"}
+                                      </span>
                                     </div>
                                   </div>
                                   <Button
                                     size="sm"
                                     variant="outline"
                                     onClick={() => handleAssignSubject(sub.id)}
-                                    className="text-xs h-7 px-2.5"
+                                    className="text-xs h-7 px-2.5 shrink-0"
                                   >
                                     Assign
                                   </Button>
@@ -559,17 +574,25 @@ export function InstructorsList() {
                       {instructorSubjects.map((sub) => (
                         <div
                           key={sub.id}
-                          className="kairos-offscreen-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
+                          className="kairos-offscreen-row flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
                         >
-                          <div>
-                            <div className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                              {sub.code}
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0">
+                              <span className="shrink-0 whitespace-nowrap">
+                                {sub.code}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap">
                                 {sub.modalityLabel || sub.category}
                               </span>
                             </div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                              {sub.name} • {sub.units} Units
+                            <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 min-w-0">
+                              <span className="truncate min-w-0" title={sub.name}>
+                                {sub.name}
+                              </span>
+                              <span className="shrink-0 whitespace-nowrap">
+                                • {sub.units}{" "}
+                                {sub.units === 1 ? "Unit" : "Units"}
+                              </span>
                             </div>
                           </div>
                           <Button
@@ -581,7 +604,7 @@ export function InstructorsList() {
                                 sub.id,
                               )
                             }
-                            className="text-xs h-7 px-2.5 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/40 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                            className="text-xs h-7 px-2.5 shrink-0 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/40 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                             title="Remove subject qualification"
                           >
                             Remove
@@ -605,14 +628,14 @@ export function InstructorsList() {
               ) : (
                 /* STAGE 2: PER-TERM INSTRUCTOR AVAILABILITY MATRIX */
                 <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
-                  <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <CardTitle className="text-slate-900 dark:text-slate-100 text-base">
+                  <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CardTitle className="text-slate-900 dark:text-slate-100 text-base text-balance">
                           {activeInstructor.name}'s Term Availability Matrix (
                           {termName})
                         </CardTitle>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800/50">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800/50 whitespace-nowrap shrink-0">
                           Term Overrides
                         </span>
                       </div>
@@ -622,7 +645,7 @@ export function InstructorsList() {
                         default.
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-xs shrink-0 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-medium text-[11px]">
                         <Check size={12} /> Available (Default)
                       </span>

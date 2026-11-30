@@ -22,7 +22,7 @@ export const Button = forwardRef<
     <button
       ref={ref}
       className={cn(
-        "inline-flex cursor-pointer items-center justify-center rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DFC] focus-visible:ring-offset-1 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DFC] focus-visible:ring-offset-1 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
         {
           "bg-[#155DFC] text-white hover:bg-blue-600 shadow-sm":
             variant === "primary",
@@ -121,12 +121,12 @@ export function DialogContent({
       <RadixDialog.Content
         style={{ contain: "layout style paint" }}
         className={cn(
-          "fixed left-[50%] top-[50%] z-50 grid max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl will-change-[transform,opacity] duration-150 dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-100 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+          "fixed left-[50%] top-[50%] z-50 grid grid-cols-[minmax(0,1fr)] max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 overflow-x-hidden overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl will-change-[transform,opacity] duration-150 dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-100 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           className,
         )}
       >
-        <div className="flex flex-col space-y-1.5 pr-7 text-left">
-          <RadixDialog.Title className="text-lg font-semibold leading-snug tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="flex flex-col space-y-1.5 pr-7 text-left min-w-0">
+          <RadixDialog.Title className="text-lg font-semibold leading-snug tracking-tight text-slate-900 dark:text-slate-100 break-words">
             {title}
           </RadixDialog.Title>
           {description ? (
@@ -267,7 +267,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+        "inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
         {
           "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300":
             variant === "primary",
@@ -286,3 +286,8 @@ export function Badge({
     </span>
   );
 }
+
+export {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from "./ui/searchable-select";

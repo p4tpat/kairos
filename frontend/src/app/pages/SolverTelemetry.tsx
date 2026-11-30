@@ -221,7 +221,7 @@ export function SolverTelemetry() {
       setSolverStatus("failed");
       const msg = err?.message || "Failed to initialize C++ solver run.";
       setErrorMessage(msg);
-      toast.error(msg);
+      toast.error(msg.split("\n")[0]);
     }
   };
 
@@ -487,7 +487,7 @@ export function SolverTelemetry() {
       </Card>
 
       {errorMessage && (
-        <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-semibold">
+        <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-semibold whitespace-pre-line leading-relaxed">
           {errorMessage}
         </div>
       )}

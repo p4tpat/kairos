@@ -320,7 +320,7 @@ export function Rooms() {
                       onClick={() => setSelectedRoomId(room.id)}
                     >
                       <div className="flex justify-between items-center gap-2">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <div
                             className={`p-2 rounded-lg shrink-0 ${
                               isSelected
@@ -330,16 +330,19 @@ export function Rooms() {
                           >
                             <MapPin size={18} />
                           </div>
-                          <div className="min-w-0">
-                            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">
+                          <div className="min-w-0 flex-1">
+                            <h3
+                              className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate"
+                              title={room.name}
+                            >
                               {room.name}
                             </h3>
                             <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                              <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                                 {room.modalityLabel || room.type}
                               </span>
                               <span
-                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                className={`inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                                   blockedCount > 0
                                     ? "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
                                     : "bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400"
@@ -373,21 +376,21 @@ export function Rooms() {
               {selectedRoom ? (
                 <Card className="flex-1 flex flex-col shadow-md rounded-2xl overflow-hidden">
                   <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
+                        <CardTitle className="text-slate-900 dark:text-slate-100 text-lg text-balance">
                           {selectedRoom.name} Blocked Slots ({termName})
                         </CardTitle>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800/50">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-800/50 whitespace-nowrap shrink-0">
                           Term Overrides
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                         Click timeslots to mark maintenance blackouts for{" "}
                         {selectedRoom.name} in {termName}.
                       </p>
                     </div>
-                    <div className="flex items-center gap-2 text-xs shrink-0">
+                    <div className="flex items-center gap-2 text-xs shrink-0 whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-medium text-[11px]">
                         <Check size={12} /> Available
                       </span>
@@ -550,18 +553,21 @@ export function Rooms() {
                 {filteredRooms.map((room) => (
                 <div
                   key={room.id}
-                  className="kairos-offscreen-row p-5 rounded-2xl border border-slate-200/80 dark:border-[#1E2E4A] bg-slate-50 dark:bg-[#0B1220] flex items-center justify-between hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
+                  className="kairos-offscreen-row p-5 rounded-2xl border border-slate-200/80 dark:border-[#1E2E4A] bg-slate-50 dark:bg-[#0B1220] flex items-center justify-between gap-3 hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
                     <div className="p-3 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold shrink-0">
                       <MapPin size={22} />
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base truncate">
+                    <div className="min-w-0 flex-1">
+                      <h3
+                        className="font-bold text-slate-900 dark:text-slate-100 text-base truncate"
+                        title={room.name}
+                      >
                         {room.name}
                       </h3>
                       <div className="flex items-center gap-2 mt-1 flex-wrap">
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300">
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300 whitespace-nowrap shrink-0">
                           {room.modalityLabel || room.type}
                         </span>
                       </div>
@@ -572,7 +578,7 @@ export function Rooms() {
                     <DropdownMenu.Trigger asChild>
                       <button
                         onClick={(e) => e.stopPropagation()}
-                        className="p-2 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#1E2E4A] focus:outline-none transition-colors"
+                        className="p-2 shrink-0 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#1E2E4A] focus:outline-none transition-colors"
                       >
                         <MoreVertical size={16} />
                       </button>

@@ -527,6 +527,147 @@ def build_schedule_request_from_db(
     return req_schema, mappings
 
 
+def find_db_solvability_conflicts(
+    db: Session,
+    req_schema: ScheduleRequestSchema,
+    mappings: dict,
+) -> list[dict]:
+    """Identify all unsolvable events with readable section, subject, and root causes."""
+    if not req_schema.events:
+        return [
+            {
+                "event_id": None,
+                "cohort": "All Sections",
+                "subject_code": "",
+                "subject_name": "",
+                "modality": "",
+                "reason": "No enrolled cohort subject events found for this term.",
+            }
+        ]
+
+    if not req_schema.timeslots:
+        return [
+            {
+                "event_id": None,
+                "cohort": "Institution",
+                "subject_code": "",
+                "subject_name": "",
+                "modality": "",
+                "reason": "No timeslots are configured in the database.",
+            }
+        ]
+
+    subj_uuid_map = mappings["subject_int_to_uuid"]
+    coh_uuid_map = mappings["cohort_int_to_uuid"]
+    inst_uuid_map = mappings["instructor_int_to_uuid"]
+
+    subjects_by_id = {s.id: s for s in db.query(Subject).all()}
+    cohorts_by_id = {c.id: c for c in db.query(Cohort).all()}
+    modalities_by_id = {m.id: m for m in db.query(Modality).all()}
+    instructors_by_id = {f.id: f for f in db.query(Instructor).all()}
+
+    rooms_by_modality: dict[int, list] = defaultdict(list)
+    room_avail_sets: dict[int, set[int]] = {}
+    for room in req_schema.rooms:
+        rooms_by_modality[room.modality_id].append(room)
+        room_avail_sets[room.id] = set(room.availabilities)
+
+    insts_by_subject: dict[int, list] = defaultdict(list)
+    for inst in req_schema.instructors:
+        for sid in inst.subjects:
+            insts_by_subject[sid].append(inst)
+
+    conflicts: list[dict] = []
+    for ev in req_schema.events:
+        if ev.is_pinned:
+            continue
+
+        subj_obj = subjects_by_id.get(subj_uuid_map.get(ev.subject_id))
+        coh_obj = cohorts_by_id.get(coh_uuid_map.get(ev.cohort_id))
+        mod_obj = (
+            modalities_by_id.get(subj_obj.modality_id) if subj_obj else None
+        )
+        subj_code = subj_obj.code if subj_obj else f"Subject {ev.subject_id}"
+        subj_name = subj_obj.description if subj_obj else ""
+        cohort_code = coh_obj.code if coh_obj else f"Cohort {ev.cohort_id}"
+        modality_label = mod_obj.label if mod_obj else "Unknown"
+
+        mod_int = req_schema.subject_modalities.get(ev.subject_id)
+        qual_insts = insts_by_subject.get(ev.subject_id, [])
+        compat_rooms = (
+            rooms_by_modality.get(mod_int, []) if mod_int is not None else []
+        )
+
+        has_viable_combo = any(
+            tid in room_avail_sets[r.id]
+            for inst in qual_insts
+            for tid in inst.availabilities
+            for r in compat_rooms
+        )
+        if has_viable_combo:
+            continue
+
+        reasons: list[str] = []
+        if not qual_insts:
+            reasons.append("no qualified instructors assigned")
+        elif not any(inst.availabilities for inst in qual_insts):
+            inst_names = ", ".join(
+                f"{instructors_by_id[inst_uuid_map[i.id]].first_name} "
+                f"{instructors_by_id[inst_uuid_map[i.id]].last_name}"
+                for i in qual_insts[:3]
+                if inst_uuid_map.get(i.id) in instructors_by_id
+            )
+            reasons.append(
+                f"all qualified instructors ({inst_names or len(qual_insts)}) have 0 open timeslots"
+            )
+
+        if not compat_rooms:
+            reasons.append(f"no rooms configured with modality '{modality_label}'")
+        elif not any(room_avail_sets[r.id] for r in compat_rooms):
+            reasons.append(
+                f"all rooms for modality '{modality_label}' have 0 open timeslots"
+            )
+
+        if not reasons:
+            reasons.append(
+                f"qualified instructors and '{modality_label}' rooms share no common open timeslot"
+            )
+
+        conflicts.append(
+            {
+                "event_id": ev.event_id,
+                "cohort": cohort_code,
+                "subject_code": subj_code,
+                "subject_name": subj_name,
+                "modality": modality_label,
+                "reason": "; ".join(reasons),
+            }
+        )
+
+    return conflicts
+
+
+def format_solvability_conflicts(conflicts: list[dict], limit: int = 12) -> str:
+    """Format solvability conflicts into a concise, scannable multi-line message."""
+    header = (
+        f"Found {len(conflicts)} solvability conflict"
+        f"{'' if len(conflicts) == 1 else 's'} blocking solver initialization:"
+    )
+    lines = [header]
+    for conflict in conflicts[:limit]:
+        label = (
+            f"{conflict['cohort']} — {conflict['subject_code']}"
+            if conflict["subject_code"]
+            else conflict["cohort"]
+        )
+        if conflict.get("subject_name"):
+            label += f" ({conflict['subject_name']})"
+        lines.append(f"• {label}: {conflict['reason']}")
+    if len(conflicts) > limit:
+        lines.append(f"• ...and {len(conflicts) - limit} more conflict(s).")
+    return "\n".join(lines)
+
+
 def persist_solver_results(db: Session, solver_id: str, best_schedule, meta: dict):
     term_uuid = uuid.UUID(meta["term_id"])
     run_uuid = uuid.UUID(meta["solver_run_id"])
@@ -697,6 +838,22 @@ def create_solver(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Failed to query database for term {payload.term_id}: {str(e)}",
+            )
+
+        conflicts = find_db_solvability_conflicts(db, req_schema, mappings)
+        if conflicts:
+            msg = format_solvability_conflicts(conflicts)
+            run_record.status = "failed"
+            run_record.completed_at = datetime.now(timezone.utc)
+            run_record.result = {"error": msg, "conflicts": conflicts}
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "error_type": "SolvabilityConflictError",
+                    "message": msg,
+                    "conflicts": conflicts,
+                },
             )
 
         try:
