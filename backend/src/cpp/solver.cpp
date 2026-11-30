@@ -65,6 +65,28 @@ static void calculate_hard_penalties_in_place(Timetable &timetable,
     }
   }
 
+  // Check instructor max teaching units overload (hard penalty when max_units > 0)
+  if (!state.instructor_max_units.empty()) {
+    std::unordered_map<uint32_t, uint32_t> instructor_loads;
+    for (const auto &gene : timetable.assignments) {
+      uint32_t ev_units = (gene.event.units > 0) ? gene.event.units : 3;
+      instructor_loads[gene.state.instructor_id] += ev_units;
+    }
+    for (auto &gene : timetable.assignments) {
+      uint32_t iid = gene.state.instructor_id;
+      auto cap_it = state.instructor_max_units.find(iid);
+      if (cap_it != state.instructor_max_units.end() && cap_it->second > 0) {
+        uint32_t load = instructor_loads[iid];
+        if (load > cap_it->second) {
+          double overload_ratio =
+              static_cast<double>(load - cap_it->second) /
+              static_cast<double>(cap_it->second);
+          gene.hard_penalty += 1.0 + overload_ratio;
+        }
+      }
+    }
+  }
+
   for (const auto &gene : timetable.assignments) {
     timetable.hard_total += gene.hard_penalty;
   }
@@ -198,8 +220,8 @@ static void calculate_unified_energy(
     const std::unordered_map<InstructorId, SchedulePreferences>
         &instructor_preferences,
     const std::unordered_map<CohortId, SchedulePreferences> &cohort_preferences,
-    const SolverState &state) {
-  // 1. Compute hard overlap penalties
+    const SolverState &state, const SolverConfig &config) {
+  // 1. Compute hard overlap & max-unit overload penalties
   calculate_hard_penalties_in_place(timetable, state);
 
   // 2. Reset soft totals
@@ -212,13 +234,15 @@ static void calculate_unified_energy(
     uint32_t active_count[7] = {};
     uint32_t min_active[7] = {99, 99, 99, 99, 99, 99, 99};
     uint32_t max_active[7] = {0, 0, 0, 0, 0, 0, 0};
+    std::vector<std::pair<uint32_t, uint32_t>> day_room_slots[7];
   };
   std::unordered_map<uint32_t, CohortGrid> cohort_grids;
+  std::unordered_map<uint32_t, uint32_t> inst_loads;
 
   for (auto &gene : timetable.assignments) {
     gene.soft_penalty = 0.0;
 
-    // Populate cohort grid for gap calculation
+    // Populate cohort grid for gap & room stability calculation
     uint32_t coh_val = gene.event.cohort_id;
     uint32_t timeslot = gene.state.timeslot_id;
 
@@ -236,20 +260,33 @@ static void calculate_unified_energy(
           cohort_grids[coh_val].max_active[day] = slot;
         }
       }
+      if (config.room_stability_weight > 0.0) {
+        cohort_grids[coh_val].day_room_slots[day].emplace_back(
+            slot, static_cast<uint32_t>(gene.state.room_id));
+      }
+    }
+
+    if (config.instructor_workload_balance_weight > 0.0) {
+      uint32_t ev_units = (gene.event.units > 0) ? gene.event.units : 3;
+      inst_loads[gene.state.instructor_id] += ev_units;
     }
 
     // Instructor soft preferences
     auto ins_it = instructor_preferences.find(gene.state.instructor_id);
     if (ins_it != instructor_preferences.end()) {
-      gene.soft_penalty += calculate_soft_preference_penalty(
-          gene, ins_it->second, state.timeslots_map);
+      gene.soft_penalty +=
+          calculate_soft_preference_penalty(gene, ins_it->second,
+                                            state.timeslots_map) *
+          config.instructor_preference_weight;
     }
 
-    // Cohort/Cohort soft preferences
+    // Cohort soft preferences
     auto coh_it = cohort_preferences.find(gene.event.cohort_id);
     if (coh_it != cohort_preferences.end()) {
-      gene.soft_penalty += calculate_soft_preference_penalty(
-          gene, coh_it->second, state.timeslots_map);
+      gene.soft_penalty +=
+          calculate_soft_preference_penalty(gene, coh_it->second,
+                                            state.timeslots_map) *
+          config.cohort_preference_weight;
     }
 
     // Dynamic aggregated score mapping:
@@ -264,17 +301,32 @@ static void calculate_unified_energy(
     timetable.soft_total += gene.soft_penalty;
   }
 
-  // 4. Evaluate cohort idle gaps from pre-built grids (O(S) not O(S×N))
-  for (const auto &[coh_id, grid] : cohort_grids) {
+  // 4. Evaluate cohort idle gaps and same-day room stability
+  for (auto &[coh_id, grid] : cohort_grids) {
     double gap_counter = 0.0;
+    uint32_t room_switches = 0;
+
     for (int day = 0; day < 7; ++day) {
       if (grid.active_count[day] > 1) {
         gap_counter += (grid.max_active[day] - grid.min_active[day] + 1) -
                        grid.active_count[day];
       }
+      if (config.room_stability_weight > 0.0 &&
+          grid.day_room_slots[day].size() > 1) {
+        auto &vec = grid.day_room_slots[day];
+        std::sort(vec.begin(), vec.end(),
+                  [](const auto &a, const auto &b) {
+                    return a.first < b.first;
+                  });
+        for (size_t idx = 1; idx < vec.size(); ++idx) {
+          if (vec[idx].second != vec[idx - 1].second) {
+            room_switches++;
+          }
+        }
+      }
     }
 
-    // Scale gap penalty by cohort's preference coefficients
+    // Scale gap penalty by cohort's preference coefficients * global weight
     double gap_scale = 1.0;
     auto coh_it = cohort_preferences.find(CohortId(coh_id));
     if (coh_it != cohort_preferences.end()) {
@@ -282,10 +334,40 @@ static void calculate_unified_energy(
           coh_it->second.gap_weight * coh_it->second.gap_minimization_desire;
     }
 
-    timetable.soft_total += gap_counter * gap_scale;
+    timetable.soft_total +=
+        gap_counter * gap_scale * config.cohort_gap_weight;
+    if (room_switches > 0) {
+      timetable.soft_total +=
+          static_cast<double>(room_switches) * config.room_stability_weight;
+    }
   }
 
-  // 5. Unified energy calculation
+  // 5. Evaluate instructor workload balance (std deviation of unit loads)
+  if (config.instructor_workload_balance_weight > 0.0 &&
+      state.instructor_max_units.size() > 1) {
+    double total_units = 0.0;
+    for (const auto &[iid, _cap] : state.instructor_max_units) {
+      auto it = inst_loads.find(iid);
+      if (it != inst_loads.end()) {
+        total_units += static_cast<double>(it->second);
+      }
+    }
+    double n_inst = static_cast<double>(state.instructor_max_units.size());
+    double mean = total_units / n_inst;
+    double sq_diff_sum = 0.0;
+    for (const auto &[iid, _cap] : state.instructor_max_units) {
+      auto it = inst_loads.find(iid);
+      double load =
+          (it != inst_loads.end()) ? static_cast<double>(it->second) : 0.0;
+      double diff = load - mean;
+      sq_diff_sum += diff * diff;
+    }
+    double std_dev = std::sqrt(sq_diff_sum / n_inst);
+    timetable.soft_total +=
+        std_dev * config.instructor_workload_balance_weight;
+  }
+
+  // 6. Unified energy calculation
   timetable.energy =
       (lambda_coefficient * timetable.hard_total) + timetable.soft_total;
 }
@@ -306,13 +388,47 @@ static void mutate_problematic_genes(
     return;
   }
 
-  // 1. Sort gene indices by penalty descending
-  std::vector<size_t> indices(timetable.assignments.size());
-  std::iota(indices.begin(), indices.end(), 0);
+  // 1. Collect and sort unpinned eligible gene indices by penalty descending
+  std::vector<size_t> indices;
+  indices.reserve(timetable.assignments.size());
+  for (size_t i = 0; i < timetable.assignments.size(); ++i) {
+    if (!timetable.assignments[i].event.is_pinned) {
+      indices.push_back(i);
+    }
+  }
+  if (indices.empty()) {
+    return;
+  }
   std::sort(indices.begin(), indices.end(), [&](size_t a, size_t b) {
     return timetable.assignments[a].aggregate_penalty >
            timetable.assignments[b].aggregate_penalty;
   });
+
+  // SA single-gene neighborhood mode when base_mutation_rate <= 0.0
+  if (base_mutation_rate <= 0.0) {
+    size_t eligible_count = 0;
+    while (eligible_count < indices.size() &&
+           timetable.assignments[indices[eligible_count]].aggregate_penalty >=
+               mutation_threshold) {
+      eligible_count++;
+    }
+    if (eligible_count == 0) {
+      return;
+    }
+    size_t top_pool = std::min<size_t>(4, eligible_count);
+    std::uniform_int_distribution<size_t> pick_dist(0, top_pool - 1);
+    size_t idx = indices[pick_dist(rng)];
+    const auto &gene = timetable.assignments[idx];
+    auto domain_it = global_viable_domains.find(gene.event.event_id);
+    if (domain_it != global_viable_domains.end() &&
+        !domain_it->second.empty()) {
+      std::uniform_int_distribution<size_t> dist(0,
+                                                 domain_it->second.size() - 1);
+      update_timetable_assignment(timetable, idx, domain_it->second[dist(rng)],
+                                  state);
+    }
+    return;
+  }
 
   // 2. Adaptive rate scaling: double the rate if we have hard violations to
   // escape local optima aggressively
@@ -323,14 +439,12 @@ static void mutate_problematic_genes(
 
   size_t k = std::max<size_t>(
       1, static_cast<size_t>(timetable.assignments.size() * adaptive_rate));
+  size_t limit = std::min(k, indices.size());
 
   // 3. Mutate top-k worst assignments that exceed threshold
-  for (size_t i = 0; i < k; ++i) {
+  for (size_t i = 0; i < limit; ++i) {
     size_t idx = indices[i];
     auto &gene = timetable.assignments[idx];
-    if (gene.event.is_pinned) {
-      continue;
-    }
     if (gene.aggregate_penalty < mutation_threshold) {
       break;
     }
@@ -451,6 +565,14 @@ static void repair_conflicts(
   // 1. Calculate initial hard penalties for the child
   calculate_hard_penalties_in_place(child, state);
 
+  std::unordered_map<uint32_t, uint32_t> inst_loads;
+  if (!state.instructor_max_units.empty()) {
+    for (const auto &g : child.assignments) {
+      uint32_t ev_units = (g.event.units > 0) ? g.event.units : 3;
+      inst_loads[g.state.instructor_id] += ev_units;
+    }
+  }
+
   // 2. Iterate and resolve assignments with hard violations
   for (size_t gene_idx = 0; gene_idx < child.assignments.size(); ++gene_idx) {
     auto &gene = child.assignments[gene_idx];
@@ -463,10 +585,12 @@ static void repair_conflicts(
         continue;
       const auto &domain = it_domain->second;
 
-      // Sample up to 5 alternative candidate states randomly from the domain
-      size_t attempts = std::min<size_t>(5, domain.size());
+      // Sample up to 16 alternative candidate states randomly from the domain
+      size_t attempts = std::min<size_t>(16, domain.size());
       std::uniform_int_distribution<size_t> dist(0, domain.size() - 1);
 
+      uint32_t ev_units = (gene.event.units > 0) ? gene.event.units : 3;
+      uint32_t cur_iid = gene.state.instructor_id;
       StateCoord best_state = gene.state;
       double best_penalty = gene.hard_penalty;
 
@@ -501,6 +625,23 @@ static void repair_conflicts(
           }
         }
 
+        // Include instructor max_units overload penalty in candidate cost
+        if (!state.instructor_max_units.empty()) {
+          uint32_t cand_iid = candidate.instructor_id;
+          auto cap_it = state.instructor_max_units.find(cand_iid);
+          if (cap_it != state.instructor_max_units.end() &&
+              cap_it->second > 0) {
+            uint32_t load = inst_loads[cand_iid];
+            if (cand_iid != cur_iid) {
+              load += ev_units;
+            }
+            if (load > cap_it->second) {
+              collisions += 1.0 + static_cast<double>(load - cap_it->second) /
+                                      static_cast<double>(cap_it->second);
+            }
+          }
+        }
+
         if (collisions < best_penalty) {
           best_penalty = collisions;
           best_state = candidate;
@@ -510,6 +651,12 @@ static void repair_conflicts(
       }
 
       if (best_state != gene.state) {
+        if (!state.instructor_max_units.empty()) {
+          if (inst_loads[cur_iid] >= ev_units) {
+            inst_loads[cur_iid] -= ev_units;
+          }
+          inst_loads[best_state.instructor_id] += ev_units;
+        }
         // Incrementally update the timetable assignment state
         update_timetable_assignment(child, gene_idx, best_state, state);
       }
@@ -571,10 +718,14 @@ void SolverState::fail(const std::string &msg) {
 }
 
 void SolverState::init(const SolverInput &input) {
-  // 1. Populate timeslots_map
+  // 1. Populate timeslots_map and instructor unit limits
   timeslots_map.clear();
   for (const auto &t : input.timeslots) {
     timeslots_map[t.id] = t;
+  }
+  instructor_max_units.clear();
+  for (const auto &[iid, inst] : input.instructors) {
+    instructor_max_units[static_cast<uint32_t>(iid)] = inst.max_units;
   }
 
   // 2. Precompute the overlap matrix and neighboring sets
@@ -727,10 +878,12 @@ void Solver::init(const SolverInput &input, const SolverConfig &config) {
       chrom.assignments.push_back(std::move(gene));
     }
 
+    repair_conflicts(chrom, state_.global_viable_domains, state_, rng_);
+
     // Calculate initial energy with starting lambda
     calculate_unified_energy(chrom, config_.lambda_initial,
                              input_.instructor_preferences,
-                             input_.cohort_preferences, state_);
+                             input_.cohort_preferences, state_, config_);
     // Compute initial Zobrist hash
     chrom.zobrist_hash =
         compute_zobrist_hash(chrom, state_.global_viable_domains,
@@ -879,6 +1032,7 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
   const double mut_threshold = config_.mutation_threshold;
   const double mut_rate = config_.mutation_rate;
   const uint32_t sa_iters = config_.sa_micro_iterations;
+  const SolverConfig &cfg = config_;
 
   pool_.parallel_for<size_t>(0, offspring.size(), [&](size_t i) {
     auto &child = offspring[i];
@@ -888,19 +1042,26 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
     repair_conflicts(child, viable_domains, state, rng);
 
     // 4.1 Initial energy evaluation
-    calculate_unified_energy(child, lambda, ins_prefs, coh_prefs, state);
+    calculate_unified_energy(child, lambda, ins_prefs, coh_prefs, state, cfg);
 
-    // 4.2 Targeted Mutation
-    mutate_problematic_genes(child, viable_domains, T, mut_threshold, mut_rate,
-                             state, rng);
+    // 4.2 Targeted Mutation (only shake unconditionally when conflicts remain or SA disabled)
+    if (child.hard_total > 0.0 || sa_iters == 0) {
+      mutate_problematic_genes(child, viable_domains, T, mut_threshold,
+                               mut_rate, state, rng);
+      if (child.hard_total > 0.0) {
+        repair_conflicts(child, viable_domains, state, rng);
+      }
+      calculate_unified_energy(child, lambda, ins_prefs, coh_prefs, state, cfg);
+    }
 
-    // 4.3 Simulated Annealing micro-iterations (Phase 3)
+    // 4.3 Simulated Annealing micro-iterations (Phase 3 single-gene moves)
     for (uint32_t sa_iter = 0; sa_iter < sa_iters; ++sa_iter) {
       Timetable proposed = child;
-      mutate_problematic_genes(proposed, viable_domains, T, 0.0, mut_rate,
-                               state, rng);
+      mutate_problematic_genes(proposed, viable_domains, T, 0.0, 0.0, state,
+                               rng);
 
-      calculate_unified_energy(proposed, lambda, ins_prefs, coh_prefs, state);
+      calculate_unified_energy(proposed, lambda, ins_prefs, coh_prefs, state,
+                               cfg);
 
       if (metropolis_acceptance(child.energy, proposed.energy, T, rng)) {
         child = std::move(proposed);
@@ -912,21 +1073,22 @@ SolverOutput Solver::step_internal(std::vector<Timetable> &&local_pop,
                                               zobrist_table, event_to_idx);
   });
 
-  // 5. Elitism Survivor Selection (using sharing-adjusted energy)
+  // 5. Elitism Survivor Selection (always preserve lowest RAW energy parent)
   size_t best_old_idx = 0;
   for (size_t i = 1; i < local_pop.size(); ++i) {
-    if (local_pop[i].adjusted_energy <
-        local_pop[best_old_idx].adjusted_energy) {
+    if (local_pop[i].energy < local_pop[best_old_idx].energy) {
       best_old_idx = i;
     }
   }
   Timetable best_overall = local_pop[best_old_idx];
+  // Re-evaluate surviving parent at current generation lambda so energy is consistent
+  calculate_unified_energy(best_overall, lambda, ins_prefs, coh_prefs, state_,
+                           config_);
 
-  // Replace worst offspring with best parent (elitism)
+  // Replace worst offspring (highest raw energy) with best parent
   size_t worst_offspring_idx = 0;
   for (size_t i = 1; i < offspring.size(); ++i) {
-    if (offspring[i].adjusted_energy >
-        offspring[worst_offspring_idx].adjusted_energy) {
+    if (offspring[i].energy > offspring[worst_offspring_idx].energy) {
       worst_offspring_idx = i;
     }
   }

@@ -75,85 +75,76 @@ The repository is structured as a clean, composable monorepo separating concerns
 
 ## 🚀 Quick Start & Development Setup
 
-We use **devenv** to manage the development environment. It guarantees reproducible builds with all C++, Python, and Bun dependencies pre-configured and sandboxed.
+Kairos supports both reproducible **Nix + devenv** environments and native Linux setups (e.g., **CachyOS / Arch Linux**).
 
-### 1. Environment Setup
+### Option A: Reproducible Environment (`devenv` / Nix)
 
-If you have [devenv](https://devenv.sh/) installed, simply run:
+If you have [devenv](https://devenv.sh/) installed:
 
 ```bash
 devenv shell
 ```
 
-This automatically activates the unified shell containing:
+Inside `devenv shell` (loads `.env.example`: `BACKEND_PORT=5174`, `FRONTEND_PORT=5173`):
 
-- **C++ Tools:** CMake, Ninja, G++, `pkg-config`
-- **C++ Libraries:** Google OR-Tools, Eigen, GLPK, CBC, CLP, RE2
-- **Python:** Python 3.11+ preloaded with `uv`
-- **Frontend Tools:** Bun.js
-
-> [!TIP]
-> The environment automatically generates and maintains symlinks for `.venv` at both the repository root and the `backend/` folder to ensure VS Code/PyCharm syntax highlighting works out-of-the-box.
-
----
-
-### 2. Initialization & Cleanup (Shell Shortcuts)
-
-Inside your devenv shell, you can use these shortcuts to manage your environment:
-
-- **Initialize environment:** `init` (installs frontend `node_modules` and builds backend C++ module).
-- **Clean build artifacts:** `clean` (removes backend C++ build directory, python caches, and frontend build outputs).
+- **Compile C++23 Extension (`scheduler_core`):** `backend:compile`
+- **Seed Sample Data:** `backend:db-seed`
+- **Run Integration Tests:** `backend:test`
+- **Start Backend:** `backend:run` (`uvicorn kairos.main:app --reload --port 5174`)
+- **Start Frontend:** `frontend:serve` (`bun run dev -- --port 5173`)
+- **Start Everything Concurrently:** `devenv up`
 
 ---
 
-### 3. Compiling the C++ Extension Module
+### Option B: Native Linux Setup (Arch)
 
-To build and compile the native C++ FFI module (`scheduler_core`) manually and register it in editable mode inside your virtual environment, run the devenv script shortcut:
+Ensure system packages are installed (`python` >= 3.14, `uv`, `cmake`, `ninja`, `gcc`, `bun`):
+
+1. **Install Python dependencies & compile C++23 solver core (`scheduler_core`):**
+
+   ```bash
+   cd backend
+   uv sync --reinstall-package kairos
+   ```
+
+2. **Install Frontend dependencies:**
+
+   ```bash
+   cd ../frontend
+   bun install
+   ```
+
+3. **Run the Development Servers (two terminals from repo root):**
+
+   ```bash
+   # Terminal 1 — FastAPI + GraphQL + C++ Solver Backend (port 5174)
+   cd backend && uv run uvicorn kairos.main:app --reload --port 5174
+
+   # Terminal 2 — Vite + React Frontend (port 5173, proxies /api -> 5174)
+   cd frontend && BACKEND_PORT=5174 bun run dev -- --port 5173
+   ```
+
+> [!IMPORTANT]
+> Set `KAIROS_SECRET_KEY` in production deployments before signing JWT tokens. Default admin account on first startup: `admin@kairos.edu` / `12345678`.
+
+---
+
+### Verifying Installation & Tests
 
 ```bash
-compile-core
-```
+# Backend integration & C++ solver suite
+cd backend && uv run pytest tests/ -v
 
-_(Under the hood, this executes `cd backend && uv pip install -e .`)_
-
----
-
-### 4. Running the Development Servers
-
-You can start both frontend and backend development servers concurrently with:
-
-```bash
-devenv up
-```
-
-Alternatively, you can run them manually in the foreground inside your devenv shell:
-
-- **Run Backend:** `run-backend` (executes `uvicorn kairos.main:app` out of `backend/`)
-- **Run Frontend:** `run-frontend` (executes `bun run dev` out of `frontend/`)
-
-The web UI will be available at [http://localhost:5173](http://localhost:5173) and the backend API at [http://127.0.0.1:8000](http://127.0.0.1:8000).
-
----
-
-### 4. Verifying the Installation
-
-Verify the API and the FFI C++ engine connection by making a quick POST request:
-
-```bash
-curl -X POST "http://127.0.0.1:8000/solvers" -H "Content-Type: application/json" -d '{
-  "timeslots": [1, 2, 3],
-  "events": [],
-  "faculty": [],
-  "rooms": [],
-  "subject_categories": {}
-}'
+# Frontend TypeScript check & production build
+cd frontend && bun run check && bun run build
 ```
 
 ---
 
 ## 📘 API Documentation
 
-Once the backend is running, you can explore the interactive API documentation at:
+Once the backend is running on port `5174`:
 
-- **Swagger UI:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-- **ReDoc:** [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
+- **Swagger UI:** [http://127.0.0.1:5174/docs](http://127.0.0.1:5174/docs)
+- **ReDoc:** [http://127.0.0.1:5174/redoc](http://127.0.0.1:5174/redoc)
+- **GraphiQL / GraphQL Endpoint (JWT protected):** [http://127.0.0.1:5174/api/graphql](http://127.0.0.1:5174/api/graphql)

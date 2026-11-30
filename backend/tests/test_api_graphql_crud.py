@@ -347,3 +347,189 @@ class TestPreferencesSaveAndUpdate:
         instructor_prefs = [p for p in prefs if p["entityId"] == inst_id]
         assert len(instructor_prefs) == 1
         assert instructor_prefs[0]["preferences"]["gap_minimization"] == 1
+
+
+class TestFullEntityCRUD:
+    def test_cohort_student_subject_instructor_and_timetable_crud(
+        self, client, seeded_db
+    ):
+        seed = seeded_db
+
+        # 1. Create, update, delete Cohort
+        coh_res = client.post(
+            "/api/graphql",
+            json={
+                "query": 'mutation { createCohort(code: "BSIT-2B") { id code } }'
+            },
+        )
+        assert "errors" not in coh_res.json()
+        coh_id = coh_res.json()["data"]["createCohort"]["id"]
+
+        upd_coh = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ updateCohort(id: "{coh_id}", code: "BSIT-2C") {{ id code }} }}'
+            },
+        )
+        assert upd_coh.json()["data"]["updateCohort"]["code"] == "BSIT-2C"
+
+        # 2. Student create, update, adjust enrollment, delete
+        stu_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createStudent(
+                        id: "2026-9999",
+                        firstName: "Ada",
+                        lastName: "Lovelace",
+                        email: "ada@kairos.edu",
+                        termId: "{seed.term_id}",
+                        cohortId: "{coh_id}"
+                    ) {{ id firstName lastName }}
+                }}
+                """
+            },
+        )
+        assert stu_res.json()["data"]["createStudent"]["id"] == "2026-9999"
+
+        adj_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    adjustStudentEnrollment(
+                        termId: "{seed.term_id}",
+                        studentId: "2026-9999",
+                        subjectId: "{seed.subject_ids[0]}",
+                        isAddition: true,
+                        reason: "Irregular elective"
+                    ) {{ studentId isAddition }}
+                }}
+                """
+            },
+        )
+        assert adj_res.json()["data"]["adjustStudentEnrollment"]["isAddition"] is True
+
+        del_adj = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    deleteStudentSubjectAdjustment(
+                        termId: "{seed.term_id}",
+                        studentId: "2026-9999",
+                        subjectId: "{seed.subject_ids[0]}"
+                    )
+                }}
+                """
+            },
+        )
+        assert del_adj.json()["data"]["deleteStudentSubjectAdjustment"] is True
+
+        del_stu = client.post(
+            "/api/graphql",
+            json={"query": 'mutation { deleteStudent(id: "2026-9999") }'},
+        )
+        assert del_stu.json()["data"]["deleteStudent"] is True
+
+        del_coh = client.post(
+            "/api/graphql",
+            json={"query": f'mutation {{ deleteCohort(id: "{coh_id}") }}'},
+        )
+        assert del_coh.json()["data"]["deleteCohort"] is True
+
+        # 3. Modality guard when referenced vs unreferenced delete
+        mod_res = client.post(
+            "/api/graphql",
+            json={
+                "query": 'mutation { createModality(label: "Seminar Hall") { id label } }'
+            },
+        )
+        mod_id = mod_res.json()["data"]["createModality"]["id"]
+        del_mod = client.post(
+            "/api/graphql",
+            json={"query": f'mutation {{ deleteModality(id: "{mod_id}") }}'},
+        )
+        assert del_mod.json()["data"]["deleteModality"] is True
+
+        # 4. Instructor update + unassign subject
+        inst_id = seed.instructor_ids[0]
+        upd_inst = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    updateInstructor(id: "{inst_id}", employmentType: "PART_TIME", maxUnits: 12) {{
+                        id employmentType maxUnits
+                    }}
+                }}
+                """
+            },
+        )
+        assert upd_inst.json()["data"]["updateInstructor"]["maxUnits"] == 12
+
+        # 5. Timetable manual assignment create, swap, delete, clear
+        tt_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ createTimetable(termId: "{seed.term_id}") {{ id }} }}'
+            },
+        )
+        tt_id = tt_res.json()["data"]["createTimetable"]["id"]
+
+        a1 = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createTimetableAssignment(
+                        timetableId: "{tt_id}",
+                        cohortId: "{seed.cohort_ids[0]}",
+                        subjectId: "{seed.subject_ids[0]}",
+                        instructorId: "{seed.instructor_ids[0]}",
+                        roomId: "{seed.room_ids[0]}",
+                        dayOfWeek: 0,
+                        slotIndex: 0
+                    ) {{ id isPinned }}
+                }}
+                """
+            },
+        )
+        id_a = a1.json()["data"]["createTimetableAssignment"]["id"]
+
+        a2 = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createTimetableAssignment(
+                        timetableId: "{tt_id}",
+                        cohortId: "{seed.cohort_ids[0]}",
+                        subjectId: "{seed.subject_ids[1]}",
+                        instructorId: "{seed.instructor_ids[1]}",
+                        roomId: "{seed.room_ids[1]}",
+                        dayOfWeek: 0,
+                        slotIndex: 1
+                    ) {{ id isPinned }}
+                }}
+                """
+            },
+        )
+        id_b = a2.json()["data"]["createTimetableAssignment"]["id"]
+
+        swap_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ swapAssignmentTimeslots(idA: "{id_a}", idB: "{id_b}") }}'
+            },
+        )
+        assert swap_res.json()["data"]["swapAssignmentTimeslots"] is True
+
+        clear_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ clearTimetableAssignments(timetableId: "{tt_id}") }}'
+            },
+        )
+        assert clear_res.json()["data"]["clearTimetableAssignments"] is True

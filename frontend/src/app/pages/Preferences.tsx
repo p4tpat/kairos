@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { toast } from "sonner";
 import {
   Card,
   CardContent,
@@ -94,8 +95,8 @@ export function Preferences() {
   );
 
   const handleSendReminder = (studentName?: string) => {
-    alert(
-      `Reminder email sent successfully${studentName ? ` to ${studentName}` : ""}!`,
+    toast.info(
+      `Reminder queued${studentName ? ` for ${studentName}` : " for pending members"}.`,
     );
   };
 

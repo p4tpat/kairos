@@ -157,3 +157,139 @@ class TestAuthMe:
         )
         assert res.status_code == 401
         assert "Invalid or expired" in res.json()["detail"]
+
+
+class TestRBACEnforcement:
+    def _login(self, client, email: str, password: str, role: str) -> str:
+        res = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password, "role": role},
+        )
+        assert res.status_code == 200
+        return res.json()["access_token"]
+
+    def test_graphql_and_solver_require_authentication(self, unauth_client, seeded_db):
+        """Unauthenticated calls to /api/graphql and /api/solvers/* return 401."""
+        gql_res = unauth_client.post(
+            "/api/graphql",
+            json={"query": "query { terms { id name } }"},
+        )
+        assert gql_res.status_code == 401
+
+        solver_res = unauth_client.post(
+            "/api/solvers",
+            json={"term_id": str(seeded_db.term_id)},
+        )
+        assert solver_res.status_code == 401
+
+    def test_solver_and_admin_mutations_reject_non_admin(
+        self, unauth_client, seeded_db
+    ):
+        """Students cannot start solver runs or perform admin GraphQL mutations."""
+        student_token = self._login(
+            unauth_client, "rbac.student@university.edu", "pass1234", "student"
+        )
+        headers = {"Authorization": f"Bearer {student_token}"}
+
+        # REST solver endpoint requires admin -> 403
+        solver_res = unauth_client.post(
+            "/api/solvers",
+            json={"term_id": str(seeded_db.term_id)},
+            headers=headers,
+        )
+        assert solver_res.status_code == 403
+
+        # GraphQL admin mutation blocked
+        admin_mut_res = unauth_client.post(
+            "/api/graphql",
+            json={
+                "query": 'mutation { createCohort(code: "HACK-1A") { id code } }'
+            },
+            headers=headers,
+        )
+        assert admin_mut_res.status_code == 200
+        assert "errors" in admin_mut_res.json()
+        assert (
+            "administrator privileges required"
+            in admin_mut_res.json()["errors"][0]["message"].lower()
+        )
+
+        # Student CAN query and call self-service savePreferences
+        read_res = unauth_client.post(
+            "/api/graphql",
+            json={"query": "query { terms { id name } }"},
+            headers=headers,
+        )
+        assert read_res.status_code == 200
+        assert "errors" not in read_res.json()
+
+        pref_res = unauth_client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    savePreferences(
+                        termId: "{seeded_db.term_id}",
+                        entityId: "{seeded_db.student_ids[0]}",
+                        entityType: "student",
+                        dayRatings: [{{ day: 0, score: 8 }}],
+                        slotRatings: [{{ slot_id: 0, score: 9 }}],
+                        gapDesire: 6
+                    ) {{ id entityType }}
+                }}
+                """
+            },
+            headers=headers,
+        )
+        assert pref_res.status_code == 200
+        assert "errors" not in pref_res.json()
+
+
+class TestChangePassword:
+    def test_change_password_flow(self, unauth_client, seeded_db):
+        """Authenticated user can update password after verifying old password."""
+        login_res = unauth_client.post(
+            "/api/auth/login",
+            json={
+                "email": "changepw@university.edu",
+                "password": "initial_pw",
+                "role": "student",
+            },
+        )
+        assert login_res.status_code == 200
+        token = login_res.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Wrong current password -> 401
+        bad_res = unauth_client.post(
+            "/api/auth/change-password",
+            json={"current_password": "wrong", "new_password": "newpass123"},
+            headers=headers,
+        )
+        assert bad_res.status_code == 401
+
+        # Too short new password -> 400
+        short_res = unauth_client.post(
+            "/api/auth/change-password",
+            json={"current_password": "initial_pw", "new_password": "123"},
+            headers=headers,
+        )
+        assert short_res.status_code == 400
+
+        # Valid change -> 200 & login with new password works
+        ok_res = unauth_client.post(
+            "/api/auth/change-password",
+            json={"current_password": "initial_pw", "new_password": "updated_pw9"},
+            headers=headers,
+        )
+        assert ok_res.status_code == 200
+
+        relogin = unauth_client.post(
+            "/api/auth/login",
+            json={
+                "email": "changepw@university.edu",
+                "password": "updated_pw9",
+                "role": "student",
+            },
+        )
+        assert relogin.status_code == 200

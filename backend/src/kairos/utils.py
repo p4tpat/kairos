@@ -96,23 +96,24 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
             if e.has_starting_state
             else StateCoord()
         )
-        cpp_events.append(
-            ClassEvent(
-                EventId(e.event_id),
-                CohortId(e.cohort_id),
-                SubjectId(e.subject_id),
-                e.is_pinned,
-                pinned_st,
-                starting_st,
-                e.has_starting_state,
-            )
+        ev = ClassEvent(
+            EventId(e.event_id),
+            CohortId(e.cohort_id),
+            SubjectId(e.subject_id),
+            e.is_pinned,
+            pinned_st,
+            starting_st,
+            e.has_starting_state,
         )
+        ev.units = e.units
+        cpp_events.append(ev)
     cpp_input.events = cpp_events
 
     # 3. Instructors
     cpp_instructors = {}
     for f in req.instructors:
         fac = Instructor(id=InstructorId(f.id))
+        fac.max_units = f.max_units
         for sub in f.subjects:
             fac.add_subject(SubjectId(sub))
         for avail in f.availabilities:
@@ -187,4 +188,13 @@ def to_cpp_config(config_schema: Optional[SolverConfigSchema]) -> SolverConfig:
         cpp_config.mutation_rate = config_schema.mutation_rate
         cpp_config.crossover_probability = config_schema.crossover_probability
         cpp_config.diversity_sharing_radius = config_schema.diversity_sharing_radius
+        for attr in (
+            "instructor_preference_weight",
+            "cohort_preference_weight",
+            "cohort_gap_weight",
+            "room_stability_weight",
+            "instructor_workload_balance_weight",
+        ):
+            if hasattr(cpp_config, attr):
+                setattr(cpp_config, attr, getattr(config_schema, attr))
     return cpp_config

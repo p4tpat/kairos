@@ -22,6 +22,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
+import { toast } from "sonner";
 import { api, ApiTimeslot } from "../services/api";
 import { SchedulePreview } from "./SchedulePreview";
 
@@ -49,6 +50,8 @@ export function TimetableCanvas() {
     rooms,
     instructors,
     subjects,
+    timeslots: contextTimeslots,
+    refreshTimetables,
     isSchedulePublished,
     publishSchedule,
     unpublishSchedule,
@@ -306,21 +309,54 @@ export function TimetableCanvas() {
     }
   }, [selectedSubjectId, qualifiedInstructors, matchedRooms]);
 
-  const togglePinAssignment = (id: string) => {
+  const togglePinAssignment = async (id: string) => {
+    const target = assignments.find((a) => a.id === id);
+    if (!target) return;
+    const nextPinState = !target.isPinned;
     setAssignments((prev) =>
-      prev.map((asg) => {
-        if (asg.id === id) {
-          const nextPinState = !asg.isPinned;
-          api.toggleAssignmentPin(id, nextPinState).catch(() => {});
-          return { ...asg, isPinned: nextPinState };
-        }
-        return asg;
-      }),
+      prev.map((asg) =>
+        asg.id === id ? { ...asg, isPinned: nextPinState } : asg,
+      ),
     );
+    try {
+      const ok = await api.toggleAssignmentPin(id, nextPinState);
+      if (!ok) throw new Error("Failed to update pin state.");
+    } catch (err: any) {
+      setAssignments((prev) =>
+        prev.map((asg) =>
+          asg.id === id ? { ...asg, isPinned: target.isPinned } : asg,
+        ),
+      );
+      toast.error(err?.message || "Could not update pin state in database.");
+    }
   };
 
-  const handleDeleteAssignment = (id: string) => {
+  const handleDeleteAssignment = async (id: string) => {
+    const prevSnapshot = assignments;
     setAssignments((prev) => prev.filter((asg) => asg.id !== id));
+    try {
+      await api.deleteTimetableAssignment(id);
+      await refreshTimetables();
+      toast.success("Assignment removed.");
+    } catch (err: any) {
+      setAssignments(prevSnapshot);
+      toast.error(err?.message || "Failed to delete assignment.");
+    }
+  };
+
+  const handleClearCanvas = async () => {
+    const prevSnapshot = assignments;
+    setAssignments([]);
+    const ttId = loadedTimetableId || searchParams.get("instanceId");
+    if (!ttId) return;
+    try {
+      await api.clearTimetableAssignments(ttId);
+      await refreshTimetables();
+      toast.success("Canvas cleared.");
+    } catch (err: any) {
+      setAssignments(prevSnapshot);
+      toast.error(err?.message || "Failed to clear timetable assignments.");
+    }
   };
 
   // Open modal handler when empty slot is clicked
@@ -360,8 +396,8 @@ export function TimetableCanvas() {
     if (rm) setSelectedRoomId(rm.id);
   };
 
-  // Confirm assignment handler (AUTO PIN ON CONFIRM)
-  const handleConfirmAssignment = () => {
+  // Confirm assignment handler (AUTO PIN ON CONFIRM + DB PERSISTENCE)
+  const handleConfirmAssignment = async () => {
     if (!assignModalSlot) return;
 
     const targetSubject =
@@ -371,45 +407,95 @@ export function TimetableCanvas() {
     const targetRoom = rooms.find((r) => r.id === selectedRoomId) || rooms[0];
     const targetCohort = activeCohort || sections[0];
 
-    if (!targetSubject || !targetCohort) return;
-
-    if (assignModalSlot.editingAssignmentId) {
-      // Update existing assignment
-      setAssignments((prev) =>
-        prev.map((asg) =>
-          asg.id === assignModalSlot.editingAssignmentId
-            ? {
-                ...asg,
-                subjectCode: targetSubject.code,
-                subjectName: targetSubject.name,
-                instructorName: targetInstructor
-                  ? targetInstructor.name
-                  : "Faculty Staff",
-                roomName: targetRoom ? targetRoom.name : "Room 101",
-                cohortName: targetCohort.name,
-              }
-            : asg,
-        ),
-      );
-    } else {
-      // Create new assignment with auto-pin
-      const newAssignment: ScheduleAssignment = {
-        id: `asg-${Date.now()}`,
-        subjectCode: targetSubject.code,
-        subjectName: targetSubject.name,
-        instructorName: targetInstructor
-          ? targetInstructor.name
-          : "Faculty Staff",
-        roomName: targetRoom ? targetRoom.name : "Room 101",
-        cohortName: targetCohort.name,
-        day: assignModalSlot.day,
-        timeslot: assignModalSlot.timeslot,
-        isPinned: true, // AUTO PIN ON CONFIRM
-      };
-      setAssignments((prev) => [...prev, newAssignment]);
+    if (!targetSubject || !targetCohort || !targetInstructor || !targetRoom) {
+      toast.error("Please select subject, instructor, and room.");
+      return;
     }
 
-    setAssignModalSlot(null);
+    const dayIndex = DAYS.indexOf(assignModalSlot.day);
+    const slotRow = displaySlotRows.find(
+      (s) => s.label === assignModalSlot.timeslot,
+    );
+    const slotIndex = slotRow ? slotRow.slotIndex : 0;
+
+    try {
+      if (assignModalSlot.editingAssignmentId) {
+        const editingId = assignModalSlot.editingAssignmentId;
+        const ok = await api.updateAssignmentDetails({
+          id: editingId,
+          roomId: targetRoom.id,
+          instructorId: targetInstructor.id,
+          isPinned: true,
+        });
+        if (!ok) {
+          throw new Error(
+            "Conflict updating assignment (room or instructor already busy).",
+          );
+        }
+        setAssignments((prev) =>
+          prev.map((asg) =>
+            asg.id === editingId
+              ? {
+                  ...asg,
+                  subjectCode: targetSubject.code,
+                  subjectName: targetSubject.name,
+                  instructorName: targetInstructor.name,
+                  roomName: targetRoom.name,
+                  cohortName: targetCohort.name,
+                  isPinned: true,
+                }
+              : asg,
+          ),
+        );
+        toast.success("Assignment updated and pinned.");
+      } else {
+        let ttId = loadedTimetableId || searchParams.get("instanceId");
+        if (!ttId) {
+          const termId = searchParams.get("termId") || activeTerm?.id;
+          if (!termId) {
+            throw new Error("No active term selected to create timetable.");
+          }
+          const createdTt = await api.createTimetable(termId);
+          ttId = createdTt.id;
+          setLoadedTimetableId(ttId);
+        }
+
+        const effectiveTs =
+          dbTimeslots.length > 0 ? dbTimeslots : contextTimeslots;
+        if (effectiveTs.length === 0) {
+          throw new Error("No timeslots defined yet.");
+        }
+
+        const created = await api.createTimetableAssignment({
+          timetableId: ttId,
+          cohortId: targetCohort.id,
+          subjectId: targetSubject.id,
+          instructorId: targetInstructor.id,
+          roomId: targetRoom.id,
+          dayOfWeek: dayIndex >= 0 ? dayIndex : 0,
+          slotIndex,
+          isPinned: true,
+        });
+
+        const newAssignment: ScheduleAssignment = {
+          id: created.id || `asg-${Date.now()}`,
+          subjectCode: targetSubject.code,
+          subjectName: targetSubject.name,
+          instructorName: targetInstructor.name,
+          roomName: targetRoom.name,
+          cohortName: targetCohort.name,
+          day: assignModalSlot.day,
+          timeslot: assignModalSlot.timeslot,
+          isPinned: true,
+        };
+        setAssignments((prev) => [...prev, newAssignment]);
+        toast.success("Assignment created and pinned.");
+      }
+      await refreshTimetables();
+      setAssignModalSlot(null);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save timetable assignment.");
+    }
   };
 
   const [isCloning, setIsCloning] = useState<boolean>(false);
@@ -418,7 +504,8 @@ export function TimetableCanvas() {
   const handleGuidedRerun = async () => {
     setIsRerunning(true);
     const termId = searchParams.get("termId") || activeTerm?.id || "";
-    const instanceId = searchParams.get("instanceId") || undefined;
+    const instanceId =
+      loadedTimetableId || searchParams.get("instanceId") || undefined;
 
     try {
       const res = await api.createSolverRun(termId, {
@@ -436,32 +523,41 @@ export function TimetableCanvas() {
           if (progress.status === "completed") {
             clearInterval(interval);
             setIsRerunning(false);
+            if (progress.persistence_warning) {
+              toast.warning(progress.persistence_warning);
+            }
             // Reload the solved timetable from DB into the canvas
             await loadTimetableFromBackend();
+            await refreshTimetables();
           } else if (progress.status === "failed") {
             clearInterval(interval);
             setIsRerunning(false);
+            toast.error(progress.error_message || "Solver rerun failed.");
           }
-        } catch (err) {
+        } catch {
           clearInterval(interval);
           setIsRerunning(false);
         }
       }, 300);
     } catch (err: any) {
-      console.warn("Backend solver rerun notice:", err?.message || err);
-      setTimeout(() => setIsRerunning(false), 1200);
+      toast.error(err?.message || "Failed to start guided solver rerun.");
+      setIsRerunning(false);
     }
   };
 
   const handleCloneDraft = async () => {
-    const instanceId = searchParams.get("instanceId");
-    const termId = activeTerm?.id || "019f8887-0a97-73c5-9405-0886ceb75c46";
+    const instanceId = loadedTimetableId || searchParams.get("instanceId");
+    const termId = searchParams.get("termId") || activeTerm?.id || "";
     const termName = activeTerm?.name || "No Term Selected";
-    if (!instanceId) return;
+    if (!instanceId || !termId) {
+      toast.error("No timetable instance available to clone.");
+      return;
+    }
 
     setIsCloning(true);
     try {
       const cloned = await api.cloneTimetable(instanceId);
+      await refreshTimetables();
       navigate(
         `/dashboard?tab=canvas&termId=${encodeURIComponent(
           termId,
@@ -469,8 +565,9 @@ export function TimetableCanvas() {
           cloned.id,
         )}`,
       );
-    } catch (err) {
-      console.error("Failed to clone draft timetable:", err);
+      toast.success("Timetable draft cloned.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to clone draft timetable.");
     } finally {
       setIsCloning(false);
     }
@@ -494,7 +591,7 @@ export function TimetableCanvas() {
     e.preventDefault();
   };
 
-  const handleDrop = (
+  const handleDrop = async (
     e: React.DragEvent,
     targetDay: string,
     targetTimeslot: string,
@@ -527,30 +624,10 @@ export function TimetableCanvas() {
     );
     const targetSlotIndex = targetSlotObj ? targetSlotObj.slotIndex : -1;
 
-    if (targetDayIndex !== -1 && targetSlotIndex !== -1) {
-      api
-        .updateAssignmentTimeslot(id, targetDayIndex, targetSlotIndex)
-        .catch(() => {});
-    }
+    const prevSnapshot = assignments;
 
     if (occupyingAsg) {
-      const originDayIndex = DAYS.indexOf(originDay);
-      const originSlotObj = displaySlotRows.find(
-        (s) => s.label === originTimeslot,
-      );
-      const originSlotIndex = originSlotObj ? originSlotObj.slotIndex : -1;
-
-      if (originDayIndex !== -1 && originSlotIndex !== -1) {
-        api
-          .updateAssignmentTimeslot(
-            occupyingAsg.id,
-            originDayIndex,
-            originSlotIndex,
-          )
-          .catch(() => {});
-      }
-
-      // Swap positions in React state
+      // Optimistically swap positions in React state
       setAssignments((prev) =>
         prev.map((asg) => {
           if (asg.id === id) {
@@ -562,8 +639,22 @@ export function TimetableCanvas() {
           return asg;
         }),
       );
+      setDraggedAssignmentId(null);
+
+      try {
+        const ok = await api.swapAssignmentTimeslots(id, occupyingAsg.id);
+        if (!ok) {
+          throw new Error("Swap rejected due to schedule conflict.");
+        }
+      } catch (err: any) {
+        setAssignments(prevSnapshot);
+        toast.error(
+          err?.message ||
+            "Cannot swap slots: room or instructor conflict detected.",
+        );
+      }
     } else {
-      // Move into empty slot
+      // Optimistically move into empty slot
       setAssignments((prev) =>
         prev.map((asg) =>
           asg.id === id
@@ -571,9 +662,29 @@ export function TimetableCanvas() {
             : asg,
         ),
       );
-    }
+      setDraggedAssignmentId(null);
 
-    setDraggedAssignmentId(null);
+      if (targetDayIndex !== -1 && targetSlotIndex !== -1) {
+        try {
+          const ok = await api.updateAssignmentTimeslot(
+            id,
+            targetDayIndex,
+            targetSlotIndex,
+          );
+          if (!ok) {
+            throw new Error(
+              "Move rejected due to cohort, room, or instructor conflict.",
+            );
+          }
+        } catch (err: any) {
+          setAssignments(prevSnapshot);
+          toast.error(
+            err?.message ||
+              "Cannot move slot: cohort, room, or instructor is already booked.",
+          );
+        }
+      }
+    }
   };
 
   // Right Click Context Menu Handler
@@ -702,7 +813,7 @@ export function TimetableCanvas() {
         <div className="flex items-center gap-3">
           <Button
             variant="outline"
-            onClick={() => setAssignments([])}
+            onClick={handleClearCanvas}
             className="text-xs font-semibold gap-2 border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
             title="Clear all assignments from canvas grid"
           >

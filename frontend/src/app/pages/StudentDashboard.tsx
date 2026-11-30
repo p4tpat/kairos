@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router";
+import { toast } from "sonner";
 import {
   Card,
   CardContent,
@@ -22,11 +23,11 @@ import {
 import { SchedulePreview } from "./SchedulePreview";
 import * as Tabs from "@radix-ui/react-tabs";
 
-const DAYS = ["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const SLOTS = [
-  { id: "morning", label: "7:30 AM - 11:00 AM" },
-  { id: "midday", label: "11:00 AM - 2:30 PM" },
-  { id: "afternoon", label: "2:30 PM - 6:00 PM" },
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const DEFAULT_SLOT_CONFIG = [
+  { id: "Morning", slotIndex: 0, label: "08:00 AM - 11:00 AM (Morning)" },
+  { id: "Afternoon", slotIndex: 1, label: "01:00 PM - 04:00 PM (Afternoon)" },
+  { id: "Evening", slotIndex: 2, label: "05:00 PM - 08:00 PM (Evening)" },
 ];
 
 import { api } from "../services/api";
@@ -44,10 +45,29 @@ export function StudentDashboard() {
     isSchedulePublished,
     sections,
     students,
+    timeslots,
+    studentAdjustments,
     updateStudent,
     activeTerm,
     currentUser,
   } = useAppContext();
+
+  const SLOTS = useMemo(() => {
+    if (timeslots.length === 0) return DEFAULT_SLOT_CONFIG;
+    const uniqueIndices = Array.from(
+      new Set(timeslots.map((t) => t.slotIndex)),
+    ).sort((a, b) => a - b);
+    return uniqueIndices.map((idx) => {
+      const sample = timeslots.find((t) => t.slotIndex === idx);
+      const fallback = DEFAULT_SLOT_CONFIG[idx];
+      const slotKey = fallback?.id || `Slot ${idx + 1}`;
+      const label =
+        sample?.startTime && sample?.endTime
+          ? `${sample.startTime} - ${sample.endTime}`
+          : fallback?.label || slotKey;
+      return { id: slotKey, slotIndex: idx, label };
+    });
+  }, [timeslots]);
 
   // Dynamic lookup for logged in student or fallback
   const currentStudent: Student | undefined =
@@ -61,7 +81,7 @@ export function StudentDashboard() {
           id: currentUser.id || "current_student",
           name: currentUser.full_name || "Student User",
           email: currentUser.email || "student@kairos.edu",
-          sectionId: sections[0]?.id || "sec1",
+          sectionId: sections[0]?.id || "",
           preferencesFilled: false,
         } as Student)
       : students[0]);
@@ -69,9 +89,24 @@ export function StudentDashboard() {
   const currentSection = sections.find(
     (s) => s.id === currentStudent?.sectionId,
   );
-  const studentSubjects = subjects.filter(
-    (s) => s.sectionId === currentSection?.id,
+  const myAdjustments = studentAdjustments.filter(
+    (a) => a.studentId === currentStudent?.id,
   );
+  const droppedIds = new Set(
+    myAdjustments.filter((a) => !a.isAddition).map((a) => a.subjectId),
+  );
+  const addedIds = new Set(
+    myAdjustments.filter((a) => a.isAddition).map((a) => a.subjectId),
+  );
+  const studentSubjects = subjects.filter((s) => {
+    if (droppedIds.has(s.id)) return false;
+    if (addedIds.has(s.id)) return true;
+    if (!currentSection) return false;
+    return (
+      (s.cohortIds && s.cohortIds.includes(currentSection.id)) ||
+      s.sectionId === currentSection.id
+    );
+  });
 
   const [preferencesFilled, setPreferencesFilled] = useState(
     currentStudent?.preferencesFilled || false,
@@ -116,11 +151,11 @@ export function StudentDashboard() {
 
   const [dayPrefs, setDayPrefs] = useState<Record<string, number>>(
     currentStudent?.preferences?.weights?.workDays || {
+      Monday: 5,
       Tuesday: 5,
       Wednesday: 5,
       Thursday: 5,
       Friday: 5,
-      Saturday: 5,
     },
   );
 
@@ -129,9 +164,9 @@ export function StudentDashboard() {
   );
   const [timePrefs, setTimePrefs] = useState<Record<string, number>>(
     currentStudent?.preferences?.weights?.timeOfDay || {
-      morning: 5,
-      midday: 5,
-      afternoon: 5,
+      Morning: 5,
+      Afternoon: 5,
+      Evening: 5,
     },
   );
 
@@ -155,8 +190,59 @@ export function StudentDashboard() {
     ] || 5,
   );
 
-  const handleSavePreferences = () => {
-    if (currentStudent) {
+  useEffect(() => {
+    if (!currentStudent) return;
+    setPreferencesFilled(currentStudent.preferencesFilled);
+    if (currentStudent.preferences) {
+      setEnabledDays(currentStudent.preferences.workDays || {});
+      setEnabledTimes(currentStudent.preferences.timeOfDay || {});
+      if (currentStudent.preferences.weights?.workDays) {
+        setDayPrefs(currentStudent.preferences.weights.workDays);
+      }
+      if (currentStudent.preferences.weights?.timeOfDay) {
+        setTimePrefs(currentStudent.preferences.weights.timeOfDay);
+      }
+      setMinGapHours(
+        Boolean(
+          currentStudent.preferences.gapMinimization?.["Minimize Dead Hours"],
+        ),
+      );
+      if (
+        currentStudent.preferences.weights?.gapMinimization?.[
+          "Minimize Dead Hours"
+        ] !== undefined
+      ) {
+        setGapHoursWeight(
+          currentStudent.preferences.weights.gapMinimization[
+            "Minimize Dead Hours"
+          ],
+        );
+      }
+    }
+  }, [currentStudent]);
+
+  const handleSavePreferences = async () => {
+    if (!currentStudent) return;
+    try {
+      if (activeTerm) {
+        const dayRatings = DAYS.map((day, idx) => ({
+          day: idx,
+          score: enabledDays[day] === false ? 1 : (dayPrefs[day] ?? 5),
+        }));
+        const slotRatings = SLOTS.map((slot) => ({
+          slot_id: slot.slotIndex,
+          score: enabledTimes[slot.id] === false ? 1 : (timePrefs[slot.id] ?? 5),
+        }));
+        await api.savePreferences(
+          activeTerm.id,
+          currentStudent.id,
+          "student",
+          dayRatings,
+          slotRatings,
+          minGapHours ? gapHoursWeight : 1,
+        );
+      }
+
       updateStudent(currentStudent.id, {
         preferencesFilled: true,
         preferences: {
@@ -176,32 +262,11 @@ export function StudentDashboard() {
           },
         },
       });
-
-      if (activeTerm) {
-        const dayRatings = Object.entries(dayPrefs).map(([_, score], idx) => ({
-          day: idx,
-          score,
-        }));
-        const slotRatings = Object.entries(timePrefs).map(
-          ([_, score], idx) => ({
-            slot_id: idx,
-            score,
-          }),
-        );
-        api
-          .savePreferences(
-            activeTerm.id,
-            currentStudent.id,
-            "student",
-            dayRatings,
-            slotRatings,
-            gapHoursWeight,
-          )
-          .catch(() => {});
-      }
+      setPreferencesFilled(true);
+      toast.success("Preferences and weights saved!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save preferences.");
     }
-    setPreferencesFilled(true);
-    alert("Preferences and weights saved successfully!");
   };
 
   const renderPreferencesTab = () => (

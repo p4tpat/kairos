@@ -5,6 +5,17 @@
 
 const GRAPHQL_ENDPOINT = "/api/graphql";
 
+function getAuthHeaders(
+  extra: Record<string, string> = {},
+): Record<string, string> {
+  const token =
+    typeof window !== "undefined" ? localStorage.getItem("kairos_token") : null;
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...extra,
+  };
+}
+
 async function fetchGraphQL<T = any>(
   query: string,
   variables?: Record<string, any>,
@@ -12,10 +23,10 @@ async function fetchGraphQL<T = any>(
   try {
     const response = await fetch(GRAPHQL_ENDPOINT, {
       method: "POST",
-      headers: {
+      headers: getAuthHeaders({
         "Content-Type": "application/json",
         Accept: "application/json",
-      },
+      }),
       body: JSON.stringify({ query, variables }),
     });
 
@@ -80,10 +91,40 @@ export interface ApiCohort {
 
 export interface ApiStudent {
   id: string;
-  studentId: string;
+  studentId?: string;
   firstName: string;
+  middleName?: string;
   lastName: string;
-  email: string;
+  suffix?: string;
+  email?: string;
+}
+
+export interface ApiBlockedTimeslot {
+  timeslotId: string;
+  termId: string;
+  roomId?: string;
+  instructorId?: string;
+}
+
+export interface ApiTimetablePreference {
+  id: string;
+  entityType: "instructor" | "student";
+  entityId: string;
+  termId: string;
+  preferences: {
+    day_preferences?: Array<{ day: number; score: number }>;
+    slot_preferences?: Array<{ slot_id: number; score: number }>;
+    gap_minimization?: number;
+  };
+  submittedAt?: string;
+}
+
+export interface ApiStudentSubjectAdjustment {
+  studentId: string;
+  subjectId: string;
+  termId: string;
+  isAddition: boolean;
+  reason?: string;
 }
 
 export interface ApiTimetableAssignment {
@@ -119,7 +160,10 @@ export interface SolverConfigInput {
   instructor_preference_weight?: number;
   cohort_gap_weight?: number;
   room_stability_weight?: number;
+  instructor_workload_balance_weight?: number;
+  respect_pins?: boolean;
   target_timetable_id?: string | undefined;
+  starting_timetable_id?: string | undefined;
 }
 
 export interface SolverProgressResponse {
@@ -131,6 +175,7 @@ export interface SolverProgressResponse {
   stagnation?: number;
   hard_violations?: number;
   error_message?: string;
+  persistence_warning?: string | null;
   timetable_id?: string;
   best_schedule?: any;
 }
@@ -226,36 +271,126 @@ export const api = {
     return data.terms;
   },
 
-  async getCohorts(termId: string): Promise<ApiCohort[]> {
+  async getCohorts(termId?: string): Promise<ApiCohort[]> {
     const data = await fetchGraphQL<{ cohorts: ApiCohort[] }>(
       `
-      query($termId: ID!) {
+      query($termId: ID) {
         cohorts(termId: $termId) {
           id
           code
         }
       }
     `,
-      { termId },
+      termId ? { termId } : {},
     );
     return data.cohorts;
   },
 
-  async getStudents(termId: string): Promise<ApiStudent[]> {
+  async getStudents(termId?: string): Promise<ApiStudent[]> {
     const data = await fetchGraphQL<{ students: ApiStudent[] }>(
       `
-      query($termId: ID!) {
+      query($termId: ID) {
         students(termId: $termId) {
           id
           firstName
+          middleName
           lastName
+          suffix
           email
+        }
+      }
+    `,
+      termId ? { termId } : {},
+    );
+    return data.students;
+  },
+
+  async getRoomBlockedTimeslots(
+    termId: string,
+    roomId?: string,
+  ): Promise<ApiBlockedTimeslot[]> {
+    const data = await fetchGraphQL<{
+      roomBlockedTimeslots: ApiBlockedTimeslot[];
+    }>(
+      `
+      query($termId: ID!, $roomId: ID) {
+        roomBlockedTimeslots(termId: $termId, roomId: $roomId) {
+          roomId
+          timeslotId
+          termId
+        }
+      }
+    `,
+      { termId, ...(roomId ? { roomId } : {}) },
+    );
+    return data.roomBlockedTimeslots;
+  },
+
+  async getInstructorBlockedTimeslots(
+    termId: string,
+    instructorId?: string,
+  ): Promise<ApiBlockedTimeslot[]> {
+    const data = await fetchGraphQL<{
+      instructorBlockedTimeslots: ApiBlockedTimeslot[];
+    }>(
+      `
+      query($termId: ID!, $instructorId: ID) {
+        instructorBlockedTimeslots(termId: $termId, instructorId: $instructorId) {
+          instructorId
+          timeslotId
+          termId
+        }
+      }
+    `,
+      { termId, ...(instructorId ? { instructorId } : {}) },
+    );
+    return data.instructorBlockedTimeslots;
+  },
+
+  async getTimetablePreferences(
+    termId: string,
+  ): Promise<ApiTimetablePreference[]> {
+    const data = await fetchGraphQL<{
+      timetablePreferences: ApiTimetablePreference[];
+    }>(
+      `
+      query($termId: ID!) {
+        timetablePreferences(termId: $termId) {
+          id
+          entityType
+          entityId
+          termId
+          preferences
+          submittedAt
         }
       }
     `,
       { termId },
     );
-    return data.students;
+    return data.timetablePreferences;
+  },
+
+  async getStudentSubjectAdjustments(
+    termId: string,
+    studentId?: string,
+  ): Promise<ApiStudentSubjectAdjustment[]> {
+    const data = await fetchGraphQL<{
+      studentSubjectAdjustments: ApiStudentSubjectAdjustment[];
+    }>(
+      `
+      query($termId: ID!, $studentId: ID) {
+        studentSubjectAdjustments(termId: $termId, studentId: $studentId) {
+          studentId
+          subjectId
+          termId
+          isAddition
+          reason
+        }
+      }
+    `,
+      { termId, ...(studentId ? { studentId } : {}) },
+    );
+    return data.studentSubjectAdjustments;
   },
 
   async getCohortAssignments(
@@ -339,15 +474,23 @@ export const api = {
   ): Promise<{ solver_id: string; status: string }> {
     const response = await fetch("/api/solvers", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
         term_id: termId,
+        respect_pins: config?.respect_pins ?? true,
         target_timetable_id: config?.target_timetable_id,
+        starting_timetable_id: config?.starting_timetable_id,
         config: {
-          population_size: config?.population_size ?? 10,
+          population_size: config?.population_size ?? 25,
           max_generations: config?.max_generations ?? 500,
           crossover_probability: config?.crossover_probability ?? 0.5,
           mutation_rate: config?.mutation_rate ?? 0.05,
+          instructor_preference_weight:
+            config?.instructor_preference_weight ?? 1.0,
+          cohort_gap_weight: config?.cohort_gap_weight ?? 2.0,
+          room_stability_weight: config?.room_stability_weight ?? 0.5,
+          instructor_workload_balance_weight:
+            config?.instructor_workload_balance_weight ?? 3.0,
         },
       }),
     });
@@ -365,6 +508,7 @@ export const api = {
   async startSolverRun(solverId: string): Promise<{ status: string }> {
     const response = await fetch(`/api/solvers/${solverId}/start`, {
       method: "POST",
+      headers: getAuthHeaders(),
     });
     if (!response.ok) {
       throw new Error(`Failed to start solver execution (${response.status})`);
@@ -372,8 +516,53 @@ export const api = {
     return response.json();
   },
 
+  async pauseSolverRun(solverId: string): Promise<{ status: string }> {
+    const response = await fetch(`/api/solvers/${solverId}/pause`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(
+        errData?.detail?.message ||
+          errData?.detail ||
+          `Failed to pause solver (${response.status})`,
+      );
+    }
+    return response.json();
+  },
+
+  async resumeSolverRun(solverId: string): Promise<{ status: string }> {
+    const response = await fetch(`/api/solvers/${solverId}/resume`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(
+        errData?.detail?.message ||
+          errData?.detail ||
+          `Failed to resume solver (${response.status})`,
+      );
+    }
+    return response.json();
+  },
+
+  async cancelSolverRun(solverId: string): Promise<{ status: string }> {
+    const response = await fetch(`/api/solvers/${solverId}/cancel`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to cancel solver (${response.status})`);
+    }
+    return response.json();
+  },
+
   async getSolverProgress(solverId: string): Promise<SolverProgressResponse> {
-    const response = await fetch(`/api/solvers/${solverId}/progress`);
+    const response = await fetch(`/api/solvers/${solverId}/progress`, {
+      headers: getAuthHeaders(),
+    });
     if (!response.ok) {
       throw new Error(`Failed to fetch solver progress (${response.status})`);
     }
@@ -383,6 +572,7 @@ export const api = {
   async deleteSolverRun(solverId: string): Promise<{ status: string }> {
     const response = await fetch(`/api/solvers/${solverId}`, {
       method: "DELETE",
+      headers: getAuthHeaders(),
     });
     if (!response.ok) {
       throw new Error(`Failed to delete solver instance (${response.status})`);
@@ -505,6 +695,124 @@ export const api = {
     return data.updateAssignmentTimeslot;
   },
 
+  async createTimetableAssignment(input: {
+    timetableId: string;
+    cohortId: string;
+    subjectId: string;
+    instructorId: string;
+    roomId: string;
+    dayOfWeek: number;
+    slotIndex: number;
+    isPinned?: boolean;
+  }): Promise<ApiTimetableAssignment> {
+    const data = await fetchGraphQL<{
+      createTimetableAssignment: ApiTimetableAssignment;
+    }>(
+      `
+      mutation(
+        $timetableId: ID!,
+        $cohortId: ID!,
+        $subjectId: ID!,
+        $instructorId: ID!,
+        $roomId: ID!,
+        $dayOfWeek: Int!,
+        $slotIndex: Int!,
+        $isPinned: Boolean!
+      ) {
+        createTimetableAssignment(
+          timetableId: $timetableId,
+          cohortId: $cohortId,
+          subjectId: $subjectId,
+          instructorId: $instructorId,
+          roomId: $roomId,
+          dayOfWeek: $dayOfWeek,
+          slotIndex: $slotIndex,
+          isPinned: $isPinned
+        ) {
+          id
+          cohortId
+          subjectId
+          instructorId
+          roomId
+          timeslotId
+          isPinned
+        }
+      }
+    `,
+      { ...input, isPinned: input.isPinned ?? true },
+    );
+    return data.createTimetableAssignment;
+  },
+
+  async updateAssignmentDetails(input: {
+    id: string;
+    dayOfWeek?: number;
+    slotIndex?: number;
+    roomId?: string;
+    instructorId?: string;
+    isPinned?: boolean;
+  }): Promise<boolean> {
+    const data = await fetchGraphQL<{ updateAssignmentDetails: boolean }>(
+      `
+      mutation(
+        $id: ID!,
+        $dayOfWeek: Int,
+        $slotIndex: Int,
+        $roomId: ID,
+        $instructorId: ID,
+        $isPinned: Boolean
+      ) {
+        updateAssignmentDetails(
+          id: $id,
+          dayOfWeek: $dayOfWeek,
+          slotIndex: $slotIndex,
+          roomId: $roomId,
+          instructorId: $instructorId,
+          isPinned: $isPinned
+        )
+      }
+    `,
+      input,
+    );
+    return data.updateAssignmentDetails;
+  },
+
+  async swapAssignmentTimeslots(idA: string, idB: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ swapAssignmentTimeslots: boolean }>(
+      `
+      mutation($idA: ID!, $idB: ID!) {
+        swapAssignmentTimeslots(idA: $idA, idB: $idB)
+      }
+    `,
+      { idA, idB },
+    );
+    return data.swapAssignmentTimeslots;
+  },
+
+  async deleteTimetableAssignment(id: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ deleteTimetableAssignment: boolean }>(
+      `
+      mutation($id: ID!) {
+        deleteTimetableAssignment(id: $id)
+      }
+    `,
+      { id },
+    );
+    return data.deleteTimetableAssignment;
+  },
+
+  async clearTimetableAssignments(timetableId: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ clearTimetableAssignments: boolean }>(
+      `
+      mutation($timetableId: ID!) {
+        clearTimetableAssignments(timetableId: $timetableId)
+      }
+    `,
+      { timetableId },
+    );
+    return data.clearTimetableAssignments;
+  },
+
   async createModality(label: string): Promise<ApiModality> {
     const data = await fetchGraphQL<{ createModality: ApiModality }>(
       `
@@ -518,6 +826,18 @@ export const api = {
       { label },
     );
     return data.createModality;
+  },
+
+  async deleteModality(id: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ deleteModality: boolean }>(
+      `
+      mutation($id: ID!) {
+        deleteModality(id: $id)
+      }
+    `,
+      { id },
+    );
+    return data.deleteModality;
   },
 
   async createTimeslot(
@@ -627,6 +947,26 @@ export const api = {
     return data.deleteRoom;
   },
 
+  async setRoomBlockedTimeslots(
+    termId: string,
+    roomId: string,
+    timeslotIds: string[],
+  ): Promise<Array<{ timeslotId: string }>> {
+    const data = await fetchGraphQL<{
+      setRoomBlockedTimeslots: Array<{ timeslotId: string }>;
+    }>(
+      `
+      mutation($termId: ID!, $roomId: ID!, $timeslotIds: [ID!]!) {
+        setRoomBlockedTimeslots(termId: $termId, roomId: $roomId, timeslotIds: $timeslotIds) {
+          timeslotId
+        }
+      }
+    `,
+      { termId, roomId, timeslotIds },
+    );
+    return data.setRoomBlockedTimeslots;
+  },
+
   async createSubject(
     code: string,
     description: string,
@@ -636,7 +976,7 @@ export const api = {
     const data = await fetchGraphQL<{ createSubject: ApiSubject }>(
       `
       mutation($code: String!, $description: String!, $units: Int!, $modalityId: ID!) {
-        createSubject(code: $code, description: $description, units: units, modalityId: $modalityId) {
+        createSubject(code: $code, description: $description, units: $units, modalityId: $modalityId) {
           id
           code
           description
@@ -648,6 +988,30 @@ export const api = {
       { code, description, units, modalityId },
     );
     return data.createSubject;
+  },
+
+  async updateSubject(input: {
+    id: string;
+    code?: string;
+    description?: string;
+    units?: number;
+    modalityId?: string;
+  }): Promise<ApiSubject> {
+    const data = await fetchGraphQL<{ updateSubject: ApiSubject }>(
+      `
+      mutation($id: ID!, $code: String, $description: String, $units: Int, $modalityId: ID) {
+        updateSubject(id: $id, code: $code, description: $description, units: $units, modalityId: $modalityId) {
+          id
+          code
+          description
+          units
+          modalityId
+        }
+      }
+    `,
+      input,
+    );
+    return data.updateSubject;
   },
 
   async deleteSubject(id: string): Promise<boolean> {
@@ -702,6 +1066,52 @@ export const api = {
     return data.createInstructor;
   },
 
+  async updateInstructor(input: {
+    id: string;
+    firstName?: string;
+    lastName?: string;
+    middleName?: string;
+    suffix?: string;
+    email?: string;
+    employmentType?: string;
+    maxUnits?: number;
+  }): Promise<ApiInstructor> {
+    const data = await fetchGraphQL<{ updateInstructor: ApiInstructor }>(
+      `
+      mutation(
+        $id: ID!,
+        $firstName: String,
+        $lastName: String,
+        $middleName: String,
+        $suffix: String,
+        $email: String,
+        $employmentType: String,
+        $maxUnits: Int
+      ) {
+        updateInstructor(
+          id: $id,
+          firstName: $firstName,
+          lastName: $lastName,
+          middleName: $middleName,
+          suffix: $suffix,
+          email: $email,
+          employmentType: $employmentType,
+          maxUnits: $maxUnits
+        ) {
+          id
+          firstName
+          lastName
+          email
+          employmentType
+          maxUnits
+        }
+      }
+    `,
+      input,
+    );
+    return data.updateInstructor;
+  },
+
   async deleteInstructor(id: string): Promise<boolean> {
     const data = await fetchGraphQL<{ deleteInstructor: boolean }>(
       `
@@ -727,6 +1137,297 @@ export const api = {
       { instructorId, subjectId },
     );
     return data.assignInstructorSubject;
+  },
+
+  async unassignInstructorSubject(
+    instructorId: string,
+    subjectId: string,
+  ): Promise<boolean> {
+    const data = await fetchGraphQL<{ unassignInstructorSubject: boolean }>(
+      `
+      mutation($instructorId: ID!, $subjectId: ID!) {
+        unassignInstructorSubject(instructorId: $instructorId, subjectId: $subjectId)
+      }
+    `,
+      { instructorId, subjectId },
+    );
+    return data.unassignInstructorSubject;
+  },
+
+  async setInstructorBlockedTimeslots(
+    termId: string,
+    instructorId: string,
+    timeslotIds: string[],
+  ): Promise<Array<{ timeslotId: string }>> {
+    const data = await fetchGraphQL<{
+      setInstructorBlockedTimeslots: Array<{ timeslotId: string }>;
+    }>(
+      `
+      mutation($termId: ID!, $instructorId: ID!, $timeslotIds: [ID!]!) {
+        setInstructorBlockedTimeslots(termId: $termId, instructorId: $instructorId, timeslotIds: $timeslotIds) {
+          timeslotId
+        }
+      }
+    `,
+      { termId, instructorId, timeslotIds },
+    );
+    return data.setInstructorBlockedTimeslots;
+  },
+
+  async createCohort(code: string): Promise<ApiCohort> {
+    const data = await fetchGraphQL<{ createCohort: ApiCohort }>(
+      `
+      mutation($code: String!) {
+        createCohort(code: $code) {
+          id
+          code
+        }
+      }
+    `,
+      { code },
+    );
+    return data.createCohort;
+  },
+
+  async updateCohort(id: string, code: string): Promise<ApiCohort> {
+    const data = await fetchGraphQL<{ updateCohort: ApiCohort }>(
+      `
+      mutation($id: ID!, $code: String!) {
+        updateCohort(id: $id, code: $code) {
+          id
+          code
+        }
+      }
+    `,
+      { id, code },
+    );
+    return data.updateCohort;
+  },
+
+  async deleteCohort(id: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ deleteCohort: boolean }>(
+      `
+      mutation($id: ID!) {
+        deleteCohort(id: $id)
+      }
+    `,
+      { id },
+    );
+    return data.deleteCohort;
+  },
+
+  async createStudent(input: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email?: string;
+    middleName?: string;
+    suffix?: string;
+    termId?: string;
+    cohortId?: string;
+  }): Promise<ApiStudent> {
+    const data = await fetchGraphQL<{ createStudent: ApiStudent }>(
+      `
+      mutation(
+        $id: ID!,
+        $firstName: String!,
+        $lastName: String!,
+        $email: String,
+        $middleName: String,
+        $suffix: String,
+        $termId: ID,
+        $cohortId: ID
+      ) {
+        createStudent(
+          id: $id,
+          firstName: $firstName,
+          lastName: $lastName,
+          email: $email,
+          middleName: $middleName,
+          suffix: $suffix,
+          termId: $termId,
+          cohortId: $cohortId
+        ) {
+          id
+          firstName
+          middleName
+          lastName
+          suffix
+          email
+        }
+      }
+    `,
+      input,
+    );
+    return data.createStudent;
+  },
+
+  async updateStudent(input: {
+    id: string;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    middleName?: string;
+    suffix?: string;
+  }): Promise<ApiStudent> {
+    const data = await fetchGraphQL<{ updateStudent: ApiStudent }>(
+      `
+      mutation(
+        $id: ID!,
+        $firstName: String,
+        $lastName: String,
+        $email: String,
+        $middleName: String,
+        $suffix: String
+      ) {
+        updateStudent(
+          id: $id,
+          firstName: $firstName,
+          lastName: $lastName,
+          email: $email,
+          middleName: $middleName,
+          suffix: $suffix
+        ) {
+          id
+          firstName
+          middleName
+          lastName
+          suffix
+          email
+        }
+      }
+    `,
+      input,
+    );
+    return data.updateStudent;
+  },
+
+  async deleteStudent(id: string): Promise<boolean> {
+    const data = await fetchGraphQL<{ deleteStudent: boolean }>(
+      `
+      mutation($id: ID!) {
+        deleteStudent(id: $id)
+      }
+    `,
+      { id },
+    );
+    return data.deleteStudent;
+  },
+
+  async assignCohortStudent(
+    termId: string,
+    studentId: string,
+    cohortId: string,
+  ): Promise<{ studentId: string; cohortId: string; termId: string }> {
+    const data = await fetchGraphQL<{
+      assignCohortStudent: { studentId: string; cohortId: string; termId: string };
+    }>(
+      `
+      mutation($termId: ID!, $studentId: ID!, $cohortId: ID!) {
+        assignCohortStudent(termId: $termId, studentId: $studentId, cohortId: $cohortId) {
+          studentId
+          cohortId
+          termId
+        }
+      }
+    `,
+      { termId, studentId, cohortId },
+    );
+    return data.assignCohortStudent;
+  },
+
+  async enrollCohortSubject(
+    termId: string,
+    cohortId: string,
+    subjectId: string,
+  ): Promise<{ cohortId: string; subjectId: string; termId: string }> {
+    const data = await fetchGraphQL<{
+      enrollCohortSubject: { cohortId: string; subjectId: string; termId: string };
+    }>(
+      `
+      mutation($termId: ID!, $cohortId: ID!, $subjectId: ID!) {
+        enrollCohortSubject(termId: $termId, cohortId: $cohortId, subjectId: $subjectId) {
+          cohortId
+          subjectId
+          termId
+        }
+      }
+    `,
+      { termId, cohortId, subjectId },
+    );
+    return data.enrollCohortSubject;
+  },
+
+  async unenrollCohortSubject(
+    termId: string,
+    cohortId: string,
+    subjectId: string,
+  ): Promise<boolean> {
+    const data = await fetchGraphQL<{ unenrollCohortSubject: boolean }>(
+      `
+      mutation($termId: ID!, $cohortId: ID!, $subjectId: ID!) {
+        unenrollCohortSubject(termId: $termId, cohortId: $cohortId, subjectId: $subjectId)
+      }
+    `,
+      { termId, cohortId, subjectId },
+    );
+    return data.unenrollCohortSubject;
+  },
+
+  async adjustStudentEnrollment(
+    termId: string,
+    studentId: string,
+    subjectId: string,
+    isAddition: boolean,
+    reason?: string,
+  ): Promise<ApiStudentSubjectAdjustment> {
+    const data = await fetchGraphQL<{
+      adjustStudentEnrollment: ApiStudentSubjectAdjustment;
+    }>(
+      `
+      mutation(
+        $termId: ID!,
+        $studentId: ID!,
+        $subjectId: ID!,
+        $isAddition: Boolean!,
+        $reason: String
+      ) {
+        adjustStudentEnrollment(
+          termId: $termId,
+          studentId: $studentId,
+          subjectId: $subjectId,
+          isAddition: $isAddition,
+          reason: $reason
+        ) {
+          studentId
+          subjectId
+          termId
+          isAddition
+          reason
+        }
+      }
+    `,
+      { termId, studentId, subjectId, isAddition, reason },
+    );
+    return data.adjustStudentEnrollment;
+  },
+
+  async deleteStudentSubjectAdjustment(
+    termId: string,
+    studentId: string,
+    subjectId: string,
+  ): Promise<boolean> {
+    const data = await fetchGraphQL<{
+      deleteStudentSubjectAdjustment: boolean;
+    }>(
+      `
+      mutation($termId: ID!, $studentId: ID!, $subjectId: ID!) {
+        deleteStudentSubjectAdjustment(termId: $termId, studentId: $studentId, subjectId: $subjectId)
+      }
+    `,
+      { termId, studentId, subjectId },
+    );
+    return data.deleteStudentSubjectAdjustment;
   },
 
   async createTerm(
@@ -785,6 +1486,38 @@ export const api = {
       { termId, entityId, entityType, dayRatings, slotRatings, gapDesire },
     );
     return data.savePreferences;
+  },
+
+  async changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<{ message: string }> {
+    const response = await fetch("/api/auth/change-password", {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.detail || "Failed to update password");
+    }
+    return response.json();
+  },
+
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    const response = await fetch("/api/auth/forgot-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.detail || "Password recovery request failed");
+    }
+    return response.json();
   },
 
   async getMe(

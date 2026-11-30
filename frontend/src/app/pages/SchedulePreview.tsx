@@ -107,11 +107,22 @@ export function SchedulePreview({
   } else if (targetInstructorId) {
     const instructorObj = instructors.find((i) => i.id === targetInstructorId);
     const assignedSubIds = instructorObj?.subjectIds || [];
-    const matchingSecIds = new Set(
-      subjects
-        .filter((s) => assignedSubIds.includes(s.id))
-        .map((s) => s.sectionId),
-    );
+    const matchingSecIds = new Set<string>();
+    for (const a of assignments) {
+      if (a.instructorId === targetInstructorId) {
+        matchingSecIds.add(a.cohortId);
+      }
+    }
+    if (matchingSecIds.size === 0) {
+      for (const s of subjects) {
+        if (!assignedSubIds.includes(s.id)) continue;
+        if (s.cohortIds && s.cohortIds.length > 0) {
+          s.cohortIds.forEach((cid) => matchingSecIds.add(cid));
+        } else if (s.sectionId) {
+          matchingSecIds.add(s.sectionId);
+        }
+      }
+    }
     if (matchingSecIds.size > 0) {
       displaySections = sections.filter((sec) => matchingSecIds.has(sec.id));
     }
@@ -133,7 +144,27 @@ export function SchedulePreview({
       )}
 
       {displaySections.map((section) => {
-        const secSubjects = subjects.filter((s) => s.sectionId === section.id);
+        const secSubjects = subjects.filter((s) => {
+          const inSection =
+            (s.cohortIds && s.cohortIds.length > 0
+              ? s.cohortIds.includes(section.id)
+              : s.sectionId === section.id);
+          if (!inSection) return false;
+          if (targetInstructorId) {
+            const hasDirectAssign = assignments.some(
+              (a) =>
+                a.cohortId === section.id &&
+                a.subjectId === s.id &&
+                a.instructorId === targetInstructorId,
+            );
+            if (assignments.length > 0) return hasDirectAssign;
+            const instObj = instructors.find(
+              (i) => i.id === targetInstructorId,
+            );
+            return instObj?.subjectIds.includes(s.id) ?? true;
+          }
+          return true;
+        });
 
         return (
           <div
@@ -174,6 +205,9 @@ export function SchedulePreview({
                     <th className="px-4 py-3 font-medium whitespace-nowrap">
                       Room
                     </th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">
+                      Instructor
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
@@ -181,12 +215,18 @@ export function SchedulePreview({
                     secSubjects.map((sub, index) => {
                       const lec = sub.isLab ? 2 : 3;
                       const lab = sub.isLab ? 1 : 0;
-                      // Match real assignment from DB if present
+                      // Match real assignment for THIS exact cohort + subject
                       const assignMatch = assignments.find(
-                        (a) => a.subjectId === sub.id,
+                        (a) =>
+                          a.cohortId === section.id && a.subjectId === sub.id,
                       );
                       const assignedRoomObj = assignMatch
                         ? rooms.find((r) => r.id === assignMatch.roomId)
+                        : null;
+                      const assignedInstObj = assignMatch
+                        ? instructors.find(
+                            (i) => i.id === assignMatch.instructorId,
+                          )
                         : null;
                       const assignedTimeslotObj = assignMatch
                         ? timeslots.find(
@@ -201,6 +241,8 @@ export function SchedulePreview({
                         ? formatTimeslotLabel(assignedTimeslotObj)
                         : "Unassigned";
                       const displayRoom = assignedRoomObj?.name || "TBD";
+                      const displayInstructor =
+                        assignedInstObj?.name || "TBA";
 
                       return (
                         <tr
@@ -224,13 +266,16 @@ export function SchedulePreview({
                           <td className="px-4 py-3 whitespace-nowrap">
                             {displayRoom}
                           </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {displayInstructor}
+                          </td>
                         </tr>
                       );
                     })
                   ) : (
                     <tr>
                       <td
-                        colSpan={9}
+                        colSpan={10}
                         className="px-4 py-8 text-center text-neutral-500"
                       >
                         No subjects assigned to this section.

@@ -55,6 +55,7 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def_readwrite("pinned_state", &ClassEvent::pinned_state)
       .def_readwrite("starting_state", &ClassEvent::starting_state)
       .def_readwrite("has_starting_state", &ClassEvent::has_starting_state)
+      .def_readwrite("units", &ClassEvent::units)
       .def("__repr__", [](const ClassEvent &e) {
         return "ClassEvent(event=" + std::to_string(e.event_id) +
                ", cohort=" + std::to_string(e.cohort_id) +
@@ -126,6 +127,7 @@ PYBIND11_MODULE(scheduler_core, m) {
            }),
            py::arg("id"))
       .def_readwrite("id", &Instructor::id)
+      .def_readwrite("max_units", &Instructor::max_units)
       .def_readwrite("subjects", &Instructor::subjects)
       .def_readwrite("availabilities", &Instructor::availabilities)
       .def("is_qualified",
@@ -284,6 +286,15 @@ PYBIND11_MODULE(scheduler_core, m) {
                      &SolverConfig::crossover_probability)
       .def_readwrite("diversity_sharing_radius",
                      &SolverConfig::diversity_sharing_radius)
+      .def_readwrite("instructor_preference_weight",
+                     &SolverConfig::instructor_preference_weight)
+      .def_readwrite("cohort_preference_weight",
+                     &SolverConfig::cohort_preference_weight)
+      .def_readwrite("cohort_gap_weight", &SolverConfig::cohort_gap_weight)
+      .def_readwrite("room_stability_weight",
+                     &SolverConfig::room_stability_weight)
+      .def_readwrite("instructor_workload_balance_weight",
+                     &SolverConfig::instructor_workload_balance_weight)
       .def("__repr__", [](const SolverConfig &c) {
         return "SolverConfig(pop=" + std::to_string(c.population_size) +
                ", max_gen=" + std::to_string(c.max_generations) +

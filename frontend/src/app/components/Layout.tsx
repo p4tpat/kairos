@@ -21,6 +21,7 @@ import {
   Grid,
   Activity,
   Clock,
+  Sliders,
 } from "lucide-react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -84,6 +85,7 @@ export function Layout() {
       "room-blocked",
       "instructor-availability",
       "subject-adjustments",
+      "preferences-analytics",
     ].includes(currentTab) ||
     (currentTab === "settings" && searchTermId)
   ) {
@@ -161,6 +163,12 @@ export function Layout() {
       path: buildTabPath("subject-adjustments"),
       icon: BookOpen,
       label: "Subject Adjustments",
+    },
+    {
+      tab: "preferences-analytics",
+      path: buildTabPath("preferences-analytics"),
+      icon: Sliders,
+      label: "Preference Analytics",
     },
   ];
 
@@ -412,20 +420,25 @@ export function Layout() {
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Header (Mobile & Title Context) */}
-        <header className="flex items-center justify-between px-6 py-4 bg-white dark:bg-[#111A2E] border-b border-slate-200 dark:border-[#1E2E4A]">
-          <div className="flex items-center gap-3">
+        <header className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-white dark:bg-[#111A2E] border-b border-slate-200 dark:border-[#1E2E4A]">
+          <div className="flex items-center gap-3 min-w-0">
             <button
-              className="lg:hidden p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#0B1220]"
+              className="lg:hidden p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-[#0B1220] shrink-0"
               onClick={() => setIsMobileOpen(true)}
+              aria-label="Open navigation menu"
             >
               <Menu size={20} />
             </button>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Academic Terms &amp; Workspace
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                {currentStage === "screen1"
+                  ? "Institutional Master Workspace"
+                  : currentStage === "screen2"
+                    ? "Per-Term Operational Setup"
+                    : "Timetable Solver Instance"}
               </h2>
               {activeTerm && (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                   Active Term:{" "}
                   <span className="text-[#155DFC] dark:text-[#38BDF8] font-semibold">
                     {activeTerm.name}
@@ -434,9 +447,43 @@ export function Layout() {
               )}
             </div>
           </div>
+          <div
+            className="hidden sm:flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#1E2E4A] shrink-0"
+            title="Pipeline workflow: Stage 1 (Institutional Master Data) -> Stage 2 (Per-Term Setup) -> Stage 3 (Timetable Solver Instance)"
+          >
+            <span
+              className={
+                currentStage === "screen1"
+                  ? "text-[#155DFC] dark:text-[#38BDF8]"
+                  : ""
+              }
+            >
+              1. Master
+            </span>
+            <span className="text-slate-400">→</span>
+            <span
+              className={
+                currentStage === "screen2"
+                  ? "text-[#155DFC] dark:text-[#38BDF8]"
+                  : ""
+              }
+            >
+              2. Term
+            </span>
+            <span className="text-slate-400">→</span>
+            <span
+              className={
+                currentStage === "screen3"
+                  ? "text-[#155DFC] dark:text-[#38BDF8]"
+                  : ""
+              }
+            >
+              3. Solver
+            </span>
+          </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-6 lg:p-8">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl w-full">
             <Outlet />
           </div>

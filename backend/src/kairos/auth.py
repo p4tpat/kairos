@@ -1,3 +1,4 @@
+import os
 import hmac
 import hashlib
 import json
@@ -6,7 +7,10 @@ import time
 import secrets
 from typing import Dict, Any, Optional
 
-SECRET_KEY = "kairos-secret-key-super-secure-production-ready-change-me"
+SECRET_KEY = os.environ.get(
+    "KAIROS_SECRET_KEY",
+    "kairos-secret-key-super-secure-production-ready-change-me",
+)
 
 
 def hash_password(password: str) -> str:

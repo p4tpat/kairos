@@ -11,7 +11,7 @@ import {
   Label,
   Switch,
 } from "../components/ui";
-import { useAppContext, Section, Subject } from "../context/AppContext";
+import { useAppContext, Subject } from "../context/AppContext";
 import {
   Plus,
   ChevronRight,
@@ -29,9 +29,15 @@ export function Subjects() {
     activeTerm,
     sections,
     subjects,
+    students,
+    studentAdjustments,
     addSubject,
     updateSubject,
     deleteSubject,
+    enrollCohortSubject,
+    unenrollCohortSubject,
+    adjustStudentEnrollment,
+    deleteStudentSubjectAdjustment,
   } = useAppContext();
   const [searchParams] = useSearchParams();
   const currentTab = searchParams.get("tab") || "subjects";
@@ -41,9 +47,14 @@ export function Subjects() {
   // Stage 1 vs Stage 2 Mode
   const isPerTermMode = currentTab === "subject-adjustments";
 
-  const [selectedSection, setSelectedSection] = useState<Section | null>(
-    sections[0] || null,
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(
+    null,
   );
+  const [enrollSubjectId, setEnrollSubjectId] = useState<string>("");
+  const [adjStudentId, setAdjStudentId] = useState<string>("");
+  const [adjSubjectId, setAdjSubjectId] = useState<string>("");
+  const [adjIsAddition, setAdjIsAddition] = useState<boolean>(true);
+  const [adjReason, setAdjReason] = useState<string>("");
 
   // Search and Filter
   const [searchQuery, setSearchQuery] = useState("");
@@ -107,12 +118,15 @@ export function Subjects() {
   const handleSubjectSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (subjectForm.name && subjectForm.code) {
-      const activeSection = selectedSection || sections[0];
+      const targetSection = activeSection || sections[0];
       if (subjectModalMode === "add") {
         addSubject({
           name: subjectForm.name,
           code: subjectForm.code,
-          sectionId: activeSection?.id || "sec1",
+          sectionId: targetSection?.id || "",
+          ...(isPerTermMode && targetSection
+            ? { cohortIds: [targetSection.id] }
+            : {}),
           isLab: subjectForm.isLab,
           units: Number(subjectForm.units),
           category: subjectForm.category,
@@ -138,20 +152,27 @@ export function Subjects() {
     }
   };
 
-  const activeSection = selectedSection || sections[0] || null;
+  const activeSection =
+    sections.find((s) => s.id === selectedSectionId) || sections[0] || null;
 
   let displaySubjects = subjects;
   if (isPerTermMode && activeSection) {
-    const matched = subjects.filter((s) => {
+    displaySubjects = subjects.filter((s) => {
       if (s.cohortIds && s.cohortIds.length > 0) {
         return s.cohortIds.includes(activeSection.id);
       }
       return s.sectionId === activeSection.id;
     });
-    if (matched.length > 0) {
-      displaySubjects = matched;
-    }
   }
+
+  const unenrolledSubjectsForCohort = activeSection
+    ? subjects.filter(
+        (s) =>
+          !(s.cohortIds && s.cohortIds.length > 0
+            ? s.cohortIds.includes(activeSection.id)
+            : s.sectionId === activeSection.id),
+      )
+    : [];
 
   if (searchQuery) {
     const q = searchQuery.toLowerCase();
@@ -220,7 +241,7 @@ export function Subjects() {
                       ? "border-2 border-[#155DFC] bg-blue-50/60 dark:bg-[#0B1220] shadow-md"
                       : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
                   }`}
-                  onClick={() => setSelectedSection(section)}
+                  onClick={() => setSelectedSectionId(section.id)}
                 >
                   <div className="flex justify-between items-center">
                     <div>
@@ -263,14 +284,51 @@ export function Subjects() {
                         {activeSection.name}.
                       </p>
                     </div>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={openAddSubject}
-                      className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5"
-                    >
-                      <Plus size={15} /> Add Subject Adjustment
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {unenrolledSubjectsForCohort.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
+                            value={
+                              enrollSubjectId ||
+                              unenrolledSubjectsForCohort[0]?.id ||
+                              ""
+                            }
+                            onChange={(e) => setEnrollSubjectId(e.target.value)}
+                          >
+                            {unenrolledSubjectsForCohort.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.code} - {s.name}
+                              </option>
+                            ))}
+                          </select>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              const sid =
+                                enrollSubjectId ||
+                                unenrolledSubjectsForCohort[0]?.id;
+                              if (sid && activeSection) {
+                                enrollCohortSubject(activeSection.id, sid);
+                                setEnrollSubjectId("");
+                              }
+                            }}
+                            className="text-xs h-9"
+                          >
+                            Enroll Existing
+                          </Button>
+                        </div>
+                      )}
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={openAddSubject}
+                        className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5"
+                      >
+                        <Plus size={15} /> Add Subject Adjustment
+                      </Button>
+                    </div>
                   </div>
 
                   {/* Search and Filter */}
@@ -362,15 +420,163 @@ export function Subjects() {
                               </DropdownMenu.Item>
                               <DropdownMenu.Item
                                 className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-600 outline-none hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-                                onClick={(e) => openDeleteSubject(subject, e)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (activeSection) {
+                                    unenrollCohortSubject(
+                                      activeSection.id,
+                                      subject.id,
+                                    );
+                                  }
+                                }}
                               >
-                                <Trash2 size={14} /> Remove
+                                <Trash2 size={14} /> Unenroll from{" "}
+                                {activeSection?.name}
                               </DropdownMenu.Item>
                             </DropdownMenu.Content>
                           </DropdownMenu.Portal>
                         </DropdownMenu.Root>
                       </div>
                     ))}
+                    {displaySubjects.length === 0 && (
+                      <div className="text-center py-8 text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#1E2E4A] rounded-xl">
+                        No subjects enrolled for {activeSection.name} in{" "}
+                        {termName} yet. Use &ldquo;Enroll Existing&rdquo; above
+                        to link subjects from your catalog.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Individual Student Add/Drop Adjustments */}
+                  <div className="mt-6 pt-5 border-t border-slate-200 dark:border-[#1E2E4A] space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                          Individual Student Add / Drop Overrides ({termName})
+                        </h4>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Record irregular student subject additions or drops
+                          factored into solver enrollment demand.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <select
+                        className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200"
+                        value={adjStudentId || students[0]?.id || ""}
+                        onChange={(e) => setAdjStudentId(e.target.value)}
+                      >
+                        {students.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.name} ({st.id})
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200"
+                        value={adjSubjectId || subjects[0]?.id || ""}
+                        onChange={(e) => setAdjSubjectId(e.target.value)}
+                      >
+                        {subjects.map((sb) => (
+                          <option key={sb.id} value={sb.id}>
+                            {sb.code} - {sb.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200"
+                        value={adjIsAddition ? "add" : "drop"}
+                        onChange={(e) =>
+                          setAdjIsAddition(e.target.value === "add")
+                        }
+                      >
+                        <option value="add">+ Add Subject</option>
+                        <option value="drop">- Drop Subject</option>
+                      </select>
+                      <div className="flex gap-1.5">
+                        <Input
+                          placeholder="Reason (optional)"
+                          className="h-9 text-xs"
+                          value={adjReason}
+                          onChange={(e) => setAdjReason(e.target.value)}
+                        />
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          className="h-9 text-xs shrink-0 bg-[#155DFC] text-white"
+                          onClick={() => {
+                            const stId = adjStudentId || students[0]?.id;
+                            const sbId = adjSubjectId || subjects[0]?.id;
+                            if (!stId || !sbId) return;
+                            adjustStudentEnrollment(
+                              stId,
+                              sbId,
+                              adjIsAddition,
+                              adjReason || undefined,
+                            );
+                            setAdjReason("");
+                          }}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    </div>
+
+                    {studentAdjustments.length > 0 && (
+                      <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1">
+                        {studentAdjustments.map((adj) => {
+                          const st = students.find(
+                            (x) => x.id === adj.studentId,
+                          );
+                          const sb = subjects.find(
+                            (x) => x.id === adj.subjectId,
+                          );
+                          return (
+                            <div
+                              key={`${adj.studentId}-${adj.subjectId}`}
+                              className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] text-xs"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded font-bold text-[10px] ${
+                                    adj.isAddition
+                                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                      : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                                  }`}
+                                >
+                                  {adj.isAddition ? "ADD" : "DROP"}
+                                </span>
+                                <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                                  {st?.name || adj.studentId}
+                                </span>
+                                <span className="text-slate-500">•</span>
+                                <span className="text-slate-700 dark:text-slate-300 truncate">
+                                  {sb?.code || adj.subjectId}
+                                </span>
+                                {adj.reason && (
+                                  <span className="text-slate-400 truncate hidden sm:inline">
+                                    ({adj.reason})
+                                  </span>
+                                )}
+                              </div>
+                              <button
+                                onClick={() =>
+                                  deleteStudentSubjectAdjustment(
+                                    adj.studentId,
+                                    adj.subjectId,
+                                  )
+                                }
+                                className="text-slate-400 hover:text-rose-500 p-1"
+                                title="Remove override"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>

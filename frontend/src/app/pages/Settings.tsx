@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import {
   Card,
   CardContent,
@@ -12,15 +13,48 @@ import {
 import { useAppContext } from "../context/AppContext";
 import { useNavigate } from "react-router";
 import { LogOut } from "lucide-react";
+import { api } from "../services/api";
 
 export function Settings() {
-  const { theme, setTheme, userRole } = useAppContext();
+  const { theme, setTheme, userRole, currentUser, setCurrentUser } =
+    useAppContext();
   const navigate = useNavigate();
 
   const [showPasswordChange, setShowPasswordChange] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [isUpdating, setIsUpdating] = useState(false);
 
   const handleLogout = () => {
+    localStorage.removeItem("kairos_token");
+    setCurrentUser(undefined);
     navigate("/auth/login");
+  };
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("New password and confirmation do not match.");
+      return;
+    }
+    setIsUpdating(true);
+    try {
+      const res = await api.changePassword(currentPassword, newPassword);
+      toast.success(res.message || "Password updated successfully.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setShowPasswordChange(false);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update password.");
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   return (
@@ -45,10 +79,10 @@ export function Settings() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 py-3 border-b border-slate-100 dark:border-[#1E2E4A]">
               <div>
                 <Label className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Email Address
+                  Signed-in Email ({userRole})
                 </Label>
                 <div className="font-semibold text-sm text-slate-900 dark:text-slate-100 mt-1">
-                  {userRole}@iacademy.edu.ph
+                  {currentUser?.email || `${userRole}@kairos.edu`}
                 </div>
               </div>
             </div>
@@ -58,8 +92,8 @@ export function Settings() {
                 <Label className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   Password
                 </Label>
-                <div className="font-mono text-base mt-1 tracking-widest text-slate-700 dark:text-slate-300">
-                  A*******l2
+                <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  Secured with PBKDF2-SHA256 hashing on the backend
                 </div>
               </div>
               <Button
@@ -67,42 +101,65 @@ export function Settings() {
                 size="sm"
                 onClick={() => setShowPasswordChange(!showPasswordChange)}
               >
-                Change Password
+                {showPasswordChange ? "Close" : "Change Password"}
               </Button>
             </div>
 
             {showPasswordChange && (
-              <div className="bg-slate-50 dark:bg-[#0B1220] p-4 rounded-xl space-y-4 border border-slate-200 dark:border-[#1E2E4A]">
+              <form
+                onSubmit={handleUpdatePassword}
+                className="bg-slate-50 dark:bg-[#0B1220] p-4 rounded-xl space-y-4 border border-slate-200 dark:border-[#1E2E4A]"
+              >
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                     Current Password
                   </Label>
-                  <Input type="password" />
+                  <Input
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                       New Password
                     </Label>
-                    <Input type="password" />
+                    <Input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                    />
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                       Confirm New Password
                     </Label>
-                    <Input type="password" />
+                    <Input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                    />
                   </div>
                 </div>
                 <div className="flex justify-end gap-2 pt-2">
                   <Button
+                    type="button"
                     variant="secondary"
                     onClick={() => setShowPasswordChange(false)}
                   >
                     Cancel
                   </Button>
-                  <Button variant="primary">Update Password</Button>
+                  <Button type="submit" variant="primary" disabled={isUpdating}>
+                    {isUpdating ? "Updating..." : "Update Password"}
+                  </Button>
                 </div>
-              </div>
+              </form>
             )}
           </CardContent>
         </Card>

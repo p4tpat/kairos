@@ -6,7 +6,7 @@ build-backend = "scikit_build_core.build"
 name = "kairos"
 version = "0.1.0"
 description = "AI-Optimized Class Scheduling System with C++ Core"
-requires-python = ">=3.10"
+requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.139.2",
     "httpx2>=2.7.0",

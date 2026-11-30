@@ -48,6 +48,7 @@ struct SolverState {
   std::unordered_map<TimeslotId, Timeslot> timeslots_map;
   std::unordered_map<TimeslotId, std::vector<TimeslotId>> overlapping_timeslots;
   std::vector<std::vector<bool>> timeslot_overlap_matrix;
+  std::unordered_map<uint32_t, uint32_t> instructor_max_units;
 
   SolverStatus status = SolverStatus::Uninitialized;
   std::string error_message;
@@ -100,6 +101,13 @@ struct SolverConfig {
   double mutation_rate = 0.05;
   double crossover_probability = 0.5;
   double diversity_sharing_radius = 0.1;
+
+  // Soft objective multipliers
+  double instructor_preference_weight = 1.0;
+  double cohort_preference_weight = 1.0;
+  double cohort_gap_weight = 1.0;
+  double room_stability_weight = 0.0;
+  double instructor_workload_balance_weight = 0.0;
 };
 
 /**

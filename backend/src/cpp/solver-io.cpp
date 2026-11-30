@@ -83,10 +83,10 @@ void SolverInput::validate() const {
   auto validate_pref = [](const SchedulePreferences &pref,
                           const std::string &type, uint32_t id) {
     for (const auto &[day, rating] : pref.day_preferences) {
-      if (day > 4) {
+      if (day > 6) {
         std::stringstream ss;
         ss << "Bounds violation: Day index " << day << " in preferences for "
-           << type << " ID " << id << " is out of range (0-4 for Mon-Fri).";
+           << type << " ID " << id << " is out of range (0-6 for Mon-Sun).";
         throw exceptions::PreferenceDayOutOfBoundsError(ss.str());
       }
       if (rating > 10) {
@@ -98,11 +98,11 @@ void SolverInput::validate() const {
       }
     }
     for (const auto &[slot, rating] : pref.slot_preferences) {
-      if (slot > 2) {
+      if (slot > 11) {
         std::stringstream ss;
         ss << "Bounds violation: Slot index " << slot << " in preferences for "
            << type << " ID " << id
-           << " is out of range (0-2 for Morning/Afternoon/Evening).";
+           << " is out of range (0-11).";
         throw exceptions::PreferenceSlotOutOfBoundsError(ss.str());
       }
       if (rating > 10) {

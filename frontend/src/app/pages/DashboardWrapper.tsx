@@ -13,6 +13,7 @@ import { Settings } from "./Settings";
 import { TimetableCanvas } from "./TimetableCanvas";
 import { SolverTelemetry } from "./SolverTelemetry";
 import { CreationInstances } from "./CreationInstances";
+import { Preferences } from "./Preferences";
 
 export function DashboardWrapper() {
   const { userRole } = useAppContext();
@@ -46,6 +47,8 @@ export function DashboardWrapper() {
       return <SolverTelemetry />;
     case "instances":
       return <CreationInstances />;
+    case "preferences-analytics":
+      return <Preferences />;
     case "settings":
       return <Settings />;
     case "terms":

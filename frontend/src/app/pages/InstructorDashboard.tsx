@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router";
+import { toast } from "sonner";
 import {
   Card,
   CardContent,
@@ -22,11 +23,11 @@ import {
 import { SchedulePreview } from "./SchedulePreview";
 import * as Tabs from "@radix-ui/react-tabs";
 
-const DAYS = ["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const SLOTS = [
-  { id: "morning", label: "7:30 AM - 11:00 AM" },
-  { id: "midday", label: "11:00 AM - 2:30 PM" },
-  { id: "afternoon", label: "2:30 PM - 6:00 PM" },
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const DEFAULT_SLOT_CONFIG = [
+  { id: "Morning", slotIndex: 0, label: "08:00 AM - 11:00 AM (Morning)" },
+  { id: "Afternoon", slotIndex: 1, label: "01:00 PM - 04:00 PM (Afternoon)" },
+  { id: "Evening", slotIndex: 2, label: "05:00 PM - 08:00 PM (Evening)" },
 ];
 
 import { api } from "../services/api";
@@ -43,10 +44,28 @@ export function InstructorDashboard() {
     subjects,
     isSchedulePublished,
     instructors,
+    timeslots,
     updateInstructor,
     activeTerm,
     currentUser,
   } = useAppContext();
+
+  const SLOTS = useMemo(() => {
+    if (timeslots.length === 0) return DEFAULT_SLOT_CONFIG;
+    const uniqueIndices = Array.from(
+      new Set(timeslots.map((t) => t.slotIndex)),
+    ).sort((a, b) => a - b);
+    return uniqueIndices.map((idx) => {
+      const sample = timeslots.find((t) => t.slotIndex === idx);
+      const fallback = DEFAULT_SLOT_CONFIG[idx];
+      const slotKey = fallback?.id || `Slot ${idx + 1}`;
+      const label =
+        sample?.startTime && sample?.endTime
+          ? `${sample.startTime} - ${sample.endTime}`
+          : fallback?.label || slotKey;
+      return { id: slotKey, slotIndex: idx, label };
+    });
+  }, [timeslots]);
 
   // Dynamic lookup for logged in instructor or fallback
   const currentInstructor: Instructor | undefined =
@@ -62,7 +81,7 @@ export function InstructorDashboard() {
           email: currentUser.email || "instructor@kairos.edu",
           type: "Full-time" as const,
           category: "Specialized Education" as const,
-          subjectIds: subjects.slice(0, 2).map((s) => s.id),
+          subjectIds: [],
           preferencesFilled: false,
         } as Instructor)
       : instructors[0]);
@@ -114,11 +133,11 @@ export function InstructorDashboard() {
 
   const [dayPrefs, setDayPrefs] = useState<Record<string, number>>(
     currentInstructor?.preferences?.weights?.workDays || {
+      Monday: 5,
       Tuesday: 5,
       Wednesday: 5,
       Thursday: 5,
       Friday: 5,
-      Saturday: 5,
     },
   );
 
@@ -127,9 +146,9 @@ export function InstructorDashboard() {
   );
   const [timePrefs, setTimePrefs] = useState<Record<string, number>>(
     currentInstructor?.preferences?.weights?.timeOfDay || {
-      morning: 5,
-      midday: 5,
-      afternoon: 5,
+      Morning: 5,
+      Afternoon: 5,
+      Evening: 5,
     },
   );
 
@@ -153,8 +172,60 @@ export function InstructorDashboard() {
     ] || 5,
   );
 
-  const handleSavePreferences = () => {
-    if (currentInstructor) {
+  // Sync async hydrated preferences when AppContext resolves
+  useEffect(() => {
+    if (!currentInstructor) return;
+    setPreferencesFilled(currentInstructor.preferencesFilled);
+    if (currentInstructor.preferences) {
+      setEnabledDays(currentInstructor.preferences.workDays || {});
+      setEnabledTimes(currentInstructor.preferences.timeOfDay || {});
+      if (currentInstructor.preferences.weights?.workDays) {
+        setDayPrefs(currentInstructor.preferences.weights.workDays);
+      }
+      if (currentInstructor.preferences.weights?.timeOfDay) {
+        setTimePrefs(currentInstructor.preferences.weights.timeOfDay);
+      }
+      setMinGapHours(
+        Boolean(
+          currentInstructor.preferences.gapMinimization?.["Minimize Dead Hours"],
+        ),
+      );
+      if (
+        currentInstructor.preferences.weights?.gapMinimization?.[
+          "Minimize Dead Hours"
+        ] !== undefined
+      ) {
+        setGapHoursWeight(
+          currentInstructor.preferences.weights.gapMinimization[
+            "Minimize Dead Hours"
+          ],
+        );
+      }
+    }
+  }, [currentInstructor]);
+
+  const handleSavePreferences = async () => {
+    if (!currentInstructor) return;
+    try {
+      if (activeTerm) {
+        const dayRatings = DAYS.map((day, idx) => ({
+          day: idx,
+          score: enabledDays[day] === false ? 1 : (dayPrefs[day] ?? 5),
+        }));
+        const slotRatings = SLOTS.map((slot) => ({
+          slot_id: slot.slotIndex,
+          score: enabledTimes[slot.id] === false ? 1 : (timePrefs[slot.id] ?? 5),
+        }));
+        await api.savePreferences(
+          activeTerm.id,
+          currentInstructor.id,
+          "instructor",
+          dayRatings,
+          slotRatings,
+          minGapHours ? gapHoursWeight : 1,
+        );
+      }
+
       updateInstructor(currentInstructor.id, {
         preferencesFilled: true,
         preferences: {
@@ -174,32 +245,11 @@ export function InstructorDashboard() {
           },
         },
       });
-
-      if (activeTerm) {
-        const dayRatings = Object.entries(dayPrefs).map(([_, score], idx) => ({
-          day: idx,
-          score,
-        }));
-        const slotRatings = Object.entries(timePrefs).map(
-          ([_, score], idx) => ({
-            slot_id: idx,
-            score,
-          }),
-        );
-        api
-          .savePreferences(
-            activeTerm.id,
-            currentInstructor.id,
-            "instructor",
-            dayRatings,
-            slotRatings,
-            gapHoursWeight,
-          )
-          .catch(() => {});
-      }
+      setPreferencesFilled(true);
+      toast.success("Preferences and weights saved to solver profile!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save preferences.");
     }
-    setPreferencesFilled(true);
-    alert("Preferences and weights saved successfully!");
   };
 
   const renderPreferencesTab = () => (

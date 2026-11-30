@@ -10,7 +10,10 @@ from .types import (
     ModalityType,
     InstructorType,
     TermType,
+    CohortType,
+    StudentType,
     CohortAssignmentType,
+    CohortSubjectEnrollmentType,
     InstructorBlockedTimeslotType,
     RoomBlockedTimeslotType,
     StudentSubjectAdjustmentType,
@@ -24,6 +27,10 @@ from kairos.models import (
     Subject,
     Modality,
     Instructor,
+    EmploymentType,
+    Student,
+    Cohort,
+    CohortSubjectEnrollment,
     Term,
     InstructorSubjectAssignment,
     CohortAssignment,
@@ -72,6 +79,11 @@ def _find_assignment_by_id(db, id_str: str):
         return db.get(TimetableAssignment, uuid.UUID(id_str))
     except Exception:
         return None
+
+
+def _parse_employment_type(value: str) -> EmploymentType:
+    normalized = value.strip().lower().replace("_", "-")
+    return EmploymentType(normalized)
 
 
 @strawberry.type
@@ -183,7 +195,7 @@ class Mutation:
                 db.commit()
                 return True
         except Exception:
-            pass
+            db.rollback()
         return False
 
     @strawberry.mutation
@@ -194,8 +206,6 @@ class Mutation:
         day_of_week: int,
         slot_index: int,
     ) -> bool:
-        from kairos.models import Timeslot
-
         db = info.context.db
         try:
             asg = _find_assignment_by_id(db, str(id))
@@ -210,7 +220,7 @@ class Mutation:
                     db.commit()
                     return True
         except Exception:
-            pass
+            db.rollback()
         return False
 
     @strawberry.mutation
@@ -224,8 +234,6 @@ class Mutation:
         instructor_id: Optional[strawberry.ID] = None,
         is_pinned: Optional[bool] = None,
     ) -> bool:
-        from kairos.models import Timeslot
-
         db = info.context.db
         try:
             asg = _find_assignment_by_id(db, str(id))
@@ -247,8 +255,138 @@ class Mutation:
                 db.commit()
                 return True
         except Exception:
-            pass
+            db.rollback()
         return False
+
+    @strawberry.mutation
+    def create_timetable_assignment(
+        self,
+        info: strawberry.Info,
+        timetable_id: strawberry.ID,
+        cohort_id: strawberry.ID,
+        subject_id: strawberry.ID,
+        instructor_id: strawberry.ID,
+        room_id: strawberry.ID,
+        day_of_week: int,
+        slot_index: int,
+        is_pinned: bool = True,
+    ) -> TimetableAssignmentType:
+        db = info.context.db
+        ts = (
+            db.query(Timeslot)
+            .filter_by(day_of_week=day_of_week, slot_index=slot_index)
+            .first()
+        )
+        if ts is None:
+            raise Exception(
+                f"Timeslot not found for day={day_of_week}, slot={slot_index}"
+            )
+        tt_uuid = uuid.UUID(str(timetable_id))
+        coh_uuid = uuid.UUID(str(cohort_id))
+        sub_uuid = uuid.UUID(str(subject_id))
+        inst_uuid = uuid.UUID(str(instructor_id))
+        rm_uuid = uuid.UUID(str(room_id))
+
+        existing = (
+            db.query(TimetableAssignment)
+            .filter_by(timetable_id=tt_uuid, cohort_id=coh_uuid, subject_id=sub_uuid)
+            .first()
+        )
+        if existing:
+            existing.instructor_id = inst_uuid
+            existing.room_id = rm_uuid
+            existing.timeslot_id = ts.id
+            existing.is_pinned = is_pinned
+            asg = existing
+        else:
+            asg = TimetableAssignment(
+                timetable_id=tt_uuid,
+                cohort_id=coh_uuid,
+                subject_id=sub_uuid,
+                instructor_id=inst_uuid,
+                room_id=rm_uuid,
+                timeslot_id=ts.id,
+                is_pinned=is_pinned,
+            )
+            db.add(asg)
+        try:
+            db.commit()
+            db.refresh(asg)
+        except Exception as e:
+            db.rollback()
+            raise Exception(
+                f"Conflict saving assignment (cohort, room, or instructor already booked in this slot): {e}"
+            )
+        return asg
+
+    @strawberry.mutation
+    def swap_assignment_timeslots(
+        self,
+        info: strawberry.Info,
+        id_a: strawberry.ID,
+        id_b: strawberry.ID,
+    ) -> bool:
+        db = info.context.db
+        asg_a = _find_assignment_by_id(db, str(id_a))
+        asg_b = _find_assignment_by_id(db, str(id_b))
+        if not asg_a or not asg_b:
+            return False
+        if asg_a.id == asg_b.id:
+            return True
+
+        snap_a = {
+            "id": asg_a.id,
+            "timetable_id": asg_a.timetable_id,
+            "cohort_id": asg_a.cohort_id,
+            "subject_id": asg_a.subject_id,
+            "instructor_id": asg_a.instructor_id,
+            "room_id": asg_a.room_id,
+            "timeslot_id": asg_b.timeslot_id,
+            "is_pinned": asg_a.is_pinned,
+        }
+        snap_b = {
+            "id": asg_b.id,
+            "timetable_id": asg_b.timetable_id,
+            "cohort_id": asg_b.cohort_id,
+            "subject_id": asg_b.subject_id,
+            "instructor_id": asg_b.instructor_id,
+            "room_id": asg_b.room_id,
+            "timeslot_id": asg_a.timeslot_id,
+            "is_pinned": asg_b.is_pinned,
+        }
+        try:
+            db.delete(asg_a)
+            db.delete(asg_b)
+            db.flush()
+            db.add(TimetableAssignment(**snap_a))
+            db.add(TimetableAssignment(**snap_b))
+            db.commit()
+            return True
+        except Exception as e:
+            db.rollback()
+            raise Exception(f"Cannot swap assignments due to schedule conflict: {e}")
+
+    @strawberry.mutation
+    def delete_timetable_assignment(
+        self, info: strawberry.Info, id: strawberry.ID
+    ) -> bool:
+        db = info.context.db
+        asg = _find_assignment_by_id(db, str(id))
+        if asg is None:
+            return False
+        db.delete(asg)
+        db.commit()
+        return True
+
+    @strawberry.mutation
+    def clear_timetable_assignments(
+        self, info: strawberry.Info, timetable_id: strawberry.ID
+    ) -> bool:
+        db = info.context.db
+        tt_uuid = uuid.UUID(str(timetable_id))
+        db.query(TimetableAssignment).filter_by(timetable_id=tt_uuid).delete()
+        db.commit()
+        return True
 
     # --- Modality Mutations ---
     @strawberry.mutation
@@ -258,6 +396,24 @@ class Mutation:
         db.add(mod)
         db.commit()
         return ModalityType(id=str(mod.id), label=mod.label)
+
+    @strawberry.mutation
+    def delete_modality(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+        db = info.context.db
+        mod_uuid = uuid.UUID(str(id))
+        mod = db.get(Modality, mod_uuid)
+        if mod is None:
+            return False
+        if (
+            db.query(Room).filter_by(modality_id=mod_uuid).first() is not None
+            or db.query(Subject).filter_by(modality_id=mod_uuid).first() is not None
+        ):
+            raise Exception(
+                "Cannot delete modality while rooms or subjects still reference it."
+            )
+        db.delete(mod)
+        db.commit()
+        return True
 
     # --- Timeslot Mutations ---
     @strawberry.mutation
@@ -383,9 +539,11 @@ class Mutation:
     @strawberry.mutation
     def delete_room(self, info: strawberry.Info, id: strawberry.ID) -> bool:
         db = info.context.db
-        room = db.get(Room, uuid.UUID(str(id)))
+        room_uuid = uuid.UUID(str(id))
+        room = db.get(Room, room_uuid)
         if room is None:
             return False
+        db.query(RoomBlockedTimeslot).filter_by(room_id=room_uuid).delete()
         db.delete(room)
         db.commit()
         return True
@@ -412,11 +570,40 @@ class Mutation:
         return subject
 
     @strawberry.mutation
-    def delete_subject(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+    def update_subject(
+        self,
+        info: strawberry.Info,
+        id: strawberry.ID,
+        code: Optional[str] = None,
+        description: Optional[str] = None,
+        units: Optional[int] = None,
+        modality_id: Optional[strawberry.ID] = None,
+    ) -> SubjectType:
         db = info.context.db
         subject = db.get(Subject, uuid.UUID(str(id)))
         if subject is None:
+            raise Exception("Subject not found")
+        if code is not None:
+            subject.code = code
+        if description is not None:
+            subject.description = description
+        if units is not None:
+            subject.units = units
+        if modality_id is not None:
+            subject.modality_id = uuid.UUID(str(modality_id))
+        db.commit()
+        return subject
+
+    @strawberry.mutation
+    def delete_subject(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+        db = info.context.db
+        subj_uuid = uuid.UUID(str(id))
+        subject = db.get(Subject, subj_uuid)
+        if subject is None:
             return False
+        db.query(InstructorSubjectAssignment).filter_by(subject_id=subj_uuid).delete()
+        db.query(CohortSubjectEnrollment).filter_by(subject_id=subj_uuid).delete()
+        db.query(StudentSubjectAdjustment).filter_by(subject_id=subj_uuid).delete()
         db.delete(subject)
         db.commit()
         return True
@@ -434,13 +621,11 @@ class Mutation:
         suffix: Optional[str] = None,
         email: Optional[str] = None,
     ) -> InstructorType:
-        from kairos.models import EmploymentType
-
         db = info.context.db
         instructor = Instructor(
             first_name=first_name,
             last_name=last_name,
-            employment_type=EmploymentType(employment_type),
+            employment_type=_parse_employment_type(employment_type),
             max_units=max_units,
             middle_name=middle_name,
             suffix=suffix,
@@ -451,11 +636,50 @@ class Mutation:
         return instructor
 
     @strawberry.mutation
-    def delete_instructor(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+    def update_instructor(
+        self,
+        info: strawberry.Info,
+        id: strawberry.ID,
+        first_name: Optional[str] = None,
+        last_name: Optional[str] = None,
+        middle_name: Optional[str] = None,
+        suffix: Optional[str] = None,
+        email: Optional[str] = None,
+        employment_type: Optional[str] = None,
+        max_units: Optional[int] = None,
+    ) -> InstructorType:
         db = info.context.db
         instructor = db.get(Instructor, uuid.UUID(str(id)))
         if instructor is None:
+            raise Exception("Instructor not found")
+        if first_name is not None:
+            instructor.first_name = first_name
+        if last_name is not None:
+            instructor.last_name = last_name
+        if middle_name is not None:
+            instructor.middle_name = middle_name
+        if suffix is not None:
+            instructor.suffix = suffix
+        if email is not None:
+            instructor.email = email
+        if employment_type is not None:
+            instructor.employment_type = _parse_employment_type(employment_type)
+        if max_units is not None:
+            instructor.max_units = max_units
+        db.commit()
+        return instructor
+
+    @strawberry.mutation
+    def delete_instructor(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+        db = info.context.db
+        inst_uuid = uuid.UUID(str(id))
+        instructor = db.get(Instructor, inst_uuid)
+        if instructor is None:
             return False
+        db.query(InstructorSubjectAssignment).filter_by(
+            instructor_id=inst_uuid
+        ).delete()
+        db.query(InstructorBlockedTimeslot).filter_by(instructor_id=inst_uuid).delete()
         db.delete(instructor)
         db.commit()
         return True
@@ -468,13 +692,200 @@ class Mutation:
         subject_id: strawberry.ID,
     ) -> bool:
         db = info.context.db
+        inst_uuid = uuid.UUID(str(instructor_id))
+        subj_uuid = uuid.UUID(str(subject_id))
+        existing = (
+            db.query(InstructorSubjectAssignment)
+            .filter_by(instructor_id=inst_uuid, subject_id=subj_uuid)
+            .first()
+        )
+        if existing:
+            return True
         assign = InstructorSubjectAssignment(
-            instructor_id=uuid.UUID(str(instructor_id)),
-            subject_id=uuid.UUID(str(subject_id)),
+            instructor_id=inst_uuid,
+            subject_id=subj_uuid,
         )
         db.add(assign)
         db.commit()
         return True
+
+    @strawberry.mutation
+    def unassign_instructor_subject(
+        self,
+        info: strawberry.Info,
+        instructor_id: strawberry.ID,
+        subject_id: strawberry.ID,
+    ) -> bool:
+        db = info.context.db
+        inst_uuid = uuid.UUID(str(instructor_id))
+        subj_uuid = uuid.UUID(str(subject_id))
+        existing = (
+            db.query(InstructorSubjectAssignment)
+            .filter_by(instructor_id=inst_uuid, subject_id=subj_uuid)
+            .first()
+        )
+        if existing is None:
+            return False
+        db.delete(existing)
+        db.commit()
+        return True
+
+    # --- Cohort & Student Mutations ---
+    @strawberry.mutation
+    def create_cohort(self, info: strawberry.Info, code: str) -> CohortType:
+        db = info.context.db
+        cohort = Cohort(code=code.strip())
+        db.add(cohort)
+        db.commit()
+        return cohort
+
+    @strawberry.mutation
+    def update_cohort(
+        self, info: strawberry.Info, id: strawberry.ID, code: str
+    ) -> CohortType:
+        db = info.context.db
+        cohort = db.get(Cohort, uuid.UUID(str(id)))
+        if cohort is None:
+            raise Exception("Cohort not found")
+        cohort.code = code.strip()
+        db.commit()
+        return cohort
+
+    @strawberry.mutation
+    def delete_cohort(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+        db = info.context.db
+        coh_uuid = uuid.UUID(str(id))
+        cohort = db.get(Cohort, coh_uuid)
+        if cohort is None:
+            return False
+        db.query(CohortAssignment).filter_by(cohort_id=coh_uuid).delete()
+        db.query(CohortSubjectEnrollment).filter_by(cohort_id=coh_uuid).delete()
+        db.delete(cohort)
+        db.commit()
+        return True
+
+    @strawberry.mutation
+    def create_student(
+        self,
+        info: strawberry.Info,
+        id: strawberry.ID,
+        first_name: str,
+        last_name: str,
+        email: Optional[str] = None,
+        middle_name: Optional[str] = None,
+        suffix: Optional[str] = None,
+        term_id: Optional[strawberry.ID] = None,
+        cohort_id: Optional[strawberry.ID] = None,
+    ) -> StudentType:
+        db = info.context.db
+        student = Student(
+            id=str(id),
+            first_name=first_name,
+            last_name=last_name,
+            email=email,
+            middle_name=middle_name,
+            suffix=suffix,
+        )
+        db.add(student)
+        db.flush()
+        if term_id is not None and cohort_id is not None:
+            db.add(
+                CohortAssignment(
+                    student_id=student.id,
+                    cohort_id=uuid.UUID(str(cohort_id)),
+                    term_id=uuid.UUID(str(term_id)),
+                )
+            )
+        db.commit()
+        return student
+
+    @strawberry.mutation
+    def update_student(
+        self,
+        info: strawberry.Info,
+        id: strawberry.ID,
+        first_name: Optional[str] = None,
+        last_name: Optional[str] = None,
+        email: Optional[str] = None,
+        middle_name: Optional[str] = None,
+        suffix: Optional[str] = None,
+    ) -> StudentType:
+        db = info.context.db
+        student = db.get(Student, str(id))
+        if student is None:
+            raise Exception("Student not found")
+        if first_name is not None:
+            student.first_name = first_name
+        if last_name is not None:
+            student.last_name = last_name
+        if email is not None:
+            student.email = email
+        if middle_name is not None:
+            student.middle_name = middle_name
+        if suffix is not None:
+            student.suffix = suffix
+        db.commit()
+        return student
+
+    @strawberry.mutation
+    def delete_student(self, info: strawberry.Info, id: strawberry.ID) -> bool:
+        db = info.context.db
+        student_str = str(id)
+        student = db.get(Student, student_str)
+        if student is None:
+            return False
+        db.query(CohortAssignment).filter_by(student_id=student_str).delete()
+        db.query(StudentSubjectAdjustment).filter_by(student_id=student_str).delete()
+        db.delete(student)
+        db.commit()
+        return True
+
+    @strawberry.mutation
+    def enroll_cohort_subject(
+        self,
+        info: strawberry.Info,
+        term_id: strawberry.ID,
+        cohort_id: strawberry.ID,
+        subject_id: strawberry.ID,
+    ) -> CohortSubjectEnrollmentType:
+        db = info.context.db
+        term_uuid = uuid.UUID(str(term_id))
+        coh_uuid = uuid.UUID(str(cohort_id))
+        subj_uuid = uuid.UUID(str(subject_id))
+        existing = (
+            db.query(CohortSubjectEnrollment)
+            .filter_by(cohort_id=coh_uuid, subject_id=subj_uuid, term_id=term_uuid)
+            .first()
+        )
+        if existing:
+            return existing
+        enr = CohortSubjectEnrollment(
+            cohort_id=coh_uuid, subject_id=subj_uuid, term_id=term_uuid
+        )
+        db.add(enr)
+        db.commit()
+        return enr
+
+    @strawberry.mutation
+    def unenroll_cohort_subject(
+        self,
+        info: strawberry.Info,
+        term_id: strawberry.ID,
+        cohort_id: strawberry.ID,
+        subject_id: strawberry.ID,
+    ) -> bool:
+        db = info.context.db
+        deleted = (
+            db.query(CohortSubjectEnrollment)
+            .filter_by(
+                cohort_id=uuid.UUID(str(cohort_id)),
+                subject_id=uuid.UUID(str(subject_id)),
+                term_id=uuid.UUID(str(term_id)),
+            )
+            .delete()
+        )
+        db.commit()
+        return deleted > 0
 
     # --- Term Mutations ---
     @strawberry.mutation
@@ -624,6 +1035,27 @@ class Mutation:
             db.add(adj)
         db.commit()
         return adj
+
+    @strawberry.mutation
+    def delete_student_subject_adjustment(
+        self,
+        info: strawberry.Info,
+        term_id: strawberry.ID,
+        student_id: strawberry.ID,
+        subject_id: strawberry.ID,
+    ) -> bool:
+        db = info.context.db
+        deleted = (
+            db.query(StudentSubjectAdjustment)
+            .filter_by(
+                student_id=str(student_id),
+                subject_id=uuid.UUID(str(subject_id)),
+                term_id=uuid.UUID(str(term_id)),
+            )
+            .delete()
+        )
+        db.commit()
+        return deleted > 0
 
     # --- Soft Preferences ---
     @strawberry.mutation

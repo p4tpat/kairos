@@ -100,6 +100,7 @@ struct ClassEvent {
   StateCoord starting_state; // Optional starting assignment coordinate to seed
                              // population
   bool has_starting_state = false; // Flag indicating if starting_state is set
+  uint32_t units = 0; // Credit units for faculty workload & overload constraints
 
   // Constructors
   ClassEvent() = default;
@@ -175,6 +176,7 @@ namespace kairos {
 
 struct Instructor {
   InstructorId id;
+  uint32_t max_units = 0; // 0 = unlimited; >0 enforces hard max credit units
 
   std::unordered_set<SubjectId> subjects;
   std::unordered_set<TimeslotId> availabilities;

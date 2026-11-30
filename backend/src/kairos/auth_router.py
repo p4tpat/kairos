@@ -7,6 +7,7 @@ from .models.people.user import User, UserRole
 from .schemas import (
     LoginRequest,
     ForgotPasswordRequest,
+    ChangePasswordRequest,
     UserResponse,
     TokenResponse,
 )
@@ -17,19 +18,13 @@ import uuid
 router = APIRouter()
 
 
-@router.get("/me", response_model=UserResponse)
-def get_current_user(
-    authorization: Optional[str] = Header(None), db: Session = Depends(get_db)
-):
-    """
-    Validate bearer token and return verified user identity directly from DB.
-    """
+def _resolve_user_from_header(authorization: Optional[str], db: Session) -> User:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing or invalid authentication token",
         )
-    token = authorization.split(" ")[1]
+    token = authorization.split(" ", 1)[1]
     payload = verify_token(token)
     if not payload:
         raise HTTPException(
@@ -47,6 +42,41 @@ def get_current_user(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User identity not found",
         )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is deactivated",
+        )
+    return user
+
+
+def require_authenticated_user(
+    authorization: Optional[str] = Header(None), db: Session = Depends(get_db)
+) -> User:
+    """FastAPI dependency requiring a valid Bearer JWT user."""
+    return _resolve_user_from_header(authorization, db)
+
+
+def require_admin_user(
+    current_user: User = Depends(require_authenticated_user),
+) -> User:
+    """FastAPI dependency requiring administrator role."""
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator privileges required",
+        )
+    return current_user
+
+
+@router.get("/me", response_model=UserResponse)
+def get_current_user(
+    authorization: Optional[str] = Header(None), db: Session = Depends(get_db)
+):
+    """
+    Validate bearer token and return verified user identity directly from DB.
+    """
+    user = _resolve_user_from_header(authorization, db)
     return UserResponse(
         id=str(user.id),
         email=user.email,
@@ -129,13 +159,35 @@ def logout(authorization: Optional[str] = Header(None)):
     return {"message": "Successfully logged out"}
 
 
+@router.post("/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(require_authenticated_user),
+    db: Session = Depends(get_db),
+):
+    """Verify current password and update stored PBKDF2-SHA256 password hash."""
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current password is incorrect",
+        )
+    if len(payload.new_password) < 6:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be at least 6 characters",
+        )
+    current_user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"message": "Password updated successfully"}
+
+
 @router.post("/forgot-password")
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
     """
-    Dispatch a 6-digit email password reset code.
+    Log a password recovery request (local development mode has no SMTP server).
     """
     user = db.query(User).filter(User.email == payload.email.lower().strip()).first()
     return {
-        "message": f"Verification code dispatched to {payload.email}",
+        "message": f"Recovery request logged for {payload.email}. Contact your institutional administrator if SMTP is not configured.",
         "email_found": user is not None,
     }

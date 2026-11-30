@@ -55,6 +55,7 @@ from .models import (
     RoomBlockedTimeslot,
     TimetablePreference,
     InstructorSubjectAssignment,
+    StudentSubjectAdjustment,
 )
 
 # GraphQL Imports
@@ -148,8 +149,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Auth Router
-from .auth_router import router as auth_router
+# Auth Router & Guards
+from .auth_router import (
+    router as auth_router,
+    require_authenticated_user,
+    require_admin_user,
+)
+from .models.people.user import User
 
 app.include_router(auth_router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
@@ -159,13 +165,17 @@ app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 # 2. GraphQL Context & Endpoint Configuration
 # ---------------------------------------------------------
 class GraphQLContext(BaseContext):
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, current_user: Optional[User] = None):
         self.db = db
+        self.current_user = current_user
         super().__init__()
 
 
-async def get_graphql_context(db: Session = Depends(get_db)) -> GraphQLContext:
-    return GraphQLContext(db=db)
+async def get_graphql_context(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_authenticated_user),
+) -> GraphQLContext:
+    return GraphQLContext(db=db, current_user=current_user)
 
 
 graphql_router = GraphQLRouter(schema, context_getter=get_graphql_context)
@@ -223,6 +233,7 @@ def build_schedule_request_from_db(
     # 4. Subjects
     subjects = db.query(Subject).all()
     subject_uuid_to_int = {s.id: i for i, s in enumerate(subjects)}
+    subject_by_id = {s.id: s for s in subjects}
 
     subject_modalities = {
         subject_uuid_to_int[s.id]: modality_uuid_to_int[s.modality_id] for s in subjects
@@ -258,15 +269,49 @@ def build_schedule_request_from_db(
                 id=instructor_uuid_to_int[f.id],
                 subjects=qualified_subjects[f.id],
                 availabilities=availabilities,
+                max_units=f.max_units or 0,
             )
         )
 
-    # 6. Cohorts
+    # 6. Cohorts & Student Assignments
     cohorts = db.query(Cohort).all()
     cohort_uuid_to_int = {c.id: i for i, c in enumerate(cohorts)}
 
-    # 7. Events (CohortSubjectEnrollment)
+    cohort_assignments = db.query(CohortAssignment).filter_by(term_id=term_id).all()
+    students_by_cohort = defaultdict(list)
+    student_to_cohort = {}
+    for ca in cohort_assignments:
+        students_by_cohort[ca.cohort_id].append(ca.student_id)
+        student_to_cohort[ca.student_id] = ca.cohort_id
+
+    # 7. Events (CohortSubjectEnrollment + StudentSubjectAdjustment)
     enrollments = db.query(CohortSubjectEnrollment).filter_by(term_id=term_id).all()
+    adjustments = db.query(StudentSubjectAdjustment).filter_by(term_id=term_id).all()
+
+    effective_pairs = {
+        (e.cohort_id, e.subject_id)
+        for e in enrollments
+        if e.cohort_id in cohort_uuid_to_int and e.subject_id in subject_uuid_to_int
+    }
+    drops_by_pair = defaultdict(set)
+    for adj in adjustments:
+        cid = student_to_cohort.get(adj.student_id)
+        if cid and not adj.is_addition:
+            drops_by_pair[(cid, adj.subject_id)].add(adj.student_id)
+
+    for pair, dropped_students in drops_by_pair.items():
+        cohort_students = students_by_cohort.get(pair[0], [])
+        if cohort_students and len(dropped_students) >= len(cohort_students):
+            effective_pairs.discard(pair)
+
+    offered_subjects = {sub_id for (_, sub_id) in effective_pairs}
+    for adj in adjustments:
+        if not adj.is_addition or adj.subject_id not in subject_uuid_to_int:
+            continue
+        cid = student_to_cohort.get(adj.student_id)
+        if cid in cohort_uuid_to_int and adj.subject_id not in offered_subjects:
+            effective_pairs.add((cid, adj.subject_id))
+            offered_subjects.add(adj.subject_id)
 
     timetable_assignments = []
     if starting_timetable_id:
@@ -299,11 +344,15 @@ def build_schedule_request_from_db(
     events = []
     event_id_counter = 1
 
-    for enrollment in enrollments:
+    sorted_pairs = sorted(
+        effective_pairs,
+        key=lambda p: (cohort_uuid_to_int[p[0]], subject_uuid_to_int[p[1]]),
+    )
+    for cohort_id, subject_id in sorted_pairs:
         eid = event_id_counter
         event_id_counter += 1
 
-        assign = assign_map.get((enrollment.cohort_id, enrollment.subject_id))
+        assign = assign_map.get((cohort_id, subject_id))
 
         is_pinned = False
         pinned_ts = None
@@ -332,11 +381,13 @@ def build_schedule_request_from_db(
                     pinned_rm = rm_int
                     pinned_inst = inst_int
 
+        subj_obj = subject_by_id.get(subject_id)
         events.append(
             ClassEventSchema(
                 event_id=eid,
-                cohort_id=cohort_uuid_to_int[enrollment.cohort_id],
-                subject_id=subject_uuid_to_int[enrollment.subject_id],
+                cohort_id=cohort_uuid_to_int[cohort_id],
+                subject_id=subject_uuid_to_int[subject_id],
+                units=(subj_obj.units if subj_obj else 0),
                 is_pinned=is_pinned,
                 pinned_timeslot=pinned_ts,
                 pinned_room=pinned_rm,
@@ -385,17 +436,14 @@ def build_schedule_request_from_db(
                 )
             )
 
-    cohort_assignments = db.query(CohortAssignment).filter_by(term_id=term_id).all()
-    students_by_cohort = defaultdict(list)
-    for ca in cohort_assignments:
-        students_by_cohort[ca.cohort_id].append(ca.student_id)
-
     student_prefs = (
         db.query(TimetablePreference)
         .filter_by(term_id=term_id, entity_type="student")
         .all()
     )
     prefs_by_student = {sp.entity_id: sp for sp in student_prefs}
+    active_days = sorted({ts.day_of_week for ts in timeslots}) or list(range(5))
+    active_slots = sorted({ts.slot_index for ts in timeslots}) or list(range(3))
 
     for cohort_id, student_ids in students_by_cohort.items():
         if cohort_id not in cohort_uuid_to_int:
@@ -423,14 +471,14 @@ def build_schedule_request_from_db(
             gap_sum += float(sp.preferences.get("gap_minimization", 0))
 
         day_prefs = {}
-        for d in range(5):
+        for d in active_days:
             if day_counts[d] > 0:
                 day_prefs[d] = int(round(day_sums[d] / day_counts[d]))
             else:
                 day_prefs[d] = 10
 
         slot_prefs = {}
-        for s in range(3):
+        for s in active_slots:
             if slot_counts[s] > 0:
                 slot_prefs[s] = int(round(slot_sums[s] / slot_counts[s]))
             else:
@@ -496,6 +544,17 @@ def persist_solver_results(db: Session, solver_id: str, best_schedule, meta: dic
             "soft_violations": best_schedule.soft_total,
         }
 
+    if best_schedule.hard_total > 0:
+        warning = (
+            f"Solver stopped with {best_schedule.hard_total} hard constraint violation(s). "
+            "Assignments were not persisted to the conflict-free schedule table; review pins, room capacity, or instructor qualifications."
+        )
+        meta["persistence_warning"] = warning
+        if run_record and isinstance(run_record.result, dict):
+            run_record.result = {**run_record.result, "persistence_warning": warning}
+        db.commit()
+        return
+
     # Target existing draft timetable or current active draft for term
     target_timetable_id = meta.get("target_timetable_id") or meta.get(
         "starting_timetable_id"
@@ -556,7 +615,26 @@ def persist_solver_results(db: Session, solver_id: str, best_schedule, meta: dic
         )
         db.add(assign)
 
-    db.commit()
+    try:
+        db.commit()
+        meta["persisted_timetable_id"] = str(timetable.id)
+    except Exception as e:
+        db.rollback()
+        warning = f"Schedule generated but skipped DB assignment persistence due to constraint conflict: {str(e)}"
+        meta["persistence_warning"] = warning
+        run_record = db.get(TimetableSolverRun, run_uuid)
+        if run_record:
+            run_record.status = "completed"
+            run_record.completed_at = datetime.now(timezone.utc)
+            run_record.energy_score = best_schedule.energy
+            run_record.result = {
+                "energy": best_schedule.energy,
+                "adjusted_energy": best_schedule.adjusted_energy,
+                "hard_violations": best_schedule.hard_total,
+                "soft_violations": best_schedule.soft_total,
+                "persistence_warning": warning,
+            }
+            db.commit()
 
 
 def mark_solver_run_failed(db: Session, meta: dict, error_message: str):
@@ -587,6 +665,7 @@ def read_root():
 def create_solver(
     payload: Union[SolverRunRequestSchema, ScheduleRequestSchema],
     db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin_user),
 ):
     if isinstance(payload, SolverRunRequestSchema):
         term_uuid = uuid.UUID(payload.term_id)
@@ -695,7 +774,11 @@ def create_solver(
 
 
 @app.get("/api/solvers/{solver_id}/progress")
-def get_solver_progress(solver_id: str, db: Session = Depends(get_db)):
+def get_solver_progress(
+    solver_id: str,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin_user),
+):
     solver = solver_manager.get_solver(solver_id)
     progress = solver.get_progress()
 
@@ -723,9 +806,11 @@ def get_solver_progress(solver_id: str, db: Session = Depends(get_db)):
         if progress.status == SolverStatus.Completed:
             try:
                 persist_solver_results(db, solver_id, progress.best_schedule, meta)
-                meta["persisted"] = True
             except Exception as e:
                 logger.error(f"Failed to persist solver results: {str(e)}")
+                meta["persistence_warning"] = str(e)
+            finally:
+                meta["persisted"] = True
         elif progress.status == SolverStatus.Failed:
             try:
                 mark_solver_run_failed(db, meta, progress.error_message)
@@ -733,11 +818,21 @@ def get_solver_progress(solver_id: str, db: Session = Depends(get_db)):
             except Exception as e:
                 logger.error(f"Failed to mark solver run as failed: {str(e)}")
 
+    if meta:
+        response["persistence_warning"] = meta.get("persistence_warning")
+        response["timetable_id"] = meta.get("persisted_timetable_id") or meta.get(
+            "target_timetable_id"
+        )
+
     return response
 
 
 @app.post("/api/solvers/{solver_id}/start")
-def start_solver(solver_id: str, db: Session = Depends(get_db)):
+def start_solver(
+    solver_id: str,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(require_admin_user),
+):
     solver = solver_manager.get_solver(solver_id)
     meta = solver_manager.get_metadata(solver_id)
     try:
@@ -760,7 +855,10 @@ def start_solver(solver_id: str, db: Session = Depends(get_db)):
 
 
 @app.post("/api/solvers/{solver_id}/pause")
-def pause_solver(solver_id: str):
+def pause_solver(
+    solver_id: str,
+    _admin: User = Depends(require_admin_user),
+):
     solver = solver_manager.get_solver(solver_id)
     try:
         solver.pause()
@@ -779,7 +877,10 @@ def pause_solver(solver_id: str):
 
 
 @app.post("/api/solvers/{solver_id}/resume")
-def resume_solver(solver_id: str):
+def resume_solver(
+    solver_id: str,
+    _admin: User = Depends(require_admin_user),
+):
     solver = solver_manager.get_solver(solver_id)
     try:
         solver.start()
@@ -795,7 +896,10 @@ def resume_solver(solver_id: str):
 
 
 @app.post("/api/solvers/{solver_id}/cancel")
-def cancel_solver(solver_id: str):
+def cancel_solver(
+    solver_id: str,
+    _admin: User = Depends(require_admin_user),
+):
     solver = solver_manager.get_solver(solver_id)
     solver.cancel()
     return {
@@ -805,6 +909,9 @@ def cancel_solver(solver_id: str):
 
 
 @app.delete("/api/solvers/{solver_id}")
-def delete_solver(solver_id: str):
+def delete_solver(
+    solver_id: str,
+    _admin: User = Depends(require_admin_user),
+):
     solver_manager.delete_solver(solver_id)
     return {"status": "deleted", "message": "Solver task removed and resources freed."}

@@ -8,6 +8,7 @@ import {
   Badge,
 } from "../components/ui";
 import { api, ApiTimeslot } from "../services/api";
+import { useAppContext } from "../context/AppContext";
 import {
   Clock,
   Plus,
@@ -80,6 +81,7 @@ const PRESET_TIME_RANGES = [
 ];
 
 export function Timeslots() {
+  const { refreshTimeslots } = useAppContext();
   const [timeslots, setTimeslots] = useState<ApiTimeslot[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -170,6 +172,7 @@ export function Timeslots() {
 
       setIsModalOpen(false);
       await fetchTimeslots();
+      await refreshTimeslots();
     } catch (err: any) {
       setErrorMsg("Error saving timeslot: " + (err.message || err));
     } finally {
@@ -184,6 +187,7 @@ export function Timeslots() {
       await api.deleteTimeslot(id);
       setSuccessMsg("Timeslot removed successfully");
       await fetchTimeslots();
+      await refreshTimeslots();
     } catch (err: any) {
       setErrorMsg("Error deleting timeslot");
     } finally {
@@ -218,6 +222,7 @@ export function Timeslots() {
         `Batch created ${daysCount} days × ${slotsPerDay} slots grid!`,
       );
       await fetchTimeslots();
+      await refreshTimeslots();
     } catch (err: any) {
       setErrorMsg("Batch creation error: " + (err.message || err));
     } finally {

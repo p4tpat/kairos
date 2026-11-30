@@ -28,8 +28,17 @@ import {
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useSearchParams } from "react-router";
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-const SLOTS = [
+const DEFAULT_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const ALL_DAY_NAMES = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+const DEFAULT_SLOTS = [
   { id: "1", label: "8:00 AM - 11:00 AM" },
   { id: "2", label: "1:00 PM - 4:00 PM" },
   { id: "3", label: "5:00 PM - 8:00 PM" },
@@ -40,11 +49,14 @@ export function InstructorsList() {
     activeTerm,
     instructors,
     subjects,
+    timeslots,
     addInstructor,
     updateInstructor,
     deleteInstructor,
     assignSubjectToInstructor,
+    unassignSubjectFromInstructor,
     toggleInstructorAvailability,
+    setInstructorBlockedSlots,
   } = useAppContext();
 
   const [searchParams] = useSearchParams();
@@ -53,8 +65,33 @@ export function InstructorsList() {
     activeTerm?.name || searchParams.get("term") || "No Term Selected";
   const isPerTermMode = currentTab === "instructor-availability";
 
-  const [selectedInstructor, setSelectedInstructor] =
-    useState<Instructor | null>(instructors[0] || null);
+  const [selectedInstructorId, setSelectedInstructorId] = useState<
+    string | null
+  >(null);
+
+  const activeDays =
+    timeslots.length > 0
+      ? Array.from(new Set(timeslots.map((t) => t.dayOfWeek)))
+          .sort((a, b) => a - b)
+          .map((d) => ALL_DAY_NAMES[d] || `Day ${d}`)
+      : DEFAULT_DAYS;
+
+  const activeSlots =
+    timeslots.length > 0
+      ? Array.from(new Set(timeslots.map((t) => t.slotIndex)))
+          .sort((a, b) => a - b)
+          .map((idx) => {
+            const sample = timeslots.find((t) => t.slotIndex === idx);
+            const fallbackLabel = DEFAULT_SLOTS[idx]?.label || `Slot ${idx + 1}`;
+            return {
+              id: String(idx + 1),
+              label:
+                sample?.startTime && sample?.endTime
+                  ? `${sample.startTime} - ${sample.endTime}`
+                  : fallbackLabel,
+            };
+          })
+      : DEFAULT_SLOTS;
 
   // Search and Filter State
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,6 +111,7 @@ export function InstructorsList() {
     name: "",
     email: "",
     type: "Full-time" as "Full-time" | "Part-time",
+    maxUnits: 18,
     category: "Specialized Education" as
       | "General Education"
       | "Specialized Education",
@@ -96,6 +134,7 @@ export function InstructorsList() {
       name: "",
       email: "",
       type: "Full-time",
+      maxUnits: 18,
       category: "Specialized Education",
       subjectIds: [],
       preferencesFilled: false,
@@ -106,7 +145,10 @@ export function InstructorsList() {
   const openEditInstructor = (fac: Instructor, e: React.MouseEvent) => {
     e.stopPropagation();
     setInstructorModalMode("edit");
-    setInstructorForm(fac);
+    setInstructorForm({
+      ...fac,
+      maxUnits: fac.maxUnits ?? (fac.type === "Part-time" ? 12 : 18),
+    });
     setIsInstructorDialogOpen(true);
   };
 
@@ -124,6 +166,7 @@ export function InstructorsList() {
           name: instructorForm.name,
           email: instructorForm.email,
           type: instructorForm.type,
+          maxUnits: Number(instructorForm.maxUnits) || 18,
           category: instructorForm.category,
           subjectIds: instructorForm.subjectIds,
           preferencesFilled: instructorForm.preferencesFilled,
@@ -133,6 +176,7 @@ export function InstructorsList() {
           name: instructorForm.name,
           email: instructorForm.email,
           type: instructorForm.type,
+          maxUnits: Number(instructorForm.maxUnits) || 18,
           category: instructorForm.category,
         });
       }
@@ -143,34 +187,34 @@ export function InstructorsList() {
   const handleDeleteInstructorConfirm = () => {
     if (instructorToDelete) {
       deleteInstructor(instructorToDelete.id);
-      if (selectedInstructor?.id === instructorToDelete.id) {
-        setSelectedInstructor(null);
+      if (selectedInstructorId === instructorToDelete.id) {
+        setSelectedInstructorId(null);
       }
       setIsDeleteInstructorOpen(false);
     }
   };
 
   const handleToggleInstructorSlot = (day: string, slotId: string) => {
-    if (selectedInstructor && selectedInstructor.type === "Part-time") {
+    if (activeInstructor) {
       const slotKey = `${day}-${slotId}`;
-      toggleInstructorAvailability(selectedInstructor.id, slotKey);
-      setSelectedInstructor((prev: Instructor | null) => {
-        if (!prev) return null;
-        const avail = prev.availability || {};
-        return {
-          ...prev,
-          availability: {
-            ...avail,
-            [slotKey]: !avail[slotKey],
-          },
-        };
-      });
+      toggleInstructorAvailability(activeInstructor.id, slotKey);
     }
   };
 
+  const handleFillInstructorDay = (day: string) => {
+    if (!activeInstructor) return;
+    const avail = activeInstructor.availability || {};
+    const allBlocked = activeSlots.every((slot) => avail[`${day}-${slot.id}`]);
+    const nextAvail = { ...avail };
+    for (const slot of activeSlots) {
+      nextAvail[`${day}-${slot.id}`] = !allBlocked;
+    }
+    setInstructorBlockedSlots(activeInstructor.id, nextAvail);
+  };
+
   const handleAssignSubject = (subjectId: string) => {
-    if (selectedInstructor) {
-      assignSubjectToInstructor(selectedInstructor.id, subjectId);
+    if (activeInstructor) {
+      assignSubjectToInstructor(activeInstructor.id, subjectId);
     }
   };
 
@@ -194,7 +238,10 @@ export function InstructorsList() {
     }
   }
 
-  const activeInstructor = selectedInstructor || filteredInstructors[0] || null;
+  const activeInstructor =
+    filteredInstructors.find((f) => f.id === selectedInstructorId) ||
+    filteredInstructors[0] ||
+    null;
 
   const instructorSubjects = activeInstructor
     ? subjects.filter((s) => activeInstructor.subjectIds.includes(s.id))
@@ -295,7 +342,7 @@ export function InstructorsList() {
                     ? "border-2 border-[#155DFC] bg-blue-50/60 dark:bg-[#0B1220] shadow-md"
                     : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
                 }`}
-                onClick={() => setSelectedInstructor(fac)}
+                onClick={() => setSelectedInstructorId(fac.id)}
               >
                 <div className="flex justify-between items-center">
                   <div>
@@ -486,6 +533,20 @@ export function InstructorsList() {
                               {sub.name} • {sub.units} Units
                             </div>
                           </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              unassignSubjectFromInstructor(
+                                activeInstructor.id,
+                                sub.id,
+                              )
+                            }
+                            className="text-xs h-7 px-2.5 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/40 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                            title="Remove subject qualification"
+                          >
+                            Remove
+                          </Button>
                         </div>
                       ))}
                       {instructorSubjects.length === 0 && (
@@ -533,11 +594,16 @@ export function InstructorsList() {
                   </CardHeader>
                   <CardContent className="p-6">
                     <div className="overflow-x-auto">
-                      <div className="min-w-[600px] grid grid-cols-6 gap-2 text-xs">
+                      <div
+                        className="min-w-[600px] grid gap-2 text-xs"
+                        style={{
+                          gridTemplateColumns: `minmax(140px, 1.2fr) repeat(${activeDays.length}, minmax(90px, 1fr))`,
+                        }}
+                      >
                         <div className="p-2 font-bold text-slate-400">
                           Timeslot
                         </div>
-                        {DAYS.map((day) => (
+                        {activeDays.map((day) => (
                           <div
                             key={day}
                             className="p-2 text-center font-bold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-[#1E2E4A]"
@@ -546,12 +612,12 @@ export function InstructorsList() {
                           </div>
                         ))}
 
-                        {SLOTS.map((slot) => (
+                        {activeSlots.map((slot) => (
                           <Fragment key={slot.id}>
                             <div className="p-2 flex items-center text-xs font-semibold text-slate-500 dark:text-slate-400">
                               {slot.label}
                             </div>
-                            {DAYS.map((day) => {
+                            {activeDays.map((day) => {
                               const slotKey = `${day}-${slot.id}`;
                               const isBlocked =
                                 (activeInstructor.availability || {})[slotKey];
@@ -581,6 +647,30 @@ export function InstructorsList() {
                               );
                             })}
                           </Fragment>
+                        ))}
+
+                        <div className="p-2"></div>
+                        {activeDays.map((day) => (
+                          <div
+                            key={`fill-${day}`}
+                            className="p-2 text-center border-t border-slate-200 dark:border-[#1E2E4A]"
+                          >
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-full text-[10px] h-7 px-1"
+                              onClick={() => handleFillInstructorDay(day)}
+                            >
+                              {activeSlots.every(
+                                (slot) =>
+                                  (activeInstructor.availability || {})[
+                                    `${day}-${slot.id}`
+                                  ],
+                              )
+                                ? "Unblock All"
+                                : "Block All"}
+                            </Button>
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -645,7 +735,7 @@ export function InstructorsList() {
                 }
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                   Employment Type
@@ -653,16 +743,38 @@ export function InstructorsList() {
                 <select
                   className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
                   value={instructorForm.type}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const nextType = e.target.value as
+                      | "Full-time"
+                      | "Part-time";
                     setInstructorForm({
                       ...instructorForm,
-                      type: e.target.value as any,
-                    })
-                  }
+                      type: nextType,
+                      maxUnits: nextType === "Part-time" ? 12 : 18,
+                    });
+                  }}
                 >
                   <option value="Full-time">Full-time</option>
                   <option value="Part-time">Part-time</option>
                 </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Max Units
+                </Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={40}
+                  required
+                  value={instructorForm.maxUnits}
+                  onChange={(e) =>
+                    setInstructorForm({
+                      ...instructorForm,
+                      maxUnits: Number(e.target.value) || 18,
+                    })
+                  }
+                />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">

@@ -25,8 +25,17 @@ import {
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useSearchParams } from "react-router";
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-const SLOTS = [
+const DEFAULT_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const ALL_DAY_NAMES = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+const DEFAULT_SLOTS = [
   { id: "1", label: "8:00 AM - 11:00 AM" },
   { id: "2", label: "1:00 PM - 4:00 PM" },
   { id: "3", label: "5:00 PM - 8:00 PM" },
@@ -36,10 +45,12 @@ export function Rooms() {
   const {
     activeTerm,
     rooms,
+    timeslots,
     addRoom,
     updateRoom,
     deleteRoom,
     toggleRoomAvailability,
+    setRoomBlockedSlots,
   } = useAppContext();
   const [searchParams] = useSearchParams();
   const currentTab = searchParams.get("tab") || "rooms";
@@ -47,9 +58,33 @@ export function Rooms() {
     activeTerm?.name || searchParams.get("term") || "No Term Selected";
   const isPerTermMode = currentTab === "room-blocked";
 
-  const [selectedRoom, setSelectedRoom] = useState<Room | null>(
-    rooms[0] || null,
-  );
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const selectedRoom =
+    rooms.find((r) => r.id === selectedRoomId) || rooms[0] || null;
+
+  const activeDays =
+    timeslots.length > 0
+      ? Array.from(new Set(timeslots.map((t) => t.dayOfWeek)))
+          .sort((a, b) => a - b)
+          .map((d) => ALL_DAY_NAMES[d] || `Day ${d}`)
+      : DEFAULT_DAYS;
+
+  const activeSlots =
+    timeslots.length > 0
+      ? Array.from(new Set(timeslots.map((t) => t.slotIndex)))
+          .sort((a, b) => a - b)
+          .map((idx) => {
+            const sample = timeslots.find((t) => t.slotIndex === idx);
+            const fallbackLabel = DEFAULT_SLOTS[idx]?.label || `Slot ${idx + 1}`;
+            return {
+              id: String(idx + 1),
+              label:
+                sample?.startTime && sample?.endTime
+                  ? `${sample.startTime} - ${sample.endTime}`
+                  : fallbackLabel,
+            };
+          })
+      : DEFAULT_SLOTS;
 
   // Room Modal State
   const [isRoomDialogOpen, setIsRoomDialogOpen] = useState(false);
@@ -121,42 +156,21 @@ export function Rooms() {
     if (selectedRoom) {
       const slotKey = `${day}-${slotId}`;
       toggleRoomAvailability(selectedRoom.id, slotKey);
-      setSelectedRoom((prev) => {
-        if (!prev) return null;
-        return {
-          ...prev,
-          availability: {
-            ...prev.availability,
-            [slotKey]: !prev.availability[slotKey],
-          },
-        };
-      });
     }
   };
 
   const handleFillDay = (day: string) => {
     if (!selectedRoom) return;
 
-    const allActive = SLOTS.every(
+    const allActive = activeSlots.every(
       (slot) => selectedRoom.availability[`${day}-${slot.id}`],
     );
     const newState = !allActive;
-
-    SLOTS.forEach((slot) => {
-      const slotKey = `${day}-${slot.id}`;
-      if (!!selectedRoom.availability[slotKey] !== newState) {
-        toggleRoomAvailability(selectedRoom.id, slotKey);
-      }
+    const newAvail = { ...selectedRoom.availability };
+    activeSlots.forEach((slot) => {
+      newAvail[`${day}-${slot.id}`] = newState;
     });
-
-    setSelectedRoom((prev) => {
-      if (!prev) return null;
-      const newAvail = { ...prev.availability };
-      SLOTS.forEach((slot) => {
-        newAvail[`${day}-${slot.id}`] = newState;
-      });
-      return { ...prev, availability: newAvail };
-    });
+    setRoomBlockedSlots(selectedRoom.id, newAvail);
   };
 
   return (
@@ -209,7 +223,7 @@ export function Rooms() {
                       ? "border-2 border-[#155DFC] bg-blue-50/60 dark:bg-[#0B1220] shadow-md"
                       : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
                   }`}
-                  onClick={() => setSelectedRoom(room)}
+                  onClick={() => setSelectedRoomId(room.id)}
                 >
                   <div className="flex justify-between items-center">
                     <div className="flex items-center gap-3">
@@ -275,9 +289,14 @@ export function Rooms() {
                   </div>
                 </CardHeader>
                 <CardContent className="flex-1 overflow-x-auto p-6">
-                  <div className="min-w-[600px] grid grid-cols-6 gap-2 text-xs">
+                  <div
+                    className="min-w-[600px] grid gap-2 text-xs"
+                    style={{
+                      gridTemplateColumns: `minmax(140px, 1.2fr) repeat(${activeDays.length}, minmax(90px, 1fr))`,
+                    }}
+                  >
                     <div className="p-2 font-bold text-slate-400">Timeslot</div>
-                    {DAYS.map((day) => (
+                    {activeDays.map((day) => (
                       <div
                         key={day}
                         className="p-2 text-center font-bold text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-[#1E2E4A]"
@@ -286,12 +305,12 @@ export function Rooms() {
                       </div>
                     ))}
 
-                    {SLOTS.map((slot) => (
+                    {activeSlots.map((slot) => (
                       <Fragment key={slot.id}>
                         <div className="p-2 flex items-center text-xs font-semibold text-slate-500 dark:text-slate-400">
                           {slot.label}
                         </div>
-                        {DAYS.map((day) => {
+                        {activeDays.map((day) => {
                           const slotKey = `${day}-${slot.id}`;
                           const isBlocked = selectedRoom.availability[slotKey];
                           return (
@@ -321,7 +340,7 @@ export function Rooms() {
                     ))}
 
                     <div className="p-2"></div>
-                    {DAYS.map((day) => (
+                    {activeDays.map((day) => (
                       <div
                         key={`fill-${day}`}
                         className="p-2 text-center border-t border-slate-200 dark:border-[#1E2E4A]"
@@ -332,7 +351,7 @@ export function Rooms() {
                           className="w-full text-[10px] h-7 px-1"
                           onClick={() => handleFillDay(day)}
                         >
-                          {SLOTS.every(
+                          {activeSlots.every(
                             (slot) =>
                               selectedRoom.availability[`${day}-${slot.id}`],
                           )

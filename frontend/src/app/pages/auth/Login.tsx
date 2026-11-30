@@ -14,7 +14,7 @@ import { useAppContext } from "../../context/AppContext";
 export function Login() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { setUserRole } = useAppContext();
+  const { setUserRole, setCurrentUser, refreshBackendData } = useAppContext();
 
   const [role, setRole] = useState<"admin" | "student" | "instructor">("admin");
   const [email, setEmail] = useState("");
@@ -58,10 +58,18 @@ export function Login() {
       }
 
       localStorage.setItem("kairos_token", data.access_token);
-      if (data.user?.role) {
-        setUserRole(data.user.role as "admin" | "instructor" | "student");
+      if (data.user) {
+        const userRole = data.user.role as "admin" | "instructor" | "student";
+        setCurrentUser({
+          id: String(data.user.id),
+          email: data.user.email,
+          full_name: data.user.full_name,
+          role: userRole,
+        });
+        setUserRole(userRole);
       }
 
+      await refreshBackendData();
       setIsLoading(false);
       navigate(targetUrl);
     } catch (err) {

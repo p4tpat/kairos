@@ -4,7 +4,7 @@ import { Layers, Plus, X, Trash2 } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 
 export function Modalities() {
-  const { modalities, addModality } = useAppContext();
+  const { modalities, addModality, deleteModality } = useAppContext();
 
   const [showModal, setShowModal] = useState(false);
   const [name, setName] = useState("");
@@ -25,8 +25,8 @@ export function Modalities() {
     setShowModal(false);
   };
 
-  const handleDelete = (_id: string) => {
-    // Institutional modality deletion handled via admin policy
+  const handleDelete = (id: string) => {
+    deleteModality(id).catch(() => {});
   };
 
   return (

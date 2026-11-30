@@ -1,5 +1,19 @@
-import React, { createContext, useContext, useState, ReactNode } from "react";
-import { api } from "../services/api";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useRef,
+  ReactNode,
+} from "react";
+import { toast } from "sonner";
+import {
+  api,
+  ApiTimeslot,
+  ApiTimetable,
+  ApiTimetablePreference,
+  ApiStudentSubjectAdjustment,
+} from "../services/api";
 
 export type UserProfile = {
   id: string;
@@ -22,8 +36,9 @@ export type Subject = {
   code: string;
   isLab: boolean;
   units: number;
+  modalityId?: string | undefined;
   category: "General Education" | "Specialized Education";
-  cohortIds?: string[];
+  cohortIds?: string[] | undefined;
 };
 
 export type Section = {
@@ -36,7 +51,7 @@ export type Section = {
 export type PreferencesAnswers = {
   workDays: Record<string, boolean>; // e.g. 'Monday': true
   timeOfDay: Record<string, boolean>; // e.g. 'Morning': true
-  gapMinimization: Record<string, boolean>; // 'Dead Days': true, 'Dead Hours': false
+  gapMinimization: Record<string, boolean>; // 'Minimize Dead Hours': true
   weights?:
     | {
         workDays: Record<string, number>;
@@ -60,6 +75,7 @@ export type Instructor = {
   name: string;
   email: string;
   type: "Full-time" | "Part-time";
+  maxUnits?: number | undefined;
   category: "General Education" | "Specialized Education";
   subjectIds: string[];
   availability?: Record<string, boolean> | undefined;
@@ -71,6 +87,7 @@ export type Room = {
   id: string;
   name: string;
   type: "Classroom" | "Laboratory";
+  modalityId?: string | undefined;
   availability: Record<string, boolean>;
 };
 
@@ -84,17 +101,136 @@ export type AcademicTerm = {
   status: "Published" | "Draft" | "Archived";
 };
 
+const DAY_NAMES = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+const SLOT_NAMES = ["Morning", "Afternoon", "Evening"];
+
+function parseCohortMeta(code: string): { yearLevel: string; course: string } {
+  const upper = code.toUpperCase();
+  const yearMatch = upper.match(/(\d)/);
+  const yearNum = yearMatch?.[1] ? Number(yearMatch[1]) : 1;
+  const ordinal =
+    yearNum === 1
+      ? "1st Year"
+      : yearNum === 2
+        ? "2nd Year"
+        : yearNum === 3
+          ? "3rd Year"
+          : `${yearNum}th Year`;
+
+  let course = "BS Computer Science";
+  if (upper.includes("IT") || upper.includes("BSIT")) {
+    course = "BS Information Technology";
+  } else if (upper.includes("IS") || upper.includes("BSIS")) {
+    course = "BS Information Systems";
+  } else if (upper.includes("EMC")) {
+    course = "BS Entertainment & Multimedia Computing";
+  }
+
+  return { yearLevel: ordinal, course };
+}
+
+function splitFullName(fullName: string): {
+  firstName: string;
+  lastName: string;
+} {
+  const clean = fullName.trim();
+  const parts = clean.split(/\s+/);
+  if (parts.length <= 1) {
+    return { firstName: clean || "User", lastName: "Member" };
+  }
+  const firstName = parts[0] || "User";
+  const lastName = parts.slice(1).join(" ");
+  return { firstName, lastName };
+}
+
+function timeslotToKey(ts: ApiTimeslot): string {
+  const dayName = DAY_NAMES[ts.dayOfWeek] || `Day${ts.dayOfWeek}`;
+  return `${dayName}-${ts.slotIndex + 1}`;
+}
+
+function parsePreferenceRecord(
+  pref?: ApiTimetablePreference,
+): PreferencesAnswers | undefined {
+  if (!pref || !pref.preferences) return undefined;
+  const workDays: Record<string, boolean> = {};
+  const workDayWeights: Record<string, number> = {};
+  for (const dp of pref.preferences.day_preferences || []) {
+    const dayName = DAY_NAMES[dp.day];
+    if (dayName) {
+      workDays[dayName] = dp.score >= 5;
+      workDayWeights[dayName] = dp.score;
+    }
+  }
+
+  const timeOfDay: Record<string, boolean> = {};
+  const timeOfDayWeights: Record<string, number> = {};
+  for (const sp of pref.preferences.slot_preferences || []) {
+    const slotName = SLOT_NAMES[sp.slot_id] || `Slot ${sp.slot_id + 1}`;
+    timeOfDay[slotName] = sp.score >= 5;
+    timeOfDayWeights[slotName] = sp.score;
+  }
+
+  const gapScore = pref.preferences.gap_minimization ?? 5;
+  return {
+    workDays,
+    timeOfDay,
+    gapMinimization: {
+      "Minimize Dead Hours": gapScore >= 5,
+    },
+    weights: {
+      workDays: workDayWeights,
+      timeOfDay: timeOfDayWeights,
+      gapMinimization: {
+        "Minimize Dead Hours": gapScore,
+      },
+    },
+  };
+}
+
+function resolveModalityId(modalities: Modality[], isLab: boolean): string {
+  if (modalities.length === 0) return "";
+  const match = modalities.find((m) => {
+    const lower = m.name.toLowerCase();
+    return isLab
+      ? lower.includes("lab") || lower.includes("comp")
+      : lower.includes("lect") || lower.includes("class") || !lower.includes("lab");
+  });
+  return match?.id || modalities[0]?.id || "";
+}
+
 interface AppState {
   currentUser: UserProfile | undefined;
+  setCurrentUser: (user: UserProfile | undefined) => void;
+  isLoadingBackend: boolean;
+  refreshBackendData: (termIdOverride?: string) => Promise<void>;
+
   terms: AcademicTerm[];
   activeTerm: AcademicTerm | undefined;
   addTerm: (
     term: Omit<AcademicTerm, "id" | "isActive" | "instancesCount" | "status">,
-  ) => void;
+  ) => Promise<void>;
   setActiveTerm: (termId: string) => void;
 
   modalities: Modality[];
-  addModality: (modality: Omit<Modality, "id">) => void;
+  addModality: (modality: Omit<Modality, "id">) => Promise<void>;
+  deleteModality: (id: string) => Promise<void>;
+
+  timeslots: ApiTimeslot[];
+  refreshTimeslots: () => Promise<void>;
+
+  timetables: ApiTimetable[];
+  refreshTimetables: (termIdOverride?: string) => Promise<void>;
+
+  studentAdjustments: ApiStudentSubjectAdjustment[];
 
   sections: Section[];
   subjects: Subject[];
@@ -104,53 +240,100 @@ interface AppState {
   courses: string[];
   isSchedulePublished: boolean;
 
-  addSection: (section: Omit<Section, "id">) => void;
-  updateSection: (id: string, updates: Partial<Section>) => void;
-  deleteSection: (id: string) => void;
+  addSection: (section: Omit<Section, "id">) => Promise<void>;
+  updateSection: (id: string, updates: Partial<Section>) => Promise<void>;
+  deleteSection: (id: string) => Promise<void>;
 
-  addSubject: (subject: Omit<Subject, "id">) => void;
-  updateSubject: (id: string, updates: Partial<Subject>) => void;
-  deleteSubject: (id: string) => void;
+  addSubject: (subject: Omit<Subject, "id">) => Promise<void>;
+  updateSubject: (id: string, updates: Partial<Subject>) => Promise<void>;
+  deleteSubject: (id: string) => Promise<void>;
+  enrollCohortSubject: (cohortId: string, subjectId: string) => Promise<void>;
+  unenrollCohortSubject: (cohortId: string, subjectId: string) => Promise<void>;
 
-  addInstructor: (instructor: Omit<Instructor, "id">) => void;
-  updateInstructor: (id: string, updates: Partial<Instructor>) => void;
-  deleteInstructor: (id: string) => void;
+  addInstructor: (instructor: Omit<Instructor, "id">) => Promise<void>;
+  updateInstructor: (id: string, updates: Partial<Instructor>) => Promise<void>;
+  deleteInstructor: (id: string) => Promise<void>;
 
-  addRoom: (room: Omit<Room, "id">) => void;
-  updateRoom: (id: string, updates: Partial<Room>) => void;
-  deleteRoom: (id: string) => void;
+  addRoom: (room: Omit<Room, "id">) => Promise<void>;
+  updateRoom: (id: string, updates: Partial<Room>) => Promise<void>;
+  deleteRoom: (id: string) => Promise<void>;
 
-  addStudent: (student: Omit<Student, "id">) => void;
-  updateStudent: (id: string, updates: Partial<Student>) => void;
-  deleteStudent: (id: string) => void;
+  addStudent: (
+    student: Omit<Student, "id"> & { id?: string },
+  ) => Promise<void>;
+  updateStudent: (id: string, updates: Partial<Student>) => Promise<void>;
+  deleteStudent: (id: string) => Promise<void>;
+
+  adjustStudentEnrollment: (
+    studentId: string,
+    subjectId: string,
+    isAddition: boolean,
+    reason?: string,
+  ) => Promise<void>;
+  deleteStudentSubjectAdjustment: (
+    studentId: string,
+    subjectId: string,
+  ) => Promise<void>;
 
   addCourse: (course: string) => void;
 
-  assignSubjectToInstructor: (instructorId: string, subjectId: string) => void;
-  toggleRoomAvailability: (roomId: string, slotKey: string) => void;
-  toggleInstructorAvailability: (instructorId: string, slotKey: string) => void;
+  assignSubjectToInstructor: (
+    instructorId: string,
+    subjectId: string,
+  ) => Promise<void>;
+  unassignSubjectFromInstructor: (
+    instructorId: string,
+    subjectId: string,
+  ) => Promise<void>;
 
-  publishSchedule: (instanceId?: string) => void;
-  unpublishSchedule: (instanceId?: string) => void;
+  toggleRoomAvailability: (roomId: string, slotKey: string) => Promise<void>;
+  setRoomBlockedSlots: (
+    roomId: string,
+    availability: Record<string, boolean>,
+  ) => Promise<void>;
+  toggleInstructorAvailability: (
+    instructorId: string,
+    slotKey: string,
+  ) => Promise<void>;
+  setInstructorBlockedSlots: (
+    instructorId: string,
+    availability: Record<string, boolean>,
+  ) => Promise<void>;
+
+  publishSchedule: (instanceId?: string) => Promise<void>;
+  unpublishSchedule: (instanceId?: string) => Promise<void>;
 
   userRole: "admin" | "instructor" | "student";
-
   setUserRole: (role: "admin" | "instructor" | "student") => void;
 
   theme: "light" | "dark";
   setTheme: (theme: "light" | "dark") => void;
 }
 
-const defaultCourses = ["BS Computer Science", "BS Information Technology"];
+const defaultCourses = [
+  "BS Computer Science",
+  "BS Information Technology",
+  "BS Information Systems",
+  "BS Entertainment & Multimedia Computing",
+];
 
 const defaultState: AppState = {
   currentUser: undefined,
+  setCurrentUser: () => {},
+  isLoadingBackend: false,
+  refreshBackendData: async () => {},
   terms: [],
   activeTerm: undefined,
-  addTerm: () => {},
+  addTerm: async () => {},
   setActiveTerm: () => {},
   modalities: [],
-  addModality: () => {},
+  addModality: async () => {},
+  deleteModality: async () => {},
+  timeslots: [],
+  refreshTimeslots: async () => {},
+  timetables: [],
+  refreshTimetables: async () => {},
+  studentAdjustments: [],
   sections: [],
   subjects: [],
   instructors: [],
@@ -160,28 +343,34 @@ const defaultState: AppState = {
   isSchedulePublished: false,
   userRole: "admin",
   setUserRole: () => {},
-
-  addSection: () => {},
-  updateSection: () => {},
-  deleteSection: () => {},
-  addSubject: () => {},
-  updateSubject: () => {},
-  deleteSubject: () => {},
-  addInstructor: () => {},
-  updateInstructor: () => {},
-  deleteInstructor: () => {},
-  addRoom: () => {},
-  updateRoom: () => {},
-  deleteRoom: () => {},
-  addStudent: () => {},
-  updateStudent: () => {},
-  deleteStudent: () => {},
+  addSection: async () => {},
+  updateSection: async () => {},
+  deleteSection: async () => {},
+  addSubject: async () => {},
+  updateSubject: async () => {},
+  deleteSubject: async () => {},
+  enrollCohortSubject: async () => {},
+  unenrollCohortSubject: async () => {},
+  addInstructor: async () => {},
+  updateInstructor: async () => {},
+  deleteInstructor: async () => {},
+  addRoom: async () => {},
+  updateRoom: async () => {},
+  deleteRoom: async () => {},
+  addStudent: async () => {},
+  updateStudent: async () => {},
+  deleteStudent: async () => {},
+  adjustStudentEnrollment: async () => {},
+  deleteStudentSubjectAdjustment: async () => {},
   addCourse: () => {},
-  assignSubjectToInstructor: () => {},
-  toggleRoomAvailability: () => {},
-  toggleInstructorAvailability: () => {},
-  publishSchedule: () => {},
-  unpublishSchedule: () => {},
+  assignSubjectToInstructor: async () => {},
+  unassignSubjectFromInstructor: async () => {},
+  toggleRoomAvailability: async () => {},
+  setRoomBlockedSlots: async () => {},
+  toggleInstructorAvailability: async () => {},
+  setInstructorBlockedSlots: async () => {},
+  publishSchedule: async () => {},
+  unpublishSchedule: async () => {},
   theme: "light",
   setTheme: () => {},
 };
@@ -192,7 +381,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [currentUser, setCurrentUser] = useState<UserProfile | undefined>(
     undefined,
   );
+  const [isLoadingBackend, setIsLoadingBackend] = useState(false);
   const [modalities, setModalities] = useState<Modality[]>([]);
+  const [timeslots, setTimeslots] = useState<ApiTimeslot[]>([]);
+  const [timetables, setTimetables] = useState<ApiTimetable[]>([]);
+  const [studentAdjustments, setStudentAdjustments] = useState<
+    ApiStudentSubjectAdjustment[]
+  >([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [instructors, setInstructors] = useState<Instructor[]>([]);
@@ -212,197 +407,301 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
     return "dark";
   });
-
   const [terms, setTerms] = useState<AcademicTerm[]>([]);
 
-  // Sync state with FastAPI/GraphQL backend on mount
-  React.useEffect(() => {
-    async function loadBackendData() {
-      try {
-        const token =
-          typeof window !== "undefined"
-            ? localStorage.getItem("kairos_token")
-            : null;
-        if (token) {
-          api
-            .getMe(token)
-            .then((user) => {
-              if (user && user.role) {
-                const profile: UserProfile = {
-                  id: user.id,
-                  email: user.email,
-                  full_name: user.full_name,
-                  role: user.role as "admin" | "instructor" | "student",
-                };
-                setCurrentUser(profile);
-                setUserRole(profile.role);
+  const selectedTermIdRef = useRef<string | undefined>(undefined);
+
+  const loadTermData = useCallback(
+    async (
+      termId: string,
+      loadedTimeslots: ApiTimeslot[],
+      loadedModalities: Modality[],
+      rawRooms: Array<{ id: string; code: string; modalityId: string }>,
+      rawSubjects: Array<{
+        id: string;
+        code: string;
+        description: string;
+        units: number;
+        modalityId: string;
+      }>,
+      rawInstructors: Array<{
+        id: string;
+        firstName: string;
+        lastName: string;
+        email?: string;
+        employmentType: string;
+        maxUnits: number;
+        subjectIds?: string[];
+      }>,
+    ) => {
+      const [
+        fetchedStudents,
+        fetchedCohorts,
+        fetchedAssignments,
+        fetchedEnrollments,
+        fetchedRoomBlocked,
+        fetchedInstBlocked,
+        fetchedPrefs,
+        fetchedAdjustments,
+        fetchedTimetables,
+      ] = await Promise.all([
+        api.getStudents().catch(() => []),
+        api.getCohorts().catch(() => []),
+        api.getCohortAssignments(termId).catch(() => []),
+        api.getCohortEnrollments(termId).catch(() => []),
+        api.getRoomBlockedTimeslots(termId).catch(() => []),
+        api.getInstructorBlockedTimeslots(termId).catch(() => []),
+        api.getTimetablePreferences(termId).catch(() => []),
+        api.getStudentSubjectAdjustments(termId).catch(() => []),
+        api.getTimetables(termId).catch(() => []),
+      ]);
+
+      const timeslotById = new Map(loadedTimeslots.map((t) => [t.id, t]));
+      const modalityLabelMap = new Map(
+        loadedModalities.map((m) => [m.id, m.name.toLowerCase()]),
+      );
+
+      // Blocked slots per room & instructor
+      const roomAvailByRoom = new Map<string, Record<string, boolean>>();
+      for (const blk of fetchedRoomBlocked) {
+        if (!blk.roomId) continue;
+        const ts = timeslotById.get(blk.timeslotId);
+        if (!ts) continue;
+        const map = roomAvailByRoom.get(blk.roomId) || {};
+        map[timeslotToKey(ts)] = true;
+        roomAvailByRoom.set(blk.roomId, map);
+      }
+
+      const instAvailByInst = new Map<string, Record<string, boolean>>();
+      for (const blk of fetchedInstBlocked) {
+        if (!blk.instructorId) continue;
+        const ts = timeslotById.get(blk.timeslotId);
+        if (!ts) continue;
+        const map = instAvailByInst.get(blk.instructorId) || {};
+        map[timeslotToKey(ts)] = true;
+        instAvailByInst.set(blk.instructorId, map);
+      }
+
+      const prefMap = new Map<string, ApiTimetablePreference>();
+      for (const p of fetchedPrefs) {
+        prefMap.set(`${p.entityType}:${p.entityId}`, p);
+      }
+
+      const assignmentMap = new Map(
+        fetchedAssignments.map((a) => [a.studentId, a.cohortId]),
+      );
+
+      const subjectCohortMap = new Map<string, string[]>();
+      for (const e of fetchedEnrollments) {
+        const existing = subjectCohortMap.get(e.subjectId) || [];
+        if (!existing.includes(e.cohortId)) {
+          existing.push(e.cohortId);
+        }
+        subjectCohortMap.set(e.subjectId, existing);
+      }
+
+      const loadedSections: Section[] = fetchedCohorts.map((c) => {
+        const meta = parseCohortMeta(c.code);
+        return {
+          id: c.id,
+          name: c.code,
+          yearLevel: meta.yearLevel,
+          course: meta.course,
+        };
+      });
+      setSections(loadedSections);
+
+      setRooms(
+        rawRooms.map((r) => {
+          const modLabel = modalityLabelMap.get(r.modalityId) || "";
+          const isLab =
+            modLabel.includes("lab") || r.code.toLowerCase().includes("lab");
+          return {
+            id: r.id,
+            name: r.code,
+            type: isLab ? "Laboratory" : "Classroom",
+            modalityId: r.modalityId,
+            availability: roomAvailByRoom.get(r.id) || {},
+          };
+        }),
+      );
+
+      setSubjects(
+        rawSubjects.map((s) => {
+          const modLabel = modalityLabelMap.get(s.modalityId) || "";
+          const isLab =
+            modLabel.includes("lab") ||
+            s.code.toLowerCase().includes("lab") ||
+            s.code.endsWith("L");
+          const mappedCohorts = subjectCohortMap.get(s.id) || [];
+          return {
+            id: s.id,
+            name: s.description || s.code,
+            code: s.code,
+            sectionId: mappedCohorts[0] || loadedSections[0]?.id || "",
+            isLab,
+            units: s.units,
+            modalityId: s.modalityId,
+            category: isLab ? "Specialized Education" : "General Education",
+            cohortIds: mappedCohorts,
+          };
+        }),
+      );
+
+      setInstructors(
+        rawInstructors.map((f) => {
+          const prefRecord = prefMap.get(`instructor:${f.id}`);
+          const normalizedEmp = f.employmentType.toLowerCase();
+          return {
+            id: f.id,
+            name: `${f.firstName} ${f.lastName}`,
+            email:
+              f.email ||
+              `${f.firstName.toLowerCase()}.${f.lastName.toLowerCase()}@iacademy.edu.ph`,
+            type:
+              normalizedEmp.includes("part") ? "Part-time" : "Full-time",
+            maxUnits: f.maxUnits,
+            category: "Specialized Education",
+            subjectIds: f.subjectIds || [],
+            availability: instAvailByInst.get(f.id) || {},
+            preferencesFilled: Boolean(prefRecord),
+            preferences: parsePreferenceRecord(prefRecord),
+          };
+        }),
+      );
+
+      setStudents(
+        fetchedStudents.map((s) => {
+          const prefRecord = prefMap.get(`student:${s.id}`);
+          return {
+            id: s.id,
+            name: `${s.firstName} ${s.lastName}`,
+            email: s.email || "",
+            sectionId: assignmentMap.get(s.id) || loadedSections[0]?.id || "",
+            preferencesFilled: Boolean(prefRecord),
+            preferences: parsePreferenceRecord(prefRecord),
+          };
+        }),
+      );
+
+      setStudentAdjustments(fetchedAdjustments);
+      setTimetables(fetchedTimetables);
+      const hasPublished = fetchedTimetables.some((t) => t.isActive);
+      setIsSchedulePublished(hasPublished);
+
+      setTerms((prev) =>
+        prev.map((t) =>
+          t.id === termId
+            ? {
+                ...t,
+                instancesCount: fetchedTimetables.length,
+                status: hasPublished ? "Published" : "Draft",
               }
-            })
-            .catch(() => {
-              localStorage.removeItem("kairos_token");
-              setCurrentUser(undefined);
-            });
+            : t,
+        ),
+      );
+    },
+    [],
+  );
+
+  const refreshBackendData = useCallback(
+    async (termIdOverride?: string) => {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("kairos_token")
+          : null;
+      if (!token) {
+        setCurrentUser(undefined);
+        return;
+      }
+
+      setIsLoadingBackend(true);
+      try {
+        try {
+          const user = await api.getMe(token);
+          if (user && user.role) {
+            const profile: UserProfile = {
+              id: user.id,
+              email: user.email,
+              full_name: user.full_name,
+              role: user.role as "admin" | "instructor" | "student",
+            };
+            setCurrentUser(profile);
+            setUserRole(profile.role);
+          }
+        } catch {
+          localStorage.removeItem("kairos_token");
+          setCurrentUser(undefined);
+          return;
         }
 
         const [
           fetchedModalities,
+          fetchedTimeslots,
           fetchedRooms,
           fetchedSubjects,
           fetchedInstructors,
           fetchedTerms,
         ] = await Promise.all([
           api.getModalities().catch(() => []),
+          api.getTimeslots().catch(() => []),
           api.getRooms().catch(() => []),
           api.getSubjects().catch(() => []),
           api.getInstructors().catch(() => []),
           api.getTerms().catch(() => []),
         ]);
 
-        if (fetchedModalities.length > 0) {
-          setModalities(
-            fetchedModalities.map((m) => ({
-              id: m.id,
-              name: m.label,
-              code: m.label.substring(0, 3).toUpperCase(),
-              description: `${m.label} Modality`,
-            })),
-          );
-        }
+        const mappedModalities: Modality[] = fetchedModalities.map((m) => ({
+          id: m.id,
+          name: m.label,
+          code: m.label.substring(0, 3).toUpperCase(),
+          description: `${m.label} Modality`,
+        }));
+        setModalities(mappedModalities);
+        setTimeslots(fetchedTimeslots);
 
-        if (fetchedRooms.length > 0) {
-          setRooms(
-            fetchedRooms.map((r) => ({
-              id: r.id,
-              name: r.code,
-              type: r.code.toLowerCase().includes("lab")
-                ? "Laboratory"
-                : "Classroom",
-              availability: {},
-            })),
-          );
-        }
-
-        if (fetchedSubjects.length > 0) {
-          setSubjects(
-            fetchedSubjects.map((s, idx) => ({
-              id: s.id,
-              name: s.description || s.code,
-              code: s.code,
-              sectionId: "sec1",
-              isLab:
-                s.code.toLowerCase().includes("lab") || s.code.endsWith("L"),
-              units: s.units,
-              category: (idx % 2 === 0
-                ? "General Education"
-                : "Specialized Education") as any,
-            })),
-          );
-        }
-
-        if (fetchedInstructors.length > 0) {
-          setInstructors(
-            fetchedInstructors.map((f) => ({
-              id: f.id,
-              name: `${f.firstName} ${f.lastName}`,
-              email:
-                f.email ||
-                `${f.firstName.toLowerCase()}.${f.lastName.toLowerCase()}@iacademy.edu.ph`,
-              type:
-                f.employmentType === "PART_TIME" ? "Part-time" : "Full-time",
-              category: "Specialized Education",
-              subjectIds: f.subjectIds || [],
-              preferencesFilled: false,
-            })),
-          );
-        }
+        const targetTermId =
+          termIdOverride ||
+          selectedTermIdRef.current ||
+          fetchedTerms[0]?.id;
 
         if (fetchedTerms.length > 0) {
+          selectedTermIdRef.current = targetTermId;
           setTerms(
-            fetchedTerms.map((t, idx) => ({
+            fetchedTerms.map((t) => ({
               id: t.id,
               name: t.name,
               startDate: t.startDate,
               endDate: t.endDate,
-              isActive: idx === 0,
-              instancesCount: 3,
-              status: idx === 0 ? "Published" : "Draft",
+              isActive: t.id === targetTermId,
+              instancesCount: 0,
+              status: "Draft",
             })),
           );
         }
 
-        const termIdToUse =
-          fetchedTerms.length > 0 ? fetchedTerms[0]!.id : "term-1";
-        const [
-          fetchedStudents,
-          fetchedCohorts,
-          fetchedAssignments,
-          fetchedEnrollments,
-        ] = await Promise.all([
-          api.getStudents(termIdToUse).catch(() => []),
-          api.getCohorts(termIdToUse).catch(() => []),
-          api.getCohortAssignments(termIdToUse).catch(() => []),
-          api.getCohortEnrollments(termIdToUse).catch(() => []),
-        ]);
-
-        const assignmentMap = new Map(
-          fetchedAssignments.map((a) => [a.studentId, a.cohortId]),
-        );
-
-        const subjectCohortMap = new Map<string, string[]>();
-        for (const e of fetchedEnrollments) {
-          const existing = subjectCohortMap.get(e.subjectId) || [];
-          if (!existing.includes(e.cohortId)) {
-            existing.push(e.cohortId);
-          }
-          subjectCohortMap.set(e.subjectId, existing);
-        }
-
-        if (fetchedStudents.length > 0) {
-          setStudents(
-            fetchedStudents.map((s, idx) => ({
-              id: s.id,
-              name: `${s.firstName} ${s.lastName}`,
-              email: s.email,
-              sectionId:
-                assignmentMap.get(s.id) ||
-                fetchedCohorts[idx % fetchedCohorts.length]?.id ||
-                "sec1",
-              preferencesFilled: false,
-            })),
+        if (targetTermId) {
+          await loadTermData(
+            targetTermId,
+            fetchedTimeslots,
+            mappedModalities,
+            fetchedRooms,
+            fetchedSubjects,
+            fetchedInstructors,
           );
-        }
-
-        if (fetchedCohorts.length > 0) {
-          const loadedSections = fetchedCohorts.map((c, idx) => ({
-            id: c.id,
-            name: c.code,
-            yearLevel: `${(idx % 4) + 1}st Year`,
-            course: "BS Computer Science",
-          }));
-          setSections(loadedSections);
-
-          if (fetchedSubjects.length > 0) {
-            setSubjects((prevSubjects) =>
-              prevSubjects.map((sub, idx) => {
-                const mappedCohorts = subjectCohortMap.get(sub.id) || [];
-                return {
-                  ...sub,
-                  cohortIds: mappedCohorts,
-                  sectionId:
-                    mappedCohorts[0] ||
-                    loadedSections[idx % loadedSections.length]?.id ||
-                    sub.sectionId,
-                };
-              }),
-            );
-          }
         }
       } catch (e) {
         console.error("Backend API connection error:", e);
+      } finally {
+        setIsLoadingBackend(false);
       }
-    }
-    loadBackendData();
-  }, []);
+    },
+    [loadTermData],
+  );
+
+  React.useEffect(() => {
+    refreshBackendData();
+  }, [refreshBackendData]);
 
   const setTheme = (newTheme: "light" | "dark") => {
     setThemeState(newTheme);
@@ -418,136 +717,532 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     localStorage.setItem("kairos_theme", theme);
   }, [theme]);
 
-  const addModality = (mod: Omit<Modality, "id">) => {
-    const newId = Math.random().toString(36).substr(2, 9);
-    setModalities((prev) => [...prev, { ...mod, id: newId }]);
-    api.createModality(mod.name).catch(() => {});
+  const activeTerm = terms.find((t) => t.isActive) || terms[0];
+
+  const refreshTimeslots = async () => {
+    const fresh = await api.getTimeslots().catch(() => []);
+    setTimeslots(fresh);
   };
 
-  const addSection = (section: Omit<Section, "id">) => {
-    setSections((prev) => [
-      ...prev,
-      { ...section, id: Math.random().toString(36).substr(2, 9) },
-    ]);
-  };
-
-  const updateSection = (id: string, updates: Partial<Section>) => {
-    setSections((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, ...updates } : s)),
+  const refreshTimetables = async (termIdOverride?: string) => {
+    const tid = termIdOverride || activeTerm?.id;
+    if (!tid) return;
+    const fresh = await api.getTimetables(tid).catch(() => []);
+    setTimetables(fresh);
+    const hasPublished = fresh.some((t) => t.isActive);
+    setIsSchedulePublished(hasPublished);
+    setTerms((prev) =>
+      prev.map((t) =>
+        t.id === tid
+          ? {
+              ...t,
+              instancesCount: fresh.length,
+              status: hasPublished ? "Published" : "Draft",
+            }
+          : t,
+      ),
     );
   };
 
-  const deleteSection = (id: string) => {
-    setSections((prev) => prev.filter((s) => s.id !== id));
-    setSubjects((prev) => prev.filter((s) => s.sectionId !== id));
-    setStudents((prev) => prev.filter((s) => s.sectionId !== id));
-  };
-
-  const addSubject = (subject: Omit<Subject, "id">) => {
-    const newId = Math.random().toString(36).substr(2, 9);
-    setSubjects((prev) => [...prev, { ...subject, id: newId }]);
-    api
-      .createSubject(
-        subject.code,
-        subject.name,
-        subject.units,
-        modalities[0]?.id || "mod-1",
-      )
-      .catch(() => {});
-  };
-
-  const updateSubject = (id: string, updates: Partial<Subject>) => {
-    setSubjects((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, ...updates } : s)),
-    );
-  };
-
-  const deleteSubject = (id: string) => {
-    setSubjects((prev) => prev.filter((s) => s.id !== id));
-    setInstructors((prev) =>
-      prev.map((f) => ({
-        ...f,
-        subjectIds: f.subjectIds.filter((sid) => sid !== id),
-      })),
-    );
-    api.deleteSubject(id).catch(() => {});
-  };
-
-  const addInstructor = (fac: Omit<Instructor, "id">) => {
-    const newId = Math.random().toString(36).substr(2, 9);
-    setInstructors((prev) => [
-      ...prev,
-      {
-        ...fac,
-        id: newId,
-        subjectIds: fac.subjectIds || [],
-      },
-    ]);
-    const nameParts = fac.name.split(" ");
-    api
-      .createInstructor({
-        firstName: nameParts[0] || fac.name,
-        lastName: nameParts.slice(1).join(" ") || "Instructor",
-        email: fac.email,
-        employmentType: fac.type === "Part-time" ? "PART_TIME" : "FULL_TIME",
-        maxUnits: 18,
-      })
-      .catch(() => {});
-  };
-
-  const updateInstructor = (id: string, updates: Partial<Instructor>) => {
-    setInstructors((prev) =>
-      prev.map((f) => (f.id === id ? { ...f, ...updates } : f)),
-    );
-  };
-
-  const deleteInstructor = (id: string) => {
-    setInstructors((prev) => prev.filter((f) => f.id !== id));
-    api.deleteInstructor(id).catch(() => {});
-  };
-
-  const addRoom = (room: Omit<Room, "id">) => {
-    const newId = Math.random().toString(36).substr(2, 9);
-    setRooms((prev) => [
-      ...prev,
-      {
-        ...room,
-        id: newId,
-        availability: room.availability || {},
-      },
-    ]);
-    api.createRoom(room.name, modalities[0]?.id || "mod-1").catch(() => {});
-  };
-
-  const updateRoom = (id: string, updates: Partial<Room>) => {
-    setRooms((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, ...updates } : r)),
-    );
-    if (updates.name) {
-      api.updateRoom(id, updates.name).catch(() => {});
+  const addModality = async (mod: Omit<Modality, "id">) => {
+    try {
+      const created = await api.createModality(mod.name);
+      setModalities((prev) => [
+        ...prev,
+        {
+          id: created.id,
+          name: created.label,
+          code: created.label.substring(0, 3).toUpperCase(),
+          description: mod.description || `${created.label} Modality`,
+        },
+      ]);
+      toast.success(`Modality "${created.label}" created.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to create modality.");
+      throw err;
     }
   };
 
-  const deleteRoom = (id: string) => {
-    setRooms((prev) => prev.filter((r) => r.id !== id));
-    api.deleteRoom(id).catch(() => {});
+  const deleteModality = async (id: string) => {
+    try {
+      await api.deleteModality(id);
+      setModalities((prev) => prev.filter((m) => m.id !== id));
+      toast.success("Modality deleted.");
+    } catch (err: any) {
+      toast.error(err?.message || "Cannot delete modality in use.");
+      throw err;
+    }
   };
 
-  const addStudent = (student: Omit<Student, "id">) => {
-    setStudents((prev) => [
-      ...prev,
-      { ...student, id: Math.random().toString(36).substr(2, 9) },
-    ]);
+  const addSection = async (section: Omit<Section, "id">) => {
+    try {
+      const created = await api.createCohort(section.name);
+      setSections((prev) => [
+        ...prev,
+        {
+          id: created.id,
+          name: created.code,
+          yearLevel: section.yearLevel,
+          course: section.course,
+        },
+      ]);
+      toast.success(`Section "${created.code}" created.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to create section.");
+      throw err;
+    }
   };
 
-  const updateStudent = (id: string, updates: Partial<Student>) => {
-    setStudents((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, ...updates } : s)),
-    );
+  const updateSection = async (id: string, updates: Partial<Section>) => {
+    try {
+      if (updates.name) {
+        await api.updateCohort(id, updates.name);
+      }
+      setSections((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, ...updates } : s)),
+      );
+      toast.success("Section updated.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update section.");
+      throw err;
+    }
   };
 
-  const deleteStudent = (id: string) => {
-    setStudents((prev) => prev.filter((s) => s.id !== id));
+  const deleteSection = async (id: string) => {
+    try {
+      await api.deleteCohort(id);
+      setSections((prev) => prev.filter((s) => s.id !== id));
+      setStudents((prev) => prev.filter((s) => s.sectionId !== id));
+      setSubjects((prev) =>
+        prev.map((sub) => ({
+          ...sub,
+          cohortIds: (sub.cohortIds || []).filter((cid) => cid !== id),
+        })),
+      );
+      toast.success("Section deleted.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete section.");
+      throw err;
+    }
+  };
+
+  const addSubject = async (subject: Omit<Subject, "id">) => {
+    try {
+      const modId =
+        subject.modalityId || resolveModalityId(modalities, subject.isLab);
+      const created = await api.createSubject(
+        subject.code,
+        subject.name,
+        subject.units,
+        modId,
+      );
+
+      const cohortIds =
+        subject.cohortIds && subject.cohortIds.length > 0
+          ? subject.cohortIds
+          : subject.sectionId
+            ? [subject.sectionId]
+            : [];
+
+      if (activeTerm?.id && cohortIds.length > 0) {
+        await Promise.all(
+          cohortIds.map((cid) =>
+            api.enrollCohortSubject(activeTerm.id, cid, created.id),
+          ),
+        );
+      }
+
+      setSubjects((prev) => [
+        ...prev,
+        {
+          ...subject,
+          id: created.id,
+          modalityId: created.modalityId,
+          cohortIds,
+        },
+      ]);
+      toast.success(`Subject "${created.code}" saved.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save subject.");
+      throw err;
+    }
+  };
+
+  const updateSubject = async (id: string, updates: Partial<Subject>) => {
+    try {
+      const existing = subjects.find((s) => s.id === id);
+      const isLab =
+        updates.isLab !== undefined ? updates.isLab : existing?.isLab ?? false;
+      const modId =
+        updates.modalityId !== undefined
+          ? updates.modalityId
+          : updates.isLab !== undefined
+            ? resolveModalityId(modalities, isLab)
+            : undefined;
+
+      await api.updateSubject({
+        id,
+        ...(updates.code !== undefined ? { code: updates.code } : {}),
+        ...(updates.name !== undefined ? { description: updates.name } : {}),
+        ...(updates.units !== undefined ? { units: updates.units } : {}),
+        ...(modId ? { modalityId: modId } : {}),
+      });
+
+      setSubjects((prev) =>
+        prev.map((s) =>
+          s.id === id
+            ? {
+                ...s,
+                ...updates,
+                ...(modId ? { modalityId: modId } : {}),
+              }
+            : s,
+        ),
+      );
+      toast.success("Subject updated.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update subject.");
+      throw err;
+    }
+  };
+
+  const deleteSubject = async (id: string) => {
+    try {
+      await api.deleteSubject(id);
+      setSubjects((prev) => prev.filter((s) => s.id !== id));
+      setInstructors((prev) =>
+        prev.map((f) => ({
+          ...f,
+          subjectIds: f.subjectIds.filter((sid) => sid !== id),
+        })),
+      );
+      toast.success("Subject deleted.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete subject.");
+      throw err;
+    }
+  };
+
+  const enrollCohortSubject = async (cohortId: string, subjectId: string) => {
+    if (!activeTerm?.id) {
+      toast.error("Please select an active term first.");
+      return;
+    }
+    try {
+      await api.enrollCohortSubject(activeTerm.id, cohortId, subjectId);
+      setSubjects((prev) =>
+        prev.map((s) => {
+          if (s.id !== subjectId) return s;
+          const existing = s.cohortIds || [];
+          if (existing.includes(cohortId)) return s;
+          return {
+            ...s,
+            cohortIds: [...existing, cohortId],
+            sectionId: s.sectionId || cohortId,
+          };
+        }),
+      );
+      toast.success("Section enrolled in subject.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to enroll section.");
+      throw err;
+    }
+  };
+
+  const unenrollCohortSubject = async (
+    cohortId: string,
+    subjectId: string,
+  ) => {
+    if (!activeTerm?.id) return;
+    try {
+      await api.unenrollCohortSubject(activeTerm.id, cohortId, subjectId);
+      setSubjects((prev) =>
+        prev.map((s) => {
+          if (s.id !== subjectId) return s;
+          const remaining = (s.cohortIds || []).filter((c) => c !== cohortId);
+          return {
+            ...s,
+            cohortIds: remaining,
+            sectionId: remaining[0] || "",
+          };
+        }),
+      );
+      toast.success("Section unenrolled from subject.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to unenroll section.");
+      throw err;
+    }
+  };
+
+  const addInstructor = async (fac: Omit<Instructor, "id">) => {
+    try {
+      const { firstName, lastName } = splitFullName(fac.name);
+      const employmentType =
+        fac.type === "Part-time" ? "part-time" : "full-time";
+      const created = await api.createInstructor({
+        firstName,
+        lastName,
+        email: fac.email,
+        employmentType,
+        maxUnits: fac.maxUnits ?? (fac.type === "Part-time" ? 12 : 18),
+      });
+
+      setInstructors((prev) => [
+        ...prev,
+        {
+          ...fac,
+          id: created.id,
+          maxUnits: created.maxUnits,
+          subjectIds: fac.subjectIds || [],
+          availability: fac.availability || {},
+        },
+      ]);
+      toast.success(`Instructor "${fac.name}" added.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to add instructor.");
+      throw err;
+    }
+  };
+
+  const updateInstructor = async (
+    id: string,
+    updates: Partial<Instructor>,
+  ) => {
+    try {
+      const payload: {
+        id: string;
+        firstName?: string;
+        lastName?: string;
+        email?: string;
+        employmentType?: string;
+        maxUnits?: number;
+      } = { id };
+
+      if (updates.name !== undefined) {
+        const { firstName, lastName } = splitFullName(updates.name);
+        payload.firstName = firstName;
+        payload.lastName = lastName;
+      }
+      if (updates.email !== undefined) payload.email = updates.email;
+      if (updates.type !== undefined) {
+        payload.employmentType =
+          updates.type === "Part-time" ? "part-time" : "full-time";
+      }
+      if (updates.maxUnits !== undefined) payload.maxUnits = updates.maxUnits;
+
+      await api.updateInstructor(payload);
+      setInstructors((prev) =>
+        prev.map((f) => (f.id === id ? { ...f, ...updates } : f)),
+      );
+      toast.success("Instructor updated.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update instructor.");
+      throw err;
+    }
+  };
+
+  const deleteInstructor = async (id: string) => {
+    try {
+      await api.deleteInstructor(id);
+      setInstructors((prev) => prev.filter((f) => f.id !== id));
+      toast.success("Instructor deleted.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete instructor.");
+      throw err;
+    }
+  };
+
+  const addRoom = async (room: Omit<Room, "id">) => {
+    try {
+      const modId =
+        room.modalityId ||
+        resolveModalityId(modalities, room.type === "Laboratory");
+      const created = await api.createRoom(room.name, modId);
+      setRooms((prev) => [
+        ...prev,
+        {
+          ...room,
+          id: created.id,
+          modalityId: created.modalityId,
+          availability: room.availability || {},
+        },
+      ]);
+      toast.success(`Room "${created.code}" added.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to add room.");
+      throw err;
+    }
+  };
+
+  const updateRoom = async (id: string, updates: Partial<Room>) => {
+    try {
+      const modId =
+        updates.modalityId !== undefined
+          ? updates.modalityId
+          : updates.type !== undefined
+            ? resolveModalityId(modalities, updates.type === "Laboratory")
+            : undefined;
+      await api.updateRoom(id, updates.name, modId);
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? { ...r, ...updates, ...(modId ? { modalityId: modId } : {}) }
+            : r,
+        ),
+      );
+      toast.success("Room updated.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update room.");
+      throw err;
+    }
+  };
+
+  const deleteRoom = async (id: string) => {
+    try {
+      await api.deleteRoom(id);
+      setRooms((prev) => prev.filter((r) => r.id !== id));
+      toast.success("Room deleted.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete room.");
+      throw err;
+    }
+  };
+
+  const addStudent = async (
+    student: Omit<Student, "id"> & { id?: string },
+  ) => {
+    try {
+      const generatedId =
+        student.id?.trim() ||
+        `${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`;
+      const { firstName, lastName } = splitFullName(student.name);
+      const created = await api.createStudent({
+        id: generatedId,
+        firstName,
+        lastName,
+        email: student.email,
+        ...(activeTerm?.id ? { termId: activeTerm.id } : {}),
+        ...(student.sectionId ? { cohortId: student.sectionId } : {}),
+      });
+      setStudents((prev) => [
+        ...prev,
+        {
+          ...student,
+          id: created.id,
+        },
+      ]);
+      toast.success(`Student "${student.name}" added.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to add student.");
+      throw err;
+    }
+  };
+
+  const updateStudent = async (id: string, updates: Partial<Student>) => {
+    try {
+      const payload: {
+        id: string;
+        firstName?: string;
+        lastName?: string;
+        email?: string;
+      } = { id };
+      if (updates.name !== undefined) {
+        const { firstName, lastName } = splitFullName(updates.name);
+        payload.firstName = firstName;
+        payload.lastName = lastName;
+      }
+      if (updates.email !== undefined) payload.email = updates.email;
+      await api.updateStudent(payload);
+
+      if (updates.sectionId !== undefined && activeTerm?.id) {
+        await api.assignCohortStudent(activeTerm.id, id, updates.sectionId);
+      }
+
+      setStudents((prev) =>
+        prev.map((s) => (s.id === id ? { ...s, ...updates } : s)),
+      );
+      toast.success("Student updated.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update student.");
+      throw err;
+    }
+  };
+
+  const deleteStudent = async (id: string) => {
+    try {
+      await api.deleteStudent(id);
+      setStudents((prev) => prev.filter((s) => s.id !== id));
+      toast.success("Student deleted.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete student.");
+      throw err;
+    }
+  };
+
+  const adjustStudentEnrollment = async (
+    studentId: string,
+    subjectId: string,
+    isAddition: boolean,
+    reason?: string,
+  ) => {
+    if (!activeTerm?.id) {
+      toast.error("Please select an active term first.");
+      return;
+    }
+    try {
+      const saved = await api.adjustStudentEnrollment(
+        activeTerm.id,
+        studentId,
+        subjectId,
+        isAddition,
+        reason,
+      );
+      setStudentAdjustments((prev) => {
+        const filtered = prev.filter(
+          (a) =>
+            !(
+              a.studentId === studentId &&
+              a.subjectId === subjectId &&
+              a.termId === activeTerm.id
+            ),
+        );
+        return [...filtered, saved];
+      });
+      toast.success(
+        isAddition ? "Subject addition recorded." : "Subject drop recorded.",
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save adjustment.");
+      throw err;
+    }
+  };
+
+  const deleteStudentSubjectAdjustment = async (
+    studentId: string,
+    subjectId: string,
+  ) => {
+    if (!activeTerm?.id) return;
+    try {
+      await api.deleteStudentSubjectAdjustment(
+        activeTerm.id,
+        studentId,
+        subjectId,
+      );
+      setStudentAdjustments((prev) =>
+        prev.filter(
+          (a) =>
+            !(
+              a.studentId === studentId &&
+              a.subjectId === subjectId &&
+              a.termId === activeTerm.id
+            ),
+        ),
+      );
+      toast.success("Adjustment removed.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to remove adjustment.");
+      throw err;
+    }
   };
 
   const addCourse = (course: string) => {
@@ -556,103 +1251,208 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const assignSubjectToInstructor = (
+  const assignSubjectToInstructor = async (
     instructorId: string,
     subjectId: string,
   ) => {
-    setInstructors((prev) =>
-      prev.map((f) => {
-        if (f.id === instructorId) {
-          if (f.subjectIds.includes(subjectId)) return f;
-          return { ...f, subjectIds: [...f.subjectIds, subjectId] };
-        }
-        return f;
-      }),
-    );
-    api.assignInstructorSubject(instructorId, subjectId).catch(() => {});
+    try {
+      await api.assignInstructorSubject(instructorId, subjectId);
+      setInstructors((prev) =>
+        prev.map((f) => {
+          if (f.id === instructorId && !f.subjectIds.includes(subjectId)) {
+            return { ...f, subjectIds: [...f.subjectIds, subjectId] };
+          }
+          return f;
+        }),
+      );
+      toast.success("Subject assigned to instructor.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to assign subject.");
+      throw err;
+    }
   };
 
-  const toggleRoomAvailability = (roomId: string, slotKey: string) => {
+  const unassignSubjectFromInstructor = async (
+    instructorId: string,
+    subjectId: string,
+  ) => {
+    try {
+      await api.unassignInstructorSubject(instructorId, subjectId);
+      setInstructors((prev) =>
+        prev.map((f) =>
+          f.id === instructorId
+            ? { ...f, subjectIds: f.subjectIds.filter((s) => s !== subjectId) }
+            : f,
+        ),
+      );
+      toast.success("Subject unassigned from instructor.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to unassign subject.");
+      throw err;
+    }
+  };
+
+  const mapBlockedKeysToTimeslotIds = (
+    availability: Record<string, boolean>,
+  ): string[] => {
+    const keyToId = new Map(timeslots.map((t) => [timeslotToKey(t), t.id]));
+    const ids: string[] = [];
+    for (const [key, isBlocked] of Object.entries(availability)) {
+      if (!isBlocked) continue;
+      const tid = keyToId.get(key);
+      if (tid) ids.push(tid);
+    }
+    return ids;
+  };
+
+  const setRoomBlockedSlots = async (
+    roomId: string,
+    nextAvailability: Record<string, boolean>,
+  ) => {
+    const currentRoom = rooms.find((r) => r.id === roomId);
+    const prevAvailability = currentRoom?.availability || {};
     setRooms((prev) =>
-      prev.map((r) => {
-        if (r.id === roomId) {
-          return {
-            ...r,
-            availability: {
-              ...r.availability,
-              [slotKey]: !r.availability[slotKey],
-            },
-          };
-        }
-        return r;
-      }),
+      prev.map((r) =>
+        r.id === roomId ? { ...r, availability: nextAvailability } : r,
+      ),
     );
+    if (!activeTerm?.id) return;
+    try {
+      const blockedIds = mapBlockedKeysToTimeslotIds(nextAvailability);
+      await api.setRoomBlockedTimeslots(activeTerm.id, roomId, blockedIds);
+    } catch (err: any) {
+      setRooms((prev) =>
+        prev.map((r) =>
+          r.id === roomId ? { ...r, availability: prevAvailability } : r,
+        ),
+      );
+      toast.error(err?.message || "Failed to save room blocked slots.");
+    }
   };
 
-  const activeTerm = terms.find((t) => t.isActive) || terms[0];
+  const toggleRoomAvailability = async (roomId: string, slotKey: string) => {
+    const room = rooms.find((r) => r.id === roomId);
+    if (!room) return;
+    const nextAvailability = {
+      ...room.availability,
+      [slotKey]: !room.availability[slotKey],
+    };
+    await setRoomBlockedSlots(roomId, nextAvailability);
+  };
 
-  const addTerm = (
+  const setInstructorBlockedSlots = async (
+    instructorId: string,
+    nextAvailability: Record<string, boolean>,
+  ) => {
+    const currentInst = instructors.find((f) => f.id === instructorId);
+    const prevAvailability = currentInst?.availability || {};
+    setInstructors((prev) =>
+      prev.map((f) =>
+        f.id === instructorId ? { ...f, availability: nextAvailability } : f,
+      ),
+    );
+    if (!activeTerm?.id) return;
+    try {
+      const blockedIds = mapBlockedKeysToTimeslotIds(nextAvailability);
+      await api.setInstructorBlockedTimeslots(
+        activeTerm.id,
+        instructorId,
+        blockedIds,
+      );
+    } catch (err: any) {
+      setInstructors((prev) =>
+        prev.map((f) =>
+          f.id === instructorId ? { ...f, availability: prevAvailability } : f,
+        ),
+      );
+      toast.error(err?.message || "Failed to save instructor blocked slots.");
+    }
+  };
+
+  const toggleInstructorAvailability = async (
+    instructorId: string,
+    slotKey: string,
+  ) => {
+    const inst = instructors.find((f) => f.id === instructorId);
+    if (!inst) return;
+    const avail = inst.availability || {};
+    const nextAvailability = {
+      ...avail,
+      [slotKey]: !avail[slotKey],
+    };
+    await setInstructorBlockedSlots(instructorId, nextAvailability);
+  };
+
+  const addTerm = async (
     term: Omit<AcademicTerm, "id" | "isActive" | "instancesCount" | "status">,
   ) => {
-    const newTerm: AcademicTerm = {
-      ...term,
-      id: `term-${Date.now()}`,
-      isActive: true,
-      instancesCount: 0,
-      status: "Draft",
-    };
-    setTerms((prev) => [
-      newTerm,
-      ...prev.map((t) => ({ ...t, isActive: false })),
-    ]);
-    api.createTerm(term.name, term.startDate, term.endDate).catch(() => {});
+    try {
+      const created = await api.createTerm(
+        term.name,
+        term.startDate,
+        term.endDate,
+      );
+      const newTerm: AcademicTerm = {
+        id: created.id,
+        name: created.name,
+        startDate: created.startDate,
+        endDate: created.endDate,
+        isActive: true,
+        instancesCount: 0,
+        status: "Draft",
+      };
+      selectedTermIdRef.current = created.id;
+      setTerms((prev) => [
+        newTerm,
+        ...prev.map((t) => ({ ...t, isActive: false })),
+      ]);
+      await refreshBackendData(created.id);
+      toast.success(`Term "${created.name}" created.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to create term.");
+      throw err;
+    }
   };
 
   const setActiveTerm = (termId: string) => {
+    selectedTermIdRef.current = termId;
     setTerms((prev) =>
       prev.map((t) => ({
         ...t,
         isActive: t.id === termId,
       })),
     );
+    refreshBackendData(termId);
   };
 
-  const toggleInstructorAvailability = (
-    instructorId: string,
-    slotKey: string,
-  ) => {
-    setInstructors((prev) =>
-      prev.map((f) => {
-        if (f.id === instructorId) {
-          const avail = f.availability || {};
-          return {
-            ...f,
-            availability: {
-              ...avail,
-              [slotKey]: !avail[slotKey],
-            },
-          };
-        }
-        return f;
-      }),
-    );
-  };
-
-  const publishSchedule = (instanceId?: string) => {
-    setIsSchedulePublished(true);
-    if (instanceId) {
-      api.publishTimetable(instanceId).catch((err) => {
-        console.warn("Could not publish timetable in DB:", err);
-      });
+  const publishSchedule = async (instanceId?: string) => {
+    const targetId = instanceId || timetables[0]?.id;
+    try {
+      if (targetId) {
+        await api.publishTimetable(targetId);
+      }
+      setIsSchedulePublished(true);
+      await refreshTimetables();
+      toast.success("Timetable published.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to publish timetable.");
+      throw err;
     }
   };
 
-  const unpublishSchedule = (instanceId?: string) => {
-    setIsSchedulePublished(false);
-    if (instanceId) {
-      api.unpublishTimetable(instanceId).catch((err) => {
-        console.warn("Could not unpublish timetable in DB:", err);
-      });
+  const unpublishSchedule = async (instanceId?: string) => {
+    const targetId =
+      instanceId || timetables.find((t) => t.isActive)?.id || timetables[0]?.id;
+    try {
+      if (targetId) {
+        await api.unpublishTimetable(targetId);
+      }
+      setIsSchedulePublished(false);
+      await refreshTimetables();
+      toast.success("Timetable unpublished.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to unpublish timetable.");
+      throw err;
     }
   };
 
@@ -660,12 +1460,21 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     <AppContext.Provider
       value={{
         currentUser,
+        setCurrentUser,
+        isLoadingBackend,
+        refreshBackendData,
         terms,
         activeTerm,
         addTerm,
         setActiveTerm,
         modalities,
         addModality,
+        deleteModality,
+        timeslots,
+        refreshTimeslots,
+        timetables,
+        refreshTimetables,
+        studentAdjustments,
         sections,
         subjects,
         instructors,
@@ -679,6 +1488,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         addSubject,
         updateSubject,
         deleteSubject,
+        enrollCohortSubject,
+        unenrollCohortSubject,
         addInstructor,
         updateInstructor,
         deleteInstructor,
@@ -688,10 +1499,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         addStudent,
         updateStudent,
         deleteStudent,
+        adjustStudentEnrollment,
+        deleteStudentSubjectAdjustment,
         addCourse,
         assignSubjectToInstructor,
+        unassignSubjectFromInstructor,
         toggleRoomAvailability,
+        setRoomBlockedSlots,
         toggleInstructorAvailability,
+        setInstructorBlockedSlots,
         publishSchedule,
         unpublishSchedule,
         userRole,

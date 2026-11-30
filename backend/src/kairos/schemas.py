@@ -12,6 +12,7 @@ class ClassEventSchema(BaseModel):
     event_id: int
     cohort_id: int
     subject_id: int
+    units: int = 0
 
     is_pinned: bool = False
     pinned_timeslot: Optional[int] = None
@@ -28,6 +29,7 @@ class InstructorSchema(BaseModel):
     id: int
     subjects: List[int]
     availabilities: List[int]
+    max_units: int = 0
 
 
 class RoomSchema(BaseModel):
@@ -100,6 +102,21 @@ class SolverConfigSchema(BaseModel):
     diversity_sharing_radius: float = Field(
         0.1, ge=0.0, le=1.0, description="Niche sharing similarity radius fraction"
     )
+    instructor_preference_weight: float = Field(
+        1.0, ge=0.0, le=50.0, description="Global multiplier for instructor time preferences"
+    )
+    cohort_preference_weight: float = Field(
+        1.0, ge=0.0, le=50.0, description="Global multiplier for cohort time preferences"
+    )
+    cohort_gap_weight: float = Field(
+        1.0, ge=0.0, le=50.0, description="Global multiplier for student cohort idle gap minimization"
+    )
+    room_stability_weight: float = Field(
+        0.5, ge=0.0, le=50.0, description="Soft weight penalizing consecutive same-day room changes per cohort"
+    )
+    instructor_workload_balance_weight: float = Field(
+        0.5, ge=0.0, le=50.0, description="Soft weight penalizing uneven unit distribution across instructors"
+    )
 
 
 class ScheduleRequestSchema(BaseModel):
@@ -135,6 +152,11 @@ class LoginRequest(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     email: str
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
 
 
 class UserResponse(BaseModel):

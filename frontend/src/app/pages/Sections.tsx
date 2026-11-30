@@ -46,8 +46,8 @@ export function Sections() {
   const termName =
     activeTerm?.name || searchParams.get("term") || "No Term Selected";
 
-  const [selectedSection, setSelectedSection] = useState<Section | null>(
-    sections[0] || null,
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(
+    null,
   );
 
   // Search & Filter state
@@ -78,6 +78,7 @@ export function Sections() {
     id: "",
     name: "",
     email: "",
+    sectionId: "",
   });
 
   // Delete Modals
@@ -136,14 +137,6 @@ export function Sections() {
           yearLevel: sectionForm.yearLevel,
           course: finalCourse,
         });
-        if (selectedSection?.id === sectionForm.id) {
-          setSelectedSection({
-            ...selectedSection,
-            name: sectionForm.name,
-            yearLevel: sectionForm.yearLevel,
-            course: finalCourse,
-          });
-        }
       }
       setIsSectionDialogOpen(false);
       setNewCourseName("");
@@ -153,8 +146,8 @@ export function Sections() {
   const handleDeleteSectionConfirm = () => {
     if (sectionToDelete) {
       deleteSection(sectionToDelete.id);
-      if (selectedSection?.id === sectionToDelete.id) {
-        setSelectedSection(null);
+      if (selectedSectionId === sectionToDelete.id) {
+        setSelectedSectionId(null);
       }
       setIsDeleteSectionOpen(false);
     }
@@ -162,13 +155,23 @@ export function Sections() {
 
   const openAddStudent = () => {
     setStudentModalMode("add");
-    setStudentForm({ id: "", name: "", email: "" });
+    setStudentForm({
+      id: "",
+      name: "",
+      email: "",
+      sectionId: activeSection?.id || "",
+    });
     setIsStudentDialogOpen(true);
   };
 
   const openEditStudent = (student: Student) => {
     setStudentModalMode("edit");
-    setStudentForm(student);
+    setStudentForm({
+      id: student.id,
+      name: student.name,
+      email: student.email,
+      sectionId: student.sectionId,
+    });
     setIsStudentDialogOpen(true);
   };
 
@@ -184,13 +187,14 @@ export function Sections() {
         addStudent({
           name: studentForm.name,
           email: studentForm.email,
-          sectionId: activeSection.id,
+          sectionId: studentForm.sectionId || activeSection.id,
           preferencesFilled: false,
         });
       } else {
         updateStudent(studentForm.id, {
           name: studentForm.name,
           email: studentForm.email,
+          sectionId: studentForm.sectionId || activeSection.id,
         });
       }
       setIsStudentDialogOpen(false);
@@ -222,7 +226,10 @@ export function Sections() {
     );
   }
 
-  const activeSection = selectedSection || filteredSections[0] || null;
+  const activeSection =
+    filteredSections.find((s) => s.id === selectedSectionId) ||
+    filteredSections[0] ||
+    null;
   const sectionStudents = activeSection
     ? students.filter((s) => s.sectionId === activeSection.id)
     : [];
@@ -311,7 +318,7 @@ export function Sections() {
                     ? "border-2 border-[#155DFC] bg-blue-50/60 dark:bg-[#0B1220] shadow-md"
                     : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
                 }`}
-                onClick={() => setSelectedSection(section)}
+                onClick={() => setSelectedSectionId(section.id)}
               >
                 <div className="flex justify-between items-center">
                   <div>
@@ -645,6 +652,29 @@ export function Sections() {
                 }
               />
             </div>
+            {studentModalMode === "edit" && sections.length > 0 && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Assigned Cohort / Section
+                </Label>
+                <select
+                  className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
+                  value={studentForm.sectionId}
+                  onChange={(e) =>
+                    setStudentForm({
+                      ...studentForm,
+                      sectionId: e.target.value,
+                    })
+                  }
+                >
+                  {sections.map((sec) => (
+                    <option key={sec.id} value={sec.id}>
+                      {sec.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
               <Button
                 type="button"

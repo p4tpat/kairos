@@ -365,3 +365,85 @@ class TestSolverLifecycle:
         assert second_count > 0
 
         client.delete(f"/api/solvers/{sid2}")
+
+    def test_hard_violation_run_sets_persistence_warning(
+        self, client, db_session, seeded_db
+    ):
+        """
+        If constraints force a DB-backed solver run to finish with hard_violations > 0,
+        progress polling should complete cleanly with persistence_warning without
+        raising IntegrityError.
+        """
+        from datetime import date
+        from kairos.models import (
+            Term,
+            Cohort,
+            Subject,
+            CohortSubjectEnrollment,
+            RoomBlockedTimeslot,
+        )
+
+        seed = seeded_db
+        tight_term = Term(
+            name="2027-Tight",
+            start_date=date(2027, 1, 1),
+            end_date=date(2027, 5, 1),
+        )
+        db_session.add(tight_term)
+        db_session.flush()
+
+        lec_subj = (
+            db_session.query(Subject)
+            .filter_by(modality_id=seed.modality_lecture_id)
+            .first()
+        )
+        assert lec_subj is not None
+
+        # Enroll 3 cohorts into lec_subj (3 events total)
+        for idx in range(3):
+            coh = Cohort(code=f"TIGHT-{idx}")
+            db_session.add(coh)
+            db_session.flush()
+            db_session.add(
+                CohortSubjectEnrollment(
+                    cohort_id=coh.id,
+                    subject_id=lec_subj.id,
+                    term_id=tight_term.id,
+                )
+            )
+
+        # Leave ONLY 1 room & 2 timeslots open for this term -> pigeonhole forces collision
+        from kairos.models import Room
+
+        rooms = db_session.query(Room).all()
+        open_room_id = next(
+            r.id for r in rooms if r.modality_id == seed.modality_lecture_id
+        )
+        for rm in rooms:
+            for i, ts_id in enumerate(seed.timeslot_ids):
+                if rm.id != open_room_id or i >= 2:
+                    db_session.add(
+                        RoomBlockedTimeslot(
+                            term_id=tight_term.id,
+                            room_id=rm.id,
+                            timeslot_id=ts_id,
+                        )
+                    )
+        db_session.commit()
+
+        payload = {
+            "term_id": str(tight_term.id),
+            "config": {
+                "population_size": 6,
+                "max_generations": 20,
+            },
+        }
+        res = client.post("/api/solvers", json=payload)
+        assert res.status_code == 201
+        sid = res.json()["solver_id"]
+
+        progress = _poll_solver(client, sid)
+        assert progress["status"] == "completed"
+        assert progress["hard_violations"] > 0
+        assert progress.get("persistence_warning")
+        client.delete(f"/api/solvers/{sid}")

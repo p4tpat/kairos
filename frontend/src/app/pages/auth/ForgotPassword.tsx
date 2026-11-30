@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { CheckCircle2, Info } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -9,45 +9,31 @@ import {
   Label,
 } from "../../components/ui";
 import { useNavigate } from "react-router";
+import { api } from "../../services/api";
 
 export function ForgotPassword() {
   const navigate = useNavigate();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [serverMessage, setServerMessage] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSendCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setError("");
     try {
-      await new Promise((res) => setTimeout(res, 400));
+      const res = await api.forgotPassword(email);
+      setServerMessage(res.message);
       setStep(2);
+    } catch (err: any) {
+      setError(
+        err?.message || "Unable to submit password recovery request right now.",
+      );
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleVerifyCode = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (code.length >= 4) {
-      setStep(3);
-    }
-  };
-
-  const handleResetPassword = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (password !== confirmPassword) {
-      setError("Passwords do not match. Please try again.");
-      return;
-    }
-    setError("");
-    alert("Password updated successfully!");
-    navigate("/auth/login");
   };
 
   return (
@@ -60,14 +46,19 @@ export function ForgotPassword() {
             <span className="text-slate-100">ROS</span>
           </div>
           <p className="text-slate-400 text-xs">
-            {step === 1 && "Enter your email to receive a reset code"}
-            {step === 2 && "Enter the 6-digit verification code"}
-            {step === 3 && "Create a new password"}
+            {step === 1
+              ? "Enter your account email to request a password reset"
+              : "Password Recovery Request Logged"}
           </p>
         </CardHeader>
         <CardContent className="space-y-5 px-7 pb-7">
           {step === 1 && (
             <form onSubmit={handleSendCode} className="space-y-4">
+              {error && (
+                <div className="p-3 bg-red-950/40 text-red-400 rounded-lg text-xs border border-red-800/50">
+                  {error}
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label className="text-xs font-medium text-slate-300">
                   Email Address
@@ -86,93 +77,41 @@ export function ForgotPassword() {
                 disabled={isLoading}
                 className="w-full bg-[#155DFC] hover:bg-blue-600 text-white font-semibold py-2.5 rounded-lg transition-all text-sm h-10 mt-1"
               >
-                {isLoading ? "Sending Code..." : "Send Reset Code"}
+                {isLoading ? "Submitting Request..." : "Request Password Reset"}
               </Button>
             </form>
           )}
 
           {step === 2 && (
-            <form onSubmit={handleVerifyCode} className="space-y-4">
-              <div className="space-y-1.5 text-center">
-                <Label className="text-xs font-medium text-slate-300">
-                  Verification Code
-                </Label>
-                <Input
-                  type="text"
-                  required
-                  placeholder="000000"
-                  maxLength={6}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  className="bg-[#0B1220] border-[#1E2E4A] text-slate-100 text-center tracking-[0.5em] font-mono text-xl py-2.5 h-12 focus:border-[#155DFC]"
+            <div className="space-y-4 text-xs">
+              <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-700/40 text-emerald-200 flex items-start gap-2.5">
+                <CheckCircle2
+                  size={18}
+                  className="text-emerald-400 shrink-0 mt-0.5"
                 />
+                <p className="leading-relaxed">
+                  {serverMessage ||
+                    `Recovery request submitted for ${email}.`}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#0B1220] border border-[#1E2E4A] text-slate-300 flex items-start gap-2.5">
+                <Info size={16} className="text-[#38BDF8] shrink-0 mt-0.5" />
+                <p className="leading-relaxed text-slate-400">
+                  Self-hosted development mode does not include an outbound SMTP
+                  server. Ask your system administrator to reset credentials, or
+                  sign in and update your password inside{" "}
+                  <span className="text-slate-200 font-semibold">Settings</span>
+                  .
+                </p>
               </div>
               <Button
-                type="submit"
-                disabled={code.length < 4}
-                className="w-full bg-[#155DFC] hover:bg-blue-600 text-white font-semibold py-2.5 rounded-lg transition-all text-sm h-10 mt-1"
+                type="button"
+                onClick={() => navigate("/auth/login")}
+                className="w-full bg-[#155DFC] hover:bg-blue-600 text-white font-semibold py-2.5 rounded-lg text-sm h-10"
               >
-                Verify Code
+                Return to Log In
               </Button>
-            </form>
-          )}
-
-          {step === 3 && (
-            <form onSubmit={handleResetPassword} className="space-y-4">
-              {error && (
-                <div className="p-3 bg-red-950/40 text-red-400 rounded-lg text-xs border border-red-800/50">
-                  {error}
-                </div>
-              )}
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-300">
-                  New Password
-                </Label>
-                <div className="relative">
-                  <Input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="bg-[#0B1220] border-[#1E2E4A] text-sm h-10 text-slate-100 pr-10 focus:border-[#155DFC]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-300">
-                  Confirm New Password
-                </Label>
-                <div className="relative">
-                  <Input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="bg-[#0B1220] border-[#1E2E4A] text-sm h-10 text-slate-100 pr-10 focus:border-[#155DFC]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
-                  >
-                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-              <Button
-                type="submit"
-                className="w-full bg-[#155DFC] hover:bg-blue-600 text-white font-semibold py-2.5 rounded-lg transition-all text-sm h-10 mt-1"
-              >
-                Reset Password
-              </Button>
-            </form>
+            </div>
           )}
 
           <div className="text-center text-xs text-slate-400 pt-3 border-t border-[#1E2E4A]">

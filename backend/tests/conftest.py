@@ -135,7 +135,39 @@ def db_session(test_engine):
 @pytest.fixture()
 def client(db_session):
     """
-    FastAPI TestClient with get_db overridden to use the test session.
+    FastAPI TestClient with get_db overridden to use the test session and an
+    authenticated admin user override for non-auth integration suites.
+    """
+    from fastapi.testclient import TestClient
+    from kairos.main import app
+    from kairos.database import get_db
+    from kairos.auth_router import require_authenticated_user, require_admin_user
+
+    test_admin = User(
+        id=uuid.uuid4(),
+        email="admin@kairos.edu",
+        password_hash="test",
+        full_name="Test Administrator",
+        role=UserRole.ADMIN,
+        is_active=True,
+        is_verified=True,
+    )
+
+    def _override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_get_db
+    app.dependency_overrides[require_authenticated_user] = lambda: test_admin
+    app.dependency_overrides[require_admin_user] = lambda: test_admin
+    with TestClient(app) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def unauth_client(db_session):
+    """
+    FastAPI TestClient with ONLY get_db overridden, preserving real JWT & RBAC guards.
     """
     from fastapi.testclient import TestClient
     from kairos.main import app

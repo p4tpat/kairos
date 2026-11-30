@@ -291,3 +291,98 @@ class TestHardViolations:
             assert progress["status"] == "completed"
             assert progress["hard_violations"] > 0
             client.delete(f"/api/solvers/{solver_id}")
+
+    def test_instructor_max_units_exceeded_causes_hard_violations(self, client):
+        """
+        Two 3-unit events taught across two distinct timeslots (no time clash)
+        still force hard_violations > 0 when the sole qualified instructor has
+        max_units = 3.
+        """
+        payload = {
+            "timeslots": [
+                {"id": 0, "day_of_week": 0, "slot_index": 0},
+                {"id": 1, "day_of_week": 0, "slot_index": 1},
+            ],
+            "events": [
+                {"event_id": 1, "cohort_id": 1, "subject_id": 10, "units": 3},
+                {"event_id": 2, "cohort_id": 2, "subject_id": 10, "units": 3},
+            ],
+            "instructors": [
+                {
+                    "id": 100,
+                    "subjects": [10],
+                    "availabilities": [0, 1],
+                    "max_units": 3,
+                },
+            ],
+            "rooms": [
+                {"id": 500, "modality_id": 1, "availabilities": [0, 1]},
+                {"id": 501, "modality_id": 1, "availabilities": [0, 1]},
+            ],
+            "subject_modalities": {10: 1},
+            "config": {
+                "population_size": 8,
+                "max_generations": 30,
+            },
+        }
+
+        res = client.post("/api/solvers", json=payload)
+        assert res.status_code == 201
+        solver_id = res.json()["solver_id"]
+
+        progress = _poll_solver(client, solver_id)
+        assert progress["status"] == "completed"
+        assert progress["hard_violations"] > 0
+        client.delete(f"/api/solvers/{solver_id}")
+
+    def test_soft_weights_and_balance_config_accepted(self, client):
+        """
+        Verify new soft weights (room_stability_weight, instructor_workload_balance_weight,
+        cohort_gap_weight, instructor_preference_weight) flow cleanly to C++ solver.
+        """
+        payload = {
+            "timeslots": [
+                {"id": 0, "day_of_week": 0, "slot_index": 0},
+                {"id": 1, "day_of_week": 0, "slot_index": 1},
+            ],
+            "events": [
+                {"event_id": 1, "cohort_id": 1, "subject_id": 10, "units": 3},
+                {"event_id": 2, "cohort_id": 2, "subject_id": 10, "units": 3},
+            ],
+            "instructors": [
+                {
+                    "id": 100,
+                    "subjects": [10],
+                    "availabilities": [0, 1],
+                    "max_units": 6,
+                },
+                {
+                    "id": 101,
+                    "subjects": [10],
+                    "availabilities": [0, 1],
+                    "max_units": 6,
+                },
+            ],
+            "rooms": [
+                {"id": 500, "modality_id": 1, "availabilities": [0, 1]},
+                {"id": 501, "modality_id": 1, "availabilities": [0, 1]},
+            ],
+            "subject_modalities": {10: 1},
+            "config": {
+                "population_size": 10,
+                "max_generations": 50,
+                "instructor_preference_weight": 2.0,
+                "cohort_gap_weight": 2.5,
+                "room_stability_weight": 1.5,
+                "instructor_workload_balance_weight": 3.0,
+            },
+        }
+
+        res = client.post("/api/solvers", json=payload)
+        assert res.status_code == 201
+        solver_id = res.json()["solver_id"]
+
+        progress = _poll_solver(client, solver_id)
+        assert progress["status"] == "completed"
+        assert progress["hard_violations"] == 0
+        client.delete(f"/api/solvers/{solver_id}")
