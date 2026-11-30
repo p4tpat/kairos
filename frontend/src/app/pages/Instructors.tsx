@@ -489,7 +489,7 @@ export function InstructorsList() {
                       </DialogTrigger>
                       <DialogContent
                         title={`Assign Subject to ${activeInstructor.name}`}
-                        className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] max-w-md"
+                        className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] max-w-lg"
                       >
                         <div className="space-y-4 pt-2">
                           <div className="flex items-center gap-2">
@@ -528,14 +528,14 @@ export function InstructorsList() {
                               unassignedSubjects.map((sub) => (
                                 <div
                                   key={sub.id}
-                                  className="flex items-center justify-between p-2.5 rounded-lg bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] hover:border-[#155DFC]"
+                                  className="kairos-offscreen-row flex items-center justify-between gap-2 p-2.5 rounded-lg bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] hover:border-[#155DFC]"
                                 >
-                                  <div>
-                                    <div className="font-bold text-xs text-slate-900 dark:text-slate-100">
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-xs text-slate-900 dark:text-slate-100 truncate">
                                       {sub.code} - {sub.name}
                                     </div>
                                     <div className="text-[10px] text-slate-500">
-                                      {sub.category} • {sub.units} Units
+                                      {sub.modalityLabel || sub.category} • {sub.units} Units
                                     </div>
                                   </div>
                                   <Button
@@ -559,13 +559,13 @@ export function InstructorsList() {
                       {instructorSubjects.map((sub) => (
                         <div
                           key={sub.id}
-                          className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
+                          className="kairos-offscreen-row flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
                         >
                           <div>
                             <div className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
                               {sub.code}
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                {sub.category}
+                                {sub.modalityLabel || sub.category}
                               </span>
                             </div>
                             <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">

@@ -1,4 +1,4 @@
-import React, { useState, Fragment } from "react";
+import React, { useState, useMemo, useDeferredValue, Fragment } from "react";
 import {
   Card,
   CardContent,
@@ -26,6 +26,7 @@ import {
   MoreVertical,
   DoorOpen,
   Ban,
+  Search,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useSearchParams } from "react-router";
@@ -50,6 +51,7 @@ export function Rooms() {
   const {
     activeTerm,
     rooms,
+    modalities,
     timeslots,
     addRoom,
     updateRoom,
@@ -64,8 +66,33 @@ export function Rooms() {
   const isPerTermMode = currentTab === "room-blocked";
 
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const [modalityFilter, setModalityFilter] = useState<string>("All");
+
+  const filteredRooms = useMemo(() => {
+    const q = deferredSearchQuery.trim().toLowerCase();
+    return rooms.filter((r) => {
+      if (q) {
+        const modStr = (r.modalityLabel || r.type).toLowerCase();
+        if (!r.name.toLowerCase().includes(q) && !modStr.includes(q)) {
+          return false;
+        }
+      }
+      if (modalityFilter !== "All") {
+        if (r.modalityId && r.modalityId === modalityFilter) return true;
+        return (r.modalityLabel || r.type) === modalityFilter;
+      }
+      return true;
+    });
+  }, [rooms, deferredSearchQuery, modalityFilter]);
+
   const selectedRoom =
-    rooms.find((r) => r.id === selectedRoomId) || rooms[0] || null;
+    filteredRooms.find((r) => r.id === selectedRoomId) ||
+    rooms.find((r) => r.id === selectedRoomId) ||
+    filteredRooms[0] ||
+    rooms[0] ||
+    null;
 
   const activeDays =
     timeslots.length > 0
@@ -97,7 +124,9 @@ export function Rooms() {
   const [roomForm, setRoomForm] = useState({
     id: "",
     name: "",
-    type: "Classroom" as "Classroom" | "Laboratory",
+    type: "Classroom",
+    modalityId: "",
+    modalityLabel: "Lecture",
     availability: {} as Record<string, boolean>,
   });
 
@@ -106,11 +135,16 @@ export function Rooms() {
   const [roomToDelete, setRoomToDelete] = useState<Room | null>(null);
 
   const openAddRoom = () => {
+    const defaultMod =
+      modalities.find((m) => m.name.toLowerCase() === "lecture") ||
+      modalities[0];
     setRoomModalMode("add");
     setRoomForm({
       id: "",
       name: "",
-      type: "Classroom",
+      type: defaultMod?.name.toLowerCase() === "lecture" ? "Classroom" : defaultMod?.name || "Classroom",
+      modalityId: defaultMod?.id || "",
+      modalityLabel: defaultMod?.name || "Lecture",
       availability: {},
     });
     setIsRoomDialogOpen(true);
@@ -119,7 +153,14 @@ export function Rooms() {
   const openEditRoom = (room: Room, e: React.MouseEvent) => {
     e.stopPropagation();
     setRoomModalMode("edit");
-    setRoomForm(room);
+    setRoomForm({
+      id: room.id,
+      name: room.name,
+      type: room.type,
+      modalityId: room.modalityId || "",
+      modalityLabel: room.modalityLabel || room.type,
+      availability: room.availability,
+    });
     setIsRoomDialogOpen(true);
   };
 
@@ -132,16 +173,24 @@ export function Rooms() {
   const handleRoomSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (roomForm.name) {
+      const selectedMod = modalities.find((m) => m.id === roomForm.modalityId);
+      const nextLabel = selectedMod?.name || roomForm.modalityLabel || roomForm.type;
+      const nextType =
+        nextLabel.toLowerCase() === "lecture" ? "Classroom" : nextLabel;
       if (roomModalMode === "add") {
         addRoom({
           name: roomForm.name,
-          type: roomForm.type,
+          type: nextType,
+          ...(roomForm.modalityId ? { modalityId: roomForm.modalityId } : {}),
+          modalityLabel: nextLabel,
           availability: roomForm.availability,
         });
       } else {
         updateRoom(roomForm.id, {
           name: roomForm.name,
-          type: roomForm.type,
+          type: nextType,
+          ...(roomForm.modalityId ? { modalityId: roomForm.modalityId } : {}),
+          modalityLabel: nextLabel,
           availability: roomForm.availability,
         });
       }
@@ -211,17 +260,50 @@ export function Rooms() {
           <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
             {/* Rooms Selection List */}
             <div className="w-full lg:w-1/3 min-w-0 flex flex-col overflow-y-auto kairos-scroll pr-1 gap-2.5 max-h-[540px] lg:max-h-none">
-              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1">
-                Spaces Inventory ({rooms.length})
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  Spaces Inventory ({filteredRooms.length})
+                </div>
               </div>
-              {rooms.length === 0 ? (
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
+                    size={14}
+                  />
+                  <Input
+                    placeholder="Filter rooms..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-8 h-9 text-xs"
+                  />
+                </div>
+                <select
+                  aria-label="Filter rooms by modality"
+                  value={modalityFilter}
+                  onChange={(e) => setModalityFilter(e.target.value)}
+                  className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
+                >
+                  <option value="All">All Modalities</option>
+                  {modalities.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {filteredRooms.length === 0 ? (
                 <EmptyState
                   icon={<DoorOpen size={20} />}
-                  title="No Rooms Registered"
-                  description="Add rooms in Stage 1 (Rooms & Spaces) before configuring per-term blocked slots."
+                  title={rooms.length === 0 ? "No Rooms Registered" : "No Matching Rooms"}
+                  description={
+                    rooms.length === 0
+                      ? "Add rooms in Stage 1 (Rooms & Spaces) before configuring per-term blocked slots."
+                      : "Adjust your search query or modality filter."
+                  }
                 />
               ) : (
-                rooms.map((room) => {
+                filteredRooms.map((room) => {
                   const isSelected = selectedRoom?.id === room.id;
                   const blockedCount = Object.values(room.availability).filter(
                     Boolean,
@@ -254,7 +336,7 @@ export function Rooms() {
                             </h3>
                             <div className="flex flex-wrap items-center gap-1.5 mt-1">
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                {room.type}
+                                {room.modalityLabel || room.type}
                               </span>
                               <span
                                 className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
@@ -410,48 +492,77 @@ export function Rooms() {
           <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
             <div>
               <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
-                Master Facilities &amp; Room Inventory ({rooms.length} Spaces)
+                Master Facilities &amp; Room Inventory ({filteredRooms.length} Spaces)
               </CardTitle>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Institutional master listing of classrooms and specialized
-                laboratory facilities.
+                Institutional master listing of classrooms, studios, PE spaces, and laboratory facilities.
               </p>
+            </div>
+            <div className="flex items-center gap-2.5 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-52">
+                <Search
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  size={15}
+                />
+                <Input
+                  placeholder="Search rooms..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-9 h-9 text-xs"
+                />
+              </div>
+              <select
+                aria-label="Filter master rooms by modality"
+                value={modalityFilter}
+                onChange={(e) => setModalityFilter(e.target.value)}
+                className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+              >
+                <option value="All">All Modalities</option>
+                {modalities.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
             </div>
           </CardHeader>
           <CardContent className="flex-1 overflow-y-auto kairos-scroll p-6">
-            {rooms.length === 0 ? (
+            {filteredRooms.length === 0 ? (
               <EmptyState
                 icon={<DoorOpen size={22} />}
-                title="No Rooms Registered"
-                description="Add classrooms, laboratories, or gyms so the solver can allocate subjects."
+                title={rooms.length === 0 ? "No Rooms Registered" : "No Matching Rooms"}
+                description={
+                  rooms.length === 0
+                    ? "Add classrooms, laboratories, studios, or PE facilities so the solver can allocate subjects."
+                    : "Try adjusting your search query or modality filter."
+                }
                 action={
-                  <Button size="sm" onClick={openAddRoom}>
-                    <Plus size={14} className="mr-1.5" />
-                    Add First Room
-                  </Button>
+                  rooms.length === 0 ? (
+                    <Button size="sm" onClick={openAddRoom}>
+                      <Plus size={14} className="mr-1.5" />
+                      Add First Room
+                    </Button>
+                  ) : undefined
                 }
               />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {rooms.map((room) => (
+                {filteredRooms.map((room) => (
                 <div
                   key={room.id}
-                  className="p-5 rounded-2xl border border-slate-200/80 dark:border-[#1E2E4A] bg-slate-50 dark:bg-[#0B1220] flex items-center justify-between hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
+                  className="kairos-offscreen-row p-5 rounded-2xl border border-slate-200/80 dark:border-[#1E2E4A] bg-slate-50 dark:bg-[#0B1220] flex items-center justify-between hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="p-3 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="p-3 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold shrink-0">
                       <MapPin size={22} />
                     </div>
-                    <div>
-                      <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base truncate">
                         {room.name}
                       </h3>
-                      <div className="flex items-center gap-2 mt-1">
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300">
-                          {room.type}
-                        </span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
-                          Capacity: 45 Students
+                          {room.modalityLabel || room.type}
                         </span>
                       </div>
                     </div>
@@ -517,17 +628,37 @@ export function Rooms() {
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Space Type
+                Room Modality
               </Label>
               <select
                 className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
-                value={roomForm.type}
-                onChange={(e) =>
-                  setRoomForm({ ...roomForm, type: e.target.value as any })
-                }
+                value={roomForm.modalityId}
+                onChange={(e) => {
+                  const mod = modalities.find((m) => m.id === e.target.value);
+                  const modName = mod?.name || "Lecture";
+                  setRoomForm({
+                    ...roomForm,
+                    modalityId: e.target.value,
+                    modalityLabel: modName,
+                    type:
+                      modName.toLowerCase() === "lecture"
+                        ? "Classroom"
+                        : modName,
+                  });
+                }}
               >
-                <option value="Classroom">Classroom</option>
-                <option value="Laboratory">Laboratory</option>
+                {modalities.length > 0 ? (
+                  modalities.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="">Lecture</option>
+                    <option value="Laboratory">Laboratory</option>
+                  </>
+                )}
               </select>
             </div>
 

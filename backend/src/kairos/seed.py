@@ -1,11 +1,16 @@
 import os
 import re
-import csv
 from datetime import date
+from typing import Optional
 from sqlalchemy.orm import Session
 from kairos.database import engine, SessionLocal
-from typing import Optional
 from kairos.auth import hash_password
+from kairos.iacademy_catalog import (
+    IACADEMY_ROOMS,
+    IACADEMY_SUBJECTS,
+    MODALITIES,
+    seed_cohort_curriculum,
+)
 from kairos.models import (
     Base,
     Timeslot,
@@ -115,63 +120,41 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
         print(f"Created {len(timeslots)} timeslots.")
 
         # 4. Modalities
-        modality_lecture = Modality(label="Lecture")
-        modality_lab = Modality(label="Laboratory")
-        modality_gym = Modality(label="Gym")
-        db.add_all([modality_lecture, modality_lab, modality_gym])
-        db.flush()
-        modality_map = {
-            "Lecture": modality_lecture.id,
-            "Laboratory": modality_lab.id,
-            "Gym": modality_gym.id,
-        }
-        print("Created modalities: Lecture, Laboratory, Gym.")
+        modality_map = {}
+        for label in MODALITIES:
+            mod = Modality(label=label)
+            db.add(mod)
+            db.flush()
+            modality_map[label] = mod.id
+        print(f"Created modalities: {', '.join(MODALITIES)}.")
 
-        # 5. Rooms
+        # 5. Rooms (iACADEMY Campus Rooms)
         rooms = [
-            Room(code="R101", modality_id=modality_lecture.id),
-            Room(code="R102", modality_id=modality_lecture.id),
-            Room(code="R103", modality_id=modality_lecture.id),
-            Room(code="R104", modality_id=modality_lecture.id),
-            Room(code="R105", modality_id=modality_lecture.id),
-            Room(code="LAB1", modality_id=modality_lab.id),
-            Room(code="LAB2", modality_id=modality_lab.id),
-            Room(code="GYM1", modality_id=modality_gym.id),
+            Room(code=room_spec.code, modality_id=modality_map[room_spec.modality])
+            for room_spec in IACADEMY_ROOMS
         ]
         db.add_all(rooms)
         db.flush()
-        print(f"Created {len(rooms)} rooms.")
+        print(f"Created {len(rooms)} iACADEMY rooms.")
 
-        # 6. Subjects from sample/subjects.csv
+        # 6. Subjects (Canonical deduplicated iACADEMY Catalog)
         subjects = []
+        for subj_spec in IACADEMY_SUBJECTS:
+            subj = Subject(
+                code=subj_spec.code,
+                description=subj_spec.description,
+                units=subj_spec.units,
+                modality_id=modality_map[subj_spec.modality],
+            )
+            db.add(subj)
+            subjects.append(subj)
+        db.flush()
+        print(f"Created {len(subjects)} iACADEMY subjects.")
+
+        # 7. Names from sample/names.txt
         repo_root = os.path.abspath(
             os.path.join(os.path.dirname(__file__), "..", "..", "..")
         )
-        subjects_path = os.path.join(repo_root, "sample", "subjects.csv")
-        if not os.path.exists(subjects_path):
-            subjects_path = "sample/subjects.csv"
-
-        with open(subjects_path, "r", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                code = row["course code"].strip()
-                name = row["subject name"].strip()
-                units = int(row["units"].strip())
-                mod_str = row["modality"].strip()
-                mod_id = modality_map.get(mod_str, modality_lecture.id)
-
-                subj = Subject(
-                    code=code,
-                    description=name,
-                    units=units,
-                    modality_id=mod_id,
-                )
-                db.add(subj)
-                subjects.append(subj)
-        db.flush()
-        print(f"Created {len(subjects)} subjects from sample/subjects.csv.")
-
-        # 7. Names from sample/names.txt
         names_path = os.path.join(repo_root, "sample", "names.txt")
         if not os.path.exists(names_path):
             names_path = "sample/names.txt"
@@ -213,20 +196,20 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
         # 9. Instructor Subject Qualifications
         assignments = []
         num_instructors = len(instructors)
+        quals_per_subject = min(3, num_instructors)
         for i, subj in enumerate(subjects):
-            primary_inst = instructors[i % num_instructors]
-            secondary_inst = instructors[(i + 1) % num_instructors]
-
-            assign1 = InstructorSubjectAssignment(
-                instructor_id=primary_inst.id,
-                subject_id=subj.id,
-            )
-            assign2 = InstructorSubjectAssignment(
-                instructor_id=secondary_inst.id,
-                subject_id=subj.id,
-            )
-            db.add_all([assign1, assign2])
-            assignments.extend([assign1, assign2])
+            seen_inst = set()
+            for offset in range(quals_per_subject):
+                inst = instructors[(i * 3 + offset) % num_instructors]
+                if inst.id in seen_inst:
+                    continue
+                seen_inst.add(inst.id)
+                assign = InstructorSubjectAssignment(
+                    instructor_id=inst.id,
+                    subject_id=subj.id,
+                )
+                db.add(assign)
+                assignments.append(assign)
         db.flush()
         print(f"Created {len(assignments)} instructor subject assignments.")
 
@@ -289,35 +272,11 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
         )
 
         # 11. Cohort Subject Enrollments
-        cohort_curriculum = {
-            "BSCS-1A": ["CS101", "CS101L", "MATH201", "ENG102", "PE101", "NSTP101"],
-            "BSCS-1B": ["CS101", "CS101L", "MATH201", "ENG102", "PE101", "NSTP101"],
-            "BSCS-2A": ["CS102", "MATH202", "PHYS201", "PHYS201L", "ETH101", "PE102"],
-            "BSCS-2B": ["CS102", "MATH202", "PHYS201", "PHYS201L", "ETH101", "PE102"],
-            "BSCS-3A": [
-                "STAT201",
-                "CHEM101",
-                "CHEM101L",
-                "HIST110",
-                "COMM101",
-                "NSTP102",
-            ],
-            "BSCS-3B": [
-                "STAT201",
-                "CHEM101",
-                "CHEM101L",
-                "HIST110",
-                "COMM101",
-                "NSTP102",
-            ],
-            "BSIT-1A": ["CS101", "MKTG201", "MGMT201", "PSYC101", "PE101", "SEM101"],
-            "BSIT-1B": ["CS101", "MKTG201", "MGMT201", "PSYC101", "PE101", "SEM101"],
-            "BSIT-2A": ["FIN201", "ECON101", "SOC101", "BIO101", "BIO101L", "ART101"],
-            "BSIT-2B": ["FIN201", "ECON101", "SOC101", "BIO101", "BIO101L", "ART101"],
-        }
-
         subject_by_code = {s.code: s for s in subjects}
         cohort_by_code = {c.code: c for c in cohorts}
+        cohort_curriculum = seed_cohort_curriculum(
+            cohort_codes, set(subject_by_code.keys())
+        )
 
         enrollments = []
         for cohort_code, subj_codes in cohort_curriculum.items():

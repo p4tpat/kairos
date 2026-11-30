@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Eye,
   EyeOff,
@@ -23,6 +23,13 @@ import {
 import { useNavigate, useSearchParams } from "react-router";
 import { useAppContext } from "../../context/AppContext";
 
+interface TestAccountOption {
+  id: string;
+  name: string;
+  email: string;
+  cohort?: string | null;
+}
+
 export function Login() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -36,6 +43,42 @@ export function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+
+  // TEMPORARY TESTING STATE: Switcher accounts from /api/auth/test-accounts
+  const [testInstructors, setTestInstructors] = useState<TestAccountOption[]>(
+    [],
+  );
+  const [testStudents, setTestStudents] = useState<TestAccountOption[]>([]);
+  const [studentCohortFilter, setStudentCohortFilter] = useState<string>("All");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/test-accounts")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.enabled) return;
+        setTestInstructors(data.instructors || []);
+        setTestStudents(data.students || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const studentCohorts = useMemo(() => {
+    const unique = Array.from(
+      new Set(testStudents.map((s) => s.cohort || "Unassigned")),
+    );
+    return unique.sort();
+  }, [testStudents]);
+
+  const filteredTestStudents = useMemo(() => {
+    if (studentCohortFilter === "All") return testStudents;
+    return testStudents.filter(
+      (s) => (s.cohort || "Unassigned") === studentCohortFilter,
+    );
+  }, [testStudents, studentCohortFilter]);
 
   const redirectParam = searchParams.get("redirect");
   const targetUrl = redirectParam
@@ -131,7 +174,7 @@ export function Login() {
           <div className="flex gap-1.5 p-1 bg-slate-100 dark:bg-[#0B1220] rounded-xl border border-slate-200 dark:border-[#1E2E4A]">
             <button
               type="button"
-              className={`flex-1 cursor-pointer py-2 text-xs font-semibold rounded-lg transition-all ${
+              className={`flex-1 cursor-pointer py-2 text-xs font-semibold rounded-lg transition-colors ${
                 role === "admin"
                   ? "bg-[#155DFC] text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
@@ -147,14 +190,16 @@ export function Login() {
             </button>
             <button
               type="button"
-              className={`flex-1 cursor-pointer py-2 text-xs font-semibold rounded-lg transition-all ${
+              className={`flex-1 cursor-pointer py-2 text-xs font-semibold rounded-lg transition-colors ${
                 role === "instructor"
                   ? "bg-[#155DFC] text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               }`}
               onClick={() => {
                 setRole("instructor");
-                setEmail("elena.rostova@kairos.edu");
+                const defaultInst =
+                  testInstructors[0]?.email || "elena.rostova@kairos.edu";
+                setEmail(defaultInst);
                 setPassword("12345678");
                 setErrorMessage(null);
               }}
@@ -163,14 +208,18 @@ export function Login() {
             </button>
             <button
               type="button"
-              className={`flex-1 cursor-pointer py-2 text-xs font-semibold rounded-lg transition-all ${
+              className={`flex-1 cursor-pointer py-2 text-xs font-semibold rounded-lg transition-colors ${
                 role === "student"
                   ? "bg-[#155DFC] text-white shadow-sm"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               }`}
               onClick={() => {
                 setRole("student");
-                setEmail("hannah.al-mansoor@student.kairos.edu");
+                const defaultStud =
+                  filteredTestStudents[0]?.email ||
+                  testStudents[0]?.email ||
+                  "hannah.al-mansoor@student.kairos.edu";
+                setEmail(defaultStud);
                 setPassword("12345678");
                 setErrorMessage(null);
               }}
@@ -179,38 +228,116 @@ export function Login() {
             </button>
           </div>
 
-          {/* Quick Demo Credentials Badge */}
-          <button
-            type="button"
-            onClick={() => {
-              if (role === "admin") {
+          {/* Quick Demo Credentials / Temporary Multi-User Switcher */}
+          {role === "admin" ? (
+            <button
+              type="button"
+              onClick={() => {
                 setEmail("admin@kairos.edu");
                 setPassword("12345678");
-              } else if (role === "instructor") {
-                setEmail("elena.rostova@kairos.edu");
-                setPassword("12345678");
-              } else {
-                setEmail("hannah.al-mansoor@student.kairos.edu");
-                setPassword("12345678");
-              }
-            }}
-            className="w-full cursor-pointer flex items-center justify-between gap-2 p-2.5 bg-blue-50/80 hover:bg-blue-100/80 dark:bg-blue-950/40 dark:hover:bg-blue-900/40 border border-blue-200 dark:border-blue-800/40 text-xs rounded-xl text-[#155DFC] dark:text-blue-300 transition-colors text-left"
-            title="Click to auto-fill seeded credentials"
-          >
-            <span className="truncate">
-              Seeded {role.toUpperCase()}:{" "}
-              <strong className="text-slate-900 dark:text-white">
-                {role === "admin"
-                  ? "admin@kairos.edu"
-                  : role === "instructor"
-                    ? "elena.rostova@kairos.edu"
-                    : "hannah.al-mansoor@student.kairos.edu"}
-              </strong>
-            </span>
-            <span className="text-[10px] bg-[#155DFC] text-white px-2 py-0.5 rounded-full font-bold shrink-0">
-              Auto-fill
-            </span>
-          </button>
+              }}
+              className="w-full cursor-pointer flex items-center justify-between gap-2 p-2.5 bg-blue-50/80 hover:bg-blue-100/80 dark:bg-blue-950/40 dark:hover:bg-blue-900/40 border border-blue-200 dark:border-blue-800/40 text-xs rounded-xl text-[#155DFC] dark:text-blue-300 transition-colors text-left"
+              title="Click to auto-fill seeded credentials"
+            >
+              <span className="truncate">
+                Seeded ADMIN:{" "}
+                <strong className="text-slate-900 dark:text-white">
+                  admin@kairos.edu
+                </strong>
+              </span>
+              <span className="text-[10px] bg-[#155DFC] text-white px-2 py-0.5 rounded-full font-bold shrink-0">
+                Auto-fill
+              </span>
+            </button>
+          ) : (
+            <div className="p-3 bg-blue-50/70 dark:bg-blue-950/35 border border-blue-200 dark:border-blue-800/40 rounded-xl space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#155DFC] dark:text-[#38BDF8]">
+                  Test Account Switcher (Temp)
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-[#155DFC] dark:text-blue-300 font-semibold">
+                  {role === "instructor"
+                    ? `${testInstructors.length} faculty`
+                    : `${filteredTestStudents.length} students`}
+                </span>
+              </div>
+
+              {role === "student" && studentCohorts.length > 0 && (
+                <select
+                  aria-label="Filter students by section"
+                  value={studentCohortFilter}
+                  onChange={(e) => {
+                    const nextCohort = e.target.value;
+                    setStudentCohortFilter(nextCohort);
+                    const matching =
+                      nextCohort === "All"
+                        ? testStudents
+                        : testStudents.filter(
+                            (s) => (s.cohort || "Unassigned") === nextCohort,
+                          );
+                    if (matching[0]) {
+                      setEmail(matching[0].email);
+                      setPassword("12345678");
+                      setErrorMessage(null);
+                    }
+                  }}
+                  className="w-full h-9 rounded-lg border border-blue-200 dark:border-blue-800/50 bg-white dark:bg-[#0B1220] px-2.5 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                >
+                  <option value="All">All Cohorts ({testStudents.length})</option>
+                  {studentCohorts.map((cohort) => (
+                    <option key={cohort} value={cohort}>
+                      {cohort}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                aria-label={`Select test ${role} account`}
+                value={
+                  (role === "instructor"
+                    ? testInstructors
+                    : filteredTestStudents
+                  ).some((item) => item.email === email)
+                    ? email
+                    : ""
+                }
+                onChange={(e) => {
+                  const chosen = e.target.value;
+                  if (chosen) {
+                    setEmail(chosen);
+                    setPassword("12345678");
+                    setErrorMessage(null);
+                  }
+                }}
+                className="w-full h-9 rounded-lg border border-blue-200 dark:border-blue-800/50 bg-white dark:bg-[#0B1220] px-2.5 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+              >
+                {role === "instructor" ? (
+                  testInstructors.length > 0 ? (
+                    testInstructors.map((inst) => (
+                      <option key={inst.id} value={inst.email}>
+                        {inst.name} ({inst.email})
+                      </option>
+                    ))
+                  ) : (
+                    <option value="elena.rostova@kairos.edu">
+                      Elena Rostova (elena.rostova@kairos.edu)
+                    </option>
+                  )
+                ) : filteredTestStudents.length > 0 ? (
+                  filteredTestStudents.map((stud) => (
+                    <option key={stud.id} value={stud.email}>
+                      [{stud.cohort || "Unassigned"}] {stud.name} ({stud.email})
+                    </option>
+                  ))
+                ) : (
+                  <option value="hannah.al-mansoor@student.kairos.edu">
+                    Hannah Al-Mansoor (hannah.al-mansoor@student.kairos.edu)
+                  </option>
+                )}
+              </select>
+            </div>
+          )}
 
           {/* Error Message Alert */}
           {errorMessage && (

@@ -1,31 +1,161 @@
 course code,subject name,units,modality
-CS101,Introduction to Computer Science,3,Lecture
-MATH201,Calculus I,3,Lecture
-ENG102,Academic Writing and Research,3,Lecture
-HIST110,World History I,3,Lecture
-PHYS201,General Physics I,3,Lecture
-CHEM101,General Chemistry I,3,Lecture
-PSYC101,Introduction to Psychology,3,Lecture
-ECON101,Principles of Microeconomics,3,Lecture
-SOC101,Introduction to Sociology,3,Lecture
-PHIL101,Introduction to Philosophy,3,Lecture
-CS102,Data Structures and Algorithms,3,Lecture
-MATH202,Calculus II,3,Lecture
-MKTG201,Principles of Marketing,3,Lecture
-MGMT201,Fundamentals of Management,3,Lecture
-BIO101,General Biology I,3,Lecture
-STAT201,Elementary Statistics,3,Lecture
-POLS101,Introduction to Political Science,3,Lecture
-FIN201,Corporate Finance,3,Lecture
-ART101,Art Appreciation,3,Lecture
-COMM101,Media and Society,3,Lecture
-PE101,Physical Fitness and Wellness,2,Gym
-PE102,Rhythmic Activities,2,Gym
-NSTP101,National Service Training Program I,2,Lecture
-NSTP102,National Service Training Program II,2,Lecture
-CS101L,Introduction to Computer Science Laboratory,2,Laboratory
-PHYS201L,General Physics I Laboratory,2,Laboratory
-CHEM101L,General Chemistry I Laboratory,2,Laboratory
-BIO101L,General Biology I Laboratory,2,Laboratory
-SEM101,Freshman Orientation Seminar,2,Lecture
-ETH101,Ethics and Professional Conduct,2,Lecture
+2DEFECTS,2D Special Effects,3,Laboratory
+3DEFFEC3,Advanced 3D Special Effects,3,Laboratory
+3DRENDER,3D Effects and Rendering,3,Laboratory
+3DRIGING,3D Rigging and Animation,3,Laboratory
+ACCOUNT1,Fundamentals of Accounting,3,Lecture
+ACCTCOMB,Accounting for Business Combinations,3,Lecture
+ACCTGOVT,Accounting for Government and Non-profit Organizations,3,Lecture
+ACCTINFO,Accounting Information System,3,Laboratory
+ACCTNRES,Accountancy Research,3,Lecture
+ACCTSPEC,Accounting for Special Transactions,3,Lecture
+ACELECT1,Accountancy Elective 1,3,Lecture
+ACELECT2,Accountancy Elective 2,3,Lecture
+ACELECT4,Accountancy Elective 4,3,Lecture
+ADFLMSCO,Advanced Film Scoring,3,Laboratory
+ADVADBAS,Advanced Database Systems,3,Laboratory
+ANELECT1,Animation Elective 1,3,Laboratory
+ANIDIREC,Animation Direction,3,Laboratory
+ANITHES2,Animation Production 2 (Production),3,Laboratory
+APPDEVCS,Applications Development for Computer Science,3,Laboratory
+APPDEVIT,Applications Development for Information Technology,3,Laboratory
+APPLPHY1,Applied Physics for Games 1,3,Laboratory
+ARRNORCH,Arranging and Orchestration,3,Laboratory
+ARTAPPRE,Art Appreciation,3,Lecture
+AUDICON1,Auditing and Assurance: Concepts and Applications 1,3,Lecture
+AUDITCIS,Auditing in a CIS Environment,3,Laboratory
+AUDVIDED,Audio Video Editing,3,Laboratory
+AUTOMATA,Automata Theory and Formal Languages,3,Lecture
+AVPHOTOG,Advanced Digital Photography,3,Laboratory
+BASICFIN,Basic Finance and Financial Management,3,Lecture
+CAFDESN2,Computer-Aided Design 2,3,Laboratory
+CCELEC05,Basic Cloud Computing Architecture,3,Laboratory
+CCELEC06,Advanced Web Programming,3,Laboratory
+CCELEC07,Linux Server Administration,3,Laboratory
+COLLDEVE,Collection Development (Fashion Line Development),3,Fashion Studio
+COMPOSIT,Toon Boom Compositing,3,Laboratory
+COMPOSIT2,Musical Composition 2,3,Laboratory
+COMPREND,Compositing and Rendering,3,Laboratory
+CONMUSIC,Contemporary Music,3,Lecture
+CONWORLD,The Contemporary World,3,Lecture
+CSELEC05,Enterprise Java Programming 1,3,Laboratory
+CSELEC06,Advanced Web Programming,3,Laboratory
+CSELEC07,Mobile Computing 1,3,Laboratory
+CSELEC13,C#. NET Programming (Windows Form),3,Laboratory
+CSTHES01,Computer Science Thesis 1,3,Lecture
+DATACOMM,Data Communications and Computer Networks,3,Laboratory
+DATSTRUC,Data Structures and Algorithms,3,Laboratory
+DBDISMGT,Distribution Management with Smart Logistic,3,Lecture
+DBPRIMKT,Transformation of Traditional Industry - New Marketing,3,Lecture
+DESKPUB1,Basic Desktop Publishing (Layout),3,Laboratory
+DIGCINE2,Advanced Digital Cinematography,3,Laboratory
+DIGICOLO,Digital Imaging and Color Theory,3,Laboratory
+DIGMARKT,Special Topics in Marketing & Advertising (Elective 3),3,Lecture
+DRAPING2,Draping 2 (Advanced Draping),3,Fashion Studio
+DSELEC05,Introduction to Data Mining,3,Laboratory
+DSELEC06,Web Information Search & Management,3,Laboratory
+DSELEC07,Fundamentals of Big Data Analytics,3,Laboratory
+DSELEC13,Fundamentals of Applied Regression Analysis,3,Laboratory
+EXPIMUSC,Experimental Music,3,Laboratory
+EXPLOR2D,Creative Exploration in 2D Paperless,3,Laboratory
+FASHLAWS,Business Laws for Fashion,3,Lecture
+FASTREND,Fashion Trend Forecasting,3,Lecture
+FDTTHES1,FDT Thesis 1 (Research Methods & Portfolio Preparation),3,Lecture
+FEATFLM1,Feature Film Scriptwriting Convention 1,3,Lecture
+FIELDMET,Field Methods,3,Lecture
+FIGUDRAW,Figure Drawing,3,Laboratory
+FILIPIN3,Dalumat ng/sa Filipino,3,Lecture
+FILIPSYC,Culture and Psychology/Filipino Psychology,3,Lecture
+FILIPWKL,"Kontekstuwalisadong Komunikasyon sa Filipino (Wika, Kultura, at Lipunan)",3,Lecture
+FILMDIRE,Directing for Film,3,Lecture
+FLMCAPS3,Film and Visual Effects Production 3 (Post-Production),3,Laboratory
+FUNDREAL,Fundamentals of Real Estate Management,3,Lecture
+GAMPROG2,Game Programming 2,3,Laboratory
+GAMPROJ2,Game Development Capstone Project 2,3,Laboratory
+GAMPROJ3,Game Development Capstone Project 3,3,Laboratory
+GARMENT3,Garment Construction 3,3,Fashion Studio
+GDELECT1,Game Development Elective 1,3,Laboratory
+GDELECT2,Game Development Elective 2,3,Laboratory
+GDELECT3,Game Development Elective 3,3,Laboratory
+GDELECT4,Game Development Elective 4,3,Laboratory
+GOVERBUS,"Governance, Business Ethics, Risk Mgmt, and Internal Control",3,Lecture
+GRAPHDES,Graphic Design and Layout,3,Laboratory
+HOUSESUB,Housing and Subdivision Development,3,Lecture
+HUMANRES,Human Resource Management,3,Lecture
+IMAGEDIT,Basic Image Editing and File Management,3,Laboratory
+IMAGEVID,Image and Video Processing,3,Laboratory
+INCOMTAX,Income Taxation,3,Lecture
+INDPSYCH,Industrial/Organizational Psychology,3,Lecture
+INTACCT1,Intermediate Accounting 1,3,Lecture
+INTACCT3,Intermediate Accounting 3,3,Lecture
+IPRIGHTS,Intellectual Property Rights for Sound and Media Content,3,Lecture
+ITELEC08,Systems Analysis and Design,3,Laboratory
+ITELEC09,Advanced User Interface Design for Web,3,Laboratory
+ITELEC10,Advanced Web Programming,3,Laboratory
+ITELEC14,Web Commercialization/Electronic Commerce,3,Laboratory
+ITELEC15,Web Analytics,3,Laboratory
+KYBOARD2,Keyboard 2,3,Laboratory
+LEVELDES,Level Design,3,Laboratory
+LIFEDRW1,Life Drawing 1 (Anatomy and Proportions),3,Laboratory
+LITERSOC,Literature and Society,3,Lecture
+MADPROJ2,Multimedia Capstone Project 2,3,Laboratory
+MICROECO,Basic Microeconomics,3,Lecture
+MIDISYS2,MIDI Systems 2,3,Laboratory
+MMAELEC3,Multimedia Arts Elective 3,3,Laboratory
+MMAFREL1,Multimedia Arts Free Elective 1,3,Lecture
+MOBILDEV,Mobile Game Development for Android,3,Laboratory
+MOTION03,Advanced Motion Graphics (Compositing),3,Laboratory
+MOTIONGP,Motion Graphics and Compositing,3,Laboratory
+MSDPROJ3,Music Project Capstone 3,3,Laboratory
+MUSPROD2,Advanced Music Production (Scoring),3,Laboratory
+NEWMEDIA,Writing for New Media,3,Lecture
+NONLINE1,Basic Non- Linear Video Editing,3,Laboratory
+NSTP002,National Service Training Program 2,2,Lecture
+NSTPT001,National Service Training Program 1,2,Lecture
+OBJECPRG,Object Oriented Programming,3,Laboratory
+OBPARDES,Object-Oriented Paradigm and Design,3,Laboratory
+OPERMGMT,Operations Management,3,Lecture
+PACKAGED,Package Design and Prototyping,3,Laboratory
+PAPERLES,Toon Boom Paperless Animation,3,Laboratory
+PATHFIT3,Individual/Dual Sports-Badminton,2,PE Classroom
+PATHFIT4,Team Sports-Basketball,2,PE Classroom
+PATTERN3,Patterns 3 (Special Patterns),3,Fashion Studio
+PHYEDU03,Physical Education 3 Individual/Dual Sports,2,PE Classroom
+PORTCONT,Portfolio Content Creation,3,Laboratory
+PRINC3D1,Principles of 3D Animation 1,3,Laboratory
+PRINC3D2,Principle of 3D Animation 2,3,Laboratory
+PRINDES,Principles of Design,3,Laboratory
+PRINMGMT,Principles of Management,3,Lecture
+PRODMGMT,Product Management,3,Lecture
+PROFPRAC,Social Issues and Professional Practice in Computing,3,Lecture
+PROGLANG,Structure of Programming Languages,3,Laboratory
+PRTFLDEV,Portfolio Development,3,Laboratory
+PSYCSTAT,Psychological Statistics 1,3,Lecture
+PSYELEC1,Psychology Elective 1,3,Lecture
+PSYTHES2,Psychology Research 2,3,Lecture
+PURPCOMM,Purposive Communication,3,Lecture
+READHIST,Readings in Philippine History,3,Lecture
+REALCONS,Real Estate Consulting,3,Lecture
+REALECON,Real Estate Economics,3,Lecture
+REALINVE,Real Estate Consulting and Investment Analysis,3,Lecture
+REALMARK,Real Estate Marketing and Brokerage,3,Lecture
+REALTAXT,Business and Real Estate Taxation,3,Lecture
+REELECT1,Real Estate Management Elective 1: Property Concepts and Specialized Developments,3,Lecture
+REELECT2,Real Estate Management Elective 2: Human and Physical Geography,3,Lecture
+RETMERCH,Retail Merchandising,3,Lecture
+SCRIPTGD,Scriptwriting & StoryBoard Design,3,Laboratory
+SOCRESGO,Social Responsibility and Good Governance,3,Lecture
+SOFTENG2,Software Engineering 2,3,Laboratory
+SOUNDDSN,"Sound Design (Recording, Editing)",3,Laboratory
+SOUNENG3,Sound Engineering 3 (Arranging),3,Laboratory
+SOUNTVAD,Sound and Music for TV and Advertising,3,Laboratory
+STRACOST,Strategic Cost Management,3,Lecture
+STRATBUS,Strategic Business Analysis,3,Lecture
+STRATMAN,Strategic Management,3,Lecture
+TEXTILES,Textile Science,3,Fashion Studio
+UNDESELF,Understanding the Self,3,Lecture
+USERDESN,"Usability, HCI and User Interaction Design",3,Laboratory
+USERDSGN,Introduction to User Interface Design,3,Laboratory
+VIDPROD1,Video Production 1 (Pre-Production and Production),3,Laboratory
+VOCAPROD,Vocal Arranging and Production,3,Laboratory
+WEBPROJ1,Web Development Capstone Project 1,3,Laboratory

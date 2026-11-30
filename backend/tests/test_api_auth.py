@@ -293,3 +293,51 @@ class TestChangePassword:
             },
         )
         assert relogin.status_code == 200
+
+
+class TestTemporaryAccountSwitcher:
+    def test_test_accounts_lists_instructors_and_students(
+        self, unauth_client, seeded_db, db_session
+    ):
+        """GET /api/auth/test-accounts exposes instructor and cohort-tagged student lists for testing."""
+        res = unauth_client.get("/api/auth/test-accounts")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["enabled"] is True
+        assert len(data["instructors"]) >= 1
+        assert len(data["students"]) >= 1
+        assert all(item["email"] for item in data["instructors"])
+        assert all(item["cohort"] for item in data["students"])
+
+    def test_auto_created_student_uses_profile_full_name(
+        self, unauth_client, seeded_db, db_session
+    ):
+        """Student without an existing User record gets full_name from Student table on login."""
+        from kairos.models import Student
+
+        student = Student(
+            id="2026-9999",
+            first_name="Mateo",
+            last_name="Cruz",
+            email="mateo.cruz@iacademy.edu.ph",
+        )
+        db_session.add(student)
+        db_session.commit()
+
+        res = unauth_client.post(
+            "/api/auth/login",
+            json={
+                "email": "mateo.cruz@iacademy.edu.ph",
+                "password": "12345678",
+                "role": "student",
+            },
+        )
+        assert res.status_code == 200
+        assert res.json()["user"]["full_name"] == "Mateo Cruz"
+
+    def test_test_accounts_can_be_disabled_by_env(
+        self, unauth_client, monkeypatch
+    ):
+        monkeypatch.setenv("KAIROS_ENABLE_TEST_ACCOUNTS", "0")
+        res = unauth_client.get("/api/auth/test-accounts")
+        assert res.status_code == 404

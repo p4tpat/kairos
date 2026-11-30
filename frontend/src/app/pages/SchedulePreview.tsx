@@ -478,8 +478,11 @@ export function SchedulePreview({
                               </p>
                             </div>
                             <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-[#1E2E4A] flex items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400">
-                              <span className="truncate">{instName}</span>
-                              <span className="font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#111A2E] text-slate-700 dark:text-slate-300 shrink-0">
+                              <span className="min-w-0 truncate">{instName}</span>
+                              <span
+                                title={roomName}
+                                className="max-w-[55%] truncate font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#111A2E] text-slate-700 dark:text-slate-300 shrink-0"
+                              >
                                 {roomName}
                               </span>
                             </div>

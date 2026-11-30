@@ -193,12 +193,19 @@ const CanvasAssignmentCard = React.memo(function CanvasAssignmentCard({
       </div>
 
       <div className="mt-2 pt-2 border-t border-slate-100 dark:border-[#1E2E4A] flex items-center justify-between gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
-        <span className="truncate">
+        <span className="min-w-0 truncate">
           {viewPerspective === "instructor"
             ? assignment.cohortName
             : assignment.instructorName}
         </span>
-        <span className="font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
+        <span
+          title={
+            viewPerspective === "room"
+              ? assignment.cohortName
+              : assignment.roomName
+          }
+          className="max-w-[55%] truncate font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0"
+        >
           {viewPerspective === "room"
             ? assignment.cohortName
             : assignment.roomName}
@@ -490,9 +497,11 @@ export function TimetableCanvas() {
     if (!selectedSubjectId) return rooms;
     const sub = subjects.find((s) => s.id === selectedSubjectId);
     if (!sub) return rooms;
-    const filtered = rooms.filter((r) =>
-      sub.isLab ? r.type === "Laboratory" : r.type === "Classroom",
-    );
+    const filtered = sub.modalityId
+      ? rooms.filter((r) => r.modalityId === sub.modalityId)
+      : rooms.filter((r) =>
+          sub.isLab ? r.type === "Laboratory" : r.type === "Classroom",
+        );
     return filtered.length > 0 ? filtered : rooms;
   }, [rooms, subjects, selectedSubjectId]);
 
@@ -1474,8 +1483,8 @@ export function TimetableCanvas() {
                 >
                   {curriculumSubjects.map((sub) => (
                     <option key={sub.id} value={sub.id}>
-                      {sub.code} – {sub.name} ({sub.units} Units{" "}
-                      {sub.isLab ? "• Lab" : "• Lecture"})
+                      {sub.code} – {sub.name} ({sub.units} Units •{" "}
+                      {sub.modalityLabel || (sub.isLab ? "Lab" : "Lecture")})
                     </option>
                   ))}
                 </select>
@@ -1521,7 +1530,7 @@ export function TimetableCanvas() {
                 >
                   {matchedRooms.map((room) => (
                     <option key={room.id} value={room.id}>
-                      {room.name} ({room.type})
+                      {room.name} ({room.modalityLabel || room.type})
                     </option>
                   ))}
                 </select>

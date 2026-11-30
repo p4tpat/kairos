@@ -9,7 +9,6 @@ import {
   DialogContent,
   Input,
   Label,
-  Switch,
 } from "../components/ui";
 import {
   PageHeader,
@@ -35,6 +34,7 @@ export function Subjects() {
     activeTerm,
     sections,
     subjects,
+    modalities,
     students,
     studentAdjustments,
     addSubject,
@@ -66,6 +66,7 @@ export function Subjects() {
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
+  const [modalityFilter, setModalityFilter] = useState<string>("All");
 
   // Subject Modal
   const [isSubjectDialogOpen, setIsSubjectDialogOpen] = useState(false);
@@ -77,6 +78,8 @@ export function Subjects() {
     code: "",
     name: "",
     isLab: false,
+    modalityId: "",
+    modalityLabel: "Lecture",
     units: 3,
     category: "General Education" as
       | "General Education"
@@ -92,12 +95,17 @@ export function Subjects() {
   const [subjectToView, setSubjectToView] = useState<Subject | null>(null);
 
   const openAddSubject = () => {
+    const defaultMod =
+      modalities.find((m) => m.name.toLowerCase() === "lecture") ||
+      modalities[0];
     setSubjectModalMode("add");
     setSubjectForm({
       id: "",
       code: "",
       name: "",
       isLab: false,
+      modalityId: defaultMod?.id || "",
+      modalityLabel: defaultMod?.name || "Lecture",
       units: 3,
       category: "General Education",
     });
@@ -107,7 +115,17 @@ export function Subjects() {
   const openEditSubject = (subject: Subject, e: React.MouseEvent) => {
     e.stopPropagation();
     setSubjectModalMode("edit");
-    setSubjectForm(subject);
+    setSubjectForm({
+      id: subject.id,
+      code: subject.code,
+      name: subject.name,
+      isLab: subject.isLab,
+      modalityId: subject.modalityId || "",
+      modalityLabel:
+        subject.modalityLabel || (subject.isLab ? "Laboratory" : "Lecture"),
+      units: subject.units,
+      category: subject.category,
+    });
     setIsSubjectDialogOpen(true);
   };
 
@@ -126,6 +144,15 @@ export function Subjects() {
     e.preventDefault();
     if (subjectForm.name && subjectForm.code) {
       const targetSection = activeSection || sections[0];
+      const mod = modalities.find((m) => m.id === subjectForm.modalityId);
+      const nextModLabel =
+        mod?.name ||
+        subjectForm.modalityLabel ||
+        (subjectForm.isLab ? "Laboratory" : "Lecture");
+      const nextLower = nextModLabel.toLowerCase();
+      const nextIsLab =
+        nextLower.includes("lab") || nextLower.includes("studio");
+
       if (subjectModalMode === "add") {
         addSubject({
           name: subjectForm.name,
@@ -134,7 +161,11 @@ export function Subjects() {
           ...(isPerTermMode && targetSection
             ? { cohortIds: [targetSection.id] }
             : {}),
-          isLab: subjectForm.isLab,
+          isLab: nextIsLab,
+          ...(subjectForm.modalityId
+            ? { modalityId: subjectForm.modalityId }
+            : {}),
+          modalityLabel: nextModLabel,
           units: Number(subjectForm.units),
           category: subjectForm.category,
         });
@@ -142,7 +173,11 @@ export function Subjects() {
         updateSubject(subjectForm.id, {
           name: subjectForm.name,
           code: subjectForm.code,
-          isLab: subjectForm.isLab,
+          isLab: nextIsLab,
+          ...(subjectForm.modalityId
+            ? { modalityId: subjectForm.modalityId }
+            : {}),
+          modalityLabel: nextModLabel,
           units: Number(subjectForm.units),
           category: subjectForm.category,
         });
@@ -198,6 +233,13 @@ export function Subjects() {
     if (categoryFilter !== "All") {
       list = list.filter((s) => s.category === categoryFilter);
     }
+    if (modalityFilter !== "All") {
+      list = list.filter(
+        (s) =>
+          (s.modalityId && s.modalityId === modalityFilter) ||
+          s.modalityLabel === modalityFilter,
+      );
+    }
     return list;
   }, [
     subjects,
@@ -205,6 +247,7 @@ export function Subjects() {
     activeSection,
     deferredSearchQuery,
     categoryFilter,
+    modalityFilter,
   ]);
 
   const unenrolledSubjectsForCohort = useMemo(
@@ -412,26 +455,27 @@ export function Subjects() {
                     {displaySubjects.map((subject, index) => (
                       <div
                         key={subject.id}
-                        className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
+                        className="kairos-offscreen-row flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
                         onClick={() => openViewSubject(subject)}
                       >
-                        <div className="flex items-center gap-4">
-                          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs">
+                        <div className="flex items-center gap-4 min-w-0">
+                          <div className="flex items-center justify-center w-8 h-8 shrink-0 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs">
                             {index + 1}
                           </div>
-                          <div>
-                            <div className="flex items-center gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
                                 {subject.code}
                               </span>
                               <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300">
                                 {subject.category}
                               </span>
-                              {subject.isLab && (
-                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30">
-                                  Laboratory
-                                </span>
-                              )}
+                              {subject.modalityLabel &&
+                                subject.modalityLabel.toLowerCase() !== "lecture" && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30">
+                                    {subject.modalityLabel}
+                                  </span>
+                                )}
                             </div>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                               {subject.name} • {subject.units} Units
@@ -641,8 +685,8 @@ export function Subjects() {
                   programs and terms.
                 </p>
               </div>
-              {/* Search and Category Filter */}
-              <div className="flex items-center gap-3 w-full sm:w-auto">
+              {/* Search, Modality & Category Filter */}
+              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                 <div className="relative flex-1 sm:w-64">
                   <Search
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
@@ -655,6 +699,19 @@ export function Subjects() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
+                <select
+                  aria-label="Filter catalog by modality"
+                  className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                  value={modalityFilter}
+                  onChange={(e) => setModalityFilter(e.target.value)}
+                >
+                  <option value="All">All Modalities</option>
+                  {modalities.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
                 <select
                   className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
                   value={categoryFilter}
@@ -688,23 +745,24 @@ export function Subjects() {
               {displaySubjects.map((subject) => (
                 <div
                   key={subject.id}
-                  className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
+                  className="kairos-offscreen-row flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
                   onClick={() => openViewSubject(subject)}
                 >
-                  <div className="flex items-center gap-4">
-                    <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="flex items-center justify-center min-w-[5.75rem] h-9 px-2.5 shrink-0 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs tracking-wide font-mono">
                       {subject.code}
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">
                           {subject.name}
                         </span>
-                        {subject.isLab && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30">
-                            Laboratory
-                          </span>
-                        )}
+                        {subject.modalityLabel &&
+                          subject.modalityLabel.toLowerCase() !== "lecture" && (
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0">
+                              {subject.modalityLabel}
+                            </span>
+                          )}
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {subject.units} Unit Credits • {subject.category}
@@ -828,21 +886,38 @@ export function Subjects() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]">
-              <div>
-                <Label className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  Laboratory Requirement
-                </Label>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Requires specialized laboratory room capability.
-                </p>
-              </div>
-              <Switch
-                checked={subjectForm.isLab}
-                onCheckedChange={(checked) =>
-                  setSubjectForm({ ...subjectForm, isLab: checked })
-                }
-              />
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Required Room Modality
+              </Label>
+              <select
+                className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                value={subjectForm.modalityId}
+                onChange={(e) => {
+                  const mod = modalities.find((m) => m.id === e.target.value);
+                  const modName = mod?.name || "Lecture";
+                  const lower = modName.toLowerCase();
+                  setSubjectForm({
+                    ...subjectForm,
+                    modalityId: e.target.value,
+                    modalityLabel: modName,
+                    isLab: lower.includes("lab") || lower.includes("studio"),
+                  });
+                }}
+              >
+                {modalities.length > 0 ? (
+                  modalities.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="">Lecture</option>
+                    <option value="Laboratory">Laboratory</option>
+                  </>
+                )}
+              </select>
             </div>
 
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
@@ -923,7 +998,8 @@ export function Subjects() {
                     Modality Type
                   </span>
                   <span className="font-medium text-slate-900 dark:text-slate-100">
-                    {subjectToView.isLab ? "Laboratory" : "Lecture"}
+                    {subjectToView.modalityLabel ||
+                      (subjectToView.isLab ? "Laboratory" : "Lecture")}
                   </span>
                 </div>
               </div>

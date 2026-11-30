@@ -171,3 +171,16 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+
+
+class TestAccountItem(BaseModel):
+    id: str
+    name: str
+    email: str
+    cohort: Optional[str] = None
+
+
+class TestAccountsResponse(BaseModel):
+    enabled: bool = True
+    instructors: List[TestAccountItem] = Field(default_factory=list)
+    students: List[TestAccountItem] = Field(default_factory=list)

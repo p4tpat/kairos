@@ -38,6 +38,7 @@ export type Subject = {
   isLab: boolean;
   units: number;
   modalityId?: string | undefined;
+  modalityLabel?: string | undefined;
   category: "General Education" | "Specialized Education";
   cohortIds?: string[] | undefined;
 };
@@ -87,8 +88,9 @@ export type Instructor = {
 export type Room = {
   id: string;
   name: string;
-  type: "Classroom" | "Laboratory";
+  type: string;
   modalityId?: string | undefined;
+  modalityLabel?: string | undefined;
   availability: Record<string, boolean>;
 };
 
@@ -197,13 +199,74 @@ function parsePreferenceRecord(
   };
 }
 
-function resolveModalityId(modalities: Modality[], isLab: boolean): string {
+const GEC_SUBJECT_CODES = new Set([
+  "ARTAPPRE",
+  "ARTAPRE",
+  "ART101",
+  "COMM101",
+  "CONWORLD",
+  "ECON101",
+  "ENG102",
+  "ETH101",
+  "FILIPIN3",
+  "FILIPSYC",
+  "FILIPWKL",
+  "HIST110",
+  "LITERSOC",
+  "MATH201",
+  "MATH202",
+  "MICROECO",
+  "NSTP002",
+  "NSTP0002",
+  "NSTPT001",
+  "NSTP101",
+  "NSTP102",
+  "PATHFIT3",
+  "PATHFIT4",
+  "PE101",
+  "PE102",
+  "PHIL101",
+  "PHYEDU03",
+  "POLS101",
+  "PSYC101",
+  "PURPCOMM",
+  "READHIST",
+  "SEM101",
+  "SOC101",
+  "SOCRESGO",
+  "UNDESELF",
+]);
+
+function isGeneralEducationSubject(code: string): boolean {
+  const upper = code.trim().toUpperCase();
+  if (GEC_SUBJECT_CODES.has(upper)) return true;
+  return (
+    upper.startsWith("NSTP") ||
+    upper.startsWith("PATHFIT") ||
+    upper.startsWith("PHYEDU") ||
+    upper.startsWith("FILIP")
+  );
+}
+
+function resolveModalityId(
+  modalities: Modality[],
+  isLab: boolean,
+  preferredLabel?: string,
+): string {
   if (modalities.length === 0) return "";
+  if (preferredLabel) {
+    const normalized = preferredLabel.trim().toLowerCase();
+    const targetName = normalized === "classroom" ? "lecture" : normalized;
+    const exactMatch = modalities.find(
+      (m) => m.name.toLowerCase() === targetName,
+    );
+    if (exactMatch) return exactMatch.id;
+  }
   const match = modalities.find((m) => {
     const lower = m.name.toLowerCase();
     return isLab
-      ? lower.includes("lab") || lower.includes("comp")
-      : lower.includes("lect") || lower.includes("class") || !lower.includes("lab");
+      ? lower.includes("lab") || lower.includes("comp") || lower.includes("studio")
+      : lower.includes("lect") || lower.includes("class");
   });
   return match?.id || modalities[0]?.id || "";
 }
@@ -512,6 +575,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const fetchedTimetables = termBundle.timetables || [];
 
       const timeslotById = new Map(loadedTimeslots.map((t) => [t.id, t]));
+      const modalityDisplayMap = new Map(
+        loadedModalities.map((m) => [m.id, m.name]),
+      );
       const modalityLabelMap = new Map(
         loadedModalities.map((m) => [m.id, m.name.toLowerCase()]),
       );
@@ -568,14 +634,20 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       setRooms(
         rawRooms.map((r) => {
+          const rawModLabel = modalityDisplayMap.get(r.modalityId) || "";
           const modLabel = modalityLabelMap.get(r.modalityId) || "";
           const isLab =
             modLabel.includes("lab") || r.code.toLowerCase().includes("lab");
+          const displayType =
+            modLabel === "lecture"
+              ? "Classroom"
+              : rawModLabel || (isLab ? "Laboratory" : "Classroom");
           return {
             id: r.id,
             name: r.code,
-            type: isLab ? "Laboratory" : "Classroom",
+            type: displayType,
             modalityId: r.modalityId,
+            modalityLabel: rawModLabel || displayType,
             availability: roomAvailByRoom.get(r.id) || {},
           };
         }),
@@ -583,9 +655,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       setSubjects(
         rawSubjects.map((s) => {
+          const rawModLabel = modalityDisplayMap.get(s.modalityId) || "";
           const modLabel = modalityLabelMap.get(s.modalityId) || "";
           const isLab =
             modLabel.includes("lab") ||
+            modLabel.includes("studio") ||
             s.code.toLowerCase().includes("lab") ||
             s.code.endsWith("L");
           const mappedCohorts = subjectCohortMap.get(s.id) || [];
@@ -597,7 +671,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             isLab,
             units: s.units,
             modalityId: s.modalityId,
-            category: isLab ? "Specialized Education" : "General Education",
+            modalityLabel: rawModLabel || (isLab ? "Laboratory" : "Lecture"),
+            category: isGeneralEducationSubject(s.code)
+              ? "General Education"
+              : "Specialized Education",
             cohortIds: mappedCohorts,
           };
         }),
@@ -907,13 +984,18 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   const addSubject = async (subject: Omit<Subject, "id">) => {
     try {
       const modId =
-        subject.modalityId || resolveModalityId(modalities, subject.isLab);
+        subject.modalityId ||
+        resolveModalityId(modalities, subject.isLab, subject.modalityLabel);
       const created = await api.createSubject(
         subject.code,
         subject.name,
         subject.units,
         modId,
       );
+      const modLabel =
+        modalities.find((m) => m.id === created.modalityId)?.name ||
+        subject.modalityLabel ||
+        (subject.isLab ? "Laboratory" : "Lecture");
 
       const cohortIds =
         subject.cohortIds && subject.cohortIds.length > 0
@@ -936,6 +1018,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           ...subject,
           id: created.id,
           modalityId: created.modalityId,
+          modalityLabel: modLabel,
           cohortIds,
         },
       ]);
@@ -954,9 +1037,12 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const modId =
         updates.modalityId !== undefined
           ? updates.modalityId
-          : updates.isLab !== undefined
-            ? resolveModalityId(modalities, isLab)
+          : updates.modalityLabel !== undefined || updates.isLab !== undefined
+            ? resolveModalityId(modalities, isLab, updates.modalityLabel)
             : undefined;
+      const nextModLabel = modId
+        ? modalities.find((m) => m.id === modId)?.name || updates.modalityLabel
+        : updates.modalityLabel;
 
       await api.updateSubject({
         id,
@@ -973,6 +1059,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
                 ...s,
                 ...updates,
                 ...(modId ? { modalityId: modId } : {}),
+                ...(nextModLabel ? { modalityLabel: nextModLabel } : {}),
               }
             : s,
         ),
@@ -1134,14 +1221,26 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     try {
       const modId =
         room.modalityId ||
-        resolveModalityId(modalities, room.type === "Laboratory");
+        resolveModalityId(
+          modalities,
+          room.type === "Laboratory",
+          room.modalityLabel || room.type,
+        );
       const created = await api.createRoom(room.name, modId);
+      const modLabel =
+        modalities.find((m) => m.id === created.modalityId)?.name ||
+        room.modalityLabel ||
+        room.type;
+      const displayType =
+        modLabel.toLowerCase() === "lecture" ? "Classroom" : modLabel;
       setRooms((prev) => [
         ...prev,
         {
           ...room,
           id: created.id,
+          type: displayType,
           modalityId: created.modalityId,
+          modalityLabel: modLabel,
           availability: room.availability || {},
         },
       ]);
@@ -1157,14 +1256,32 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       const modId =
         updates.modalityId !== undefined
           ? updates.modalityId
-          : updates.type !== undefined
-            ? resolveModalityId(modalities, updates.type === "Laboratory")
+          : updates.modalityLabel !== undefined || updates.type !== undefined
+            ? resolveModalityId(
+                modalities,
+                updates.type === "Laboratory",
+                updates.modalityLabel || updates.type,
+              )
             : undefined;
+      const nextModLabel = modId
+        ? modalities.find((m) => m.id === modId)?.name || updates.modalityLabel
+        : updates.modalityLabel;
+      const nextDisplayType = nextModLabel
+        ? nextModLabel.toLowerCase() === "lecture"
+          ? "Classroom"
+          : nextModLabel
+        : updates.type;
       await api.updateRoom(id, updates.name, modId);
       setRooms((prev) =>
         prev.map((r) =>
           r.id === id
-            ? { ...r, ...updates, ...(modId ? { modalityId: modId } : {}) }
+            ? {
+                ...r,
+                ...updates,
+                ...(modId ? { modalityId: modId } : {}),
+                ...(nextModLabel ? { modalityLabel: nextModLabel } : {}),
+                ...(nextDisplayType ? { type: nextDisplayType } : {}),
+              }
             : r,
         ),
       );
