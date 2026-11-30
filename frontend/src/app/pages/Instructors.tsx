@@ -1,4 +1,4 @@
-import React, { useState, Fragment } from "react";
+import React, { useState, useMemo, useDeferredValue, Fragment } from "react";
 import {
   Card,
   CardContent,
@@ -11,6 +11,11 @@ import {
   Input,
   Label,
 } from "../components/ui";
+import {
+  PageHeader,
+  EmptyState,
+  DismissibleTip,
+} from "../components/PagePatterns";
 import { useAppContext, Instructor } from "../context/AppContext";
 import {
   Plus,
@@ -95,10 +100,12 @@ export function InstructorsList() {
 
   // Search and Filter State
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [filterType, setFilterType] = useState<string>("All");
 
   // Subject assignment dialog search & filter state
   const [subjectSearch, setSubjectSearch] = useState("");
+  const deferredSubjectSearch = useDeferredValue(subjectSearch);
   const [subjectFilter, setSubjectFilter] = useState("All");
 
   // Instructor Form Dialog State
@@ -218,83 +225,108 @@ export function InstructorsList() {
     }
   };
 
-  let filteredInstructors = instructors;
-  if (searchQuery) {
-    const q = searchQuery.toLowerCase();
-    filteredInstructors = filteredInstructors.filter(
-      (f) =>
-        f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q),
-    );
-  }
-  if (filterType !== "All") {
-    if (filterType === "Full-time" || filterType === "Part-time") {
-      filteredInstructors = filteredInstructors.filter(
-        (f) => f.type === filterType,
-      );
-    } else {
-      filteredInstructors = filteredInstructors.filter(
-        (f) => f.category === filterType,
+  const blockedCountByInstructor = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const fac of instructors) {
+      counts.set(
+        fac.id,
+        Object.values(fac.availability || {}).filter(Boolean).length,
       );
     }
-  }
+    return counts;
+  }, [instructors]);
 
-  const activeInstructor =
-    filteredInstructors.find((f) => f.id === selectedInstructorId) ||
-    filteredInstructors[0] ||
-    null;
+  const filteredInstructors = useMemo(() => {
+    const q = deferredSearchQuery.trim().toLowerCase();
+    return instructors.filter((f) => {
+      if (
+        q &&
+        !f.name.toLowerCase().includes(q) &&
+        !f.email.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      if (filterType !== "All") {
+        if (filterType === "Full-time" || filterType === "Part-time") {
+          return f.type === filterType;
+        }
+        return f.category === filterType;
+      }
+      return true;
+    });
+  }, [instructors, deferredSearchQuery, filterType]);
 
-  const instructorSubjects = activeInstructor
-    ? subjects.filter((s) => activeInstructor.subjectIds.includes(s.id))
-    : [];
+  const activeInstructor = useMemo(
+    () =>
+      filteredInstructors.find((f) => f.id === selectedInstructorId) ||
+      filteredInstructors[0] ||
+      null,
+    [filteredInstructors, selectedInstructorId],
+  );
 
-  let unassignedSubjects = activeInstructor
-    ? subjects.filter((s) => !activeInstructor.subjectIds.includes(s.id))
-    : [];
-
-  if (subjectSearch) {
-    const q = subjectSearch.toLowerCase();
-    unassignedSubjects = unassignedSubjects.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q),
-    );
-  }
-  if (subjectFilter !== "All") {
-    unassignedSubjects = unassignedSubjects.filter(
-      (s) => s.category === subjectFilter,
-    );
-  }
+  const { instructorSubjects, unassignedSubjects } = useMemo(() => {
+    if (!activeInstructor) {
+      return { instructorSubjects: [], unassignedSubjects: [] };
+    }
+    const assignedSet = new Set(activeInstructor.subjectIds);
+    const assigned: typeof subjects = [];
+    const unassigned: typeof subjects = [];
+    const sq = deferredSubjectSearch.trim().toLowerCase();
+    for (const s of subjects) {
+      if (assignedSet.has(s.id)) {
+        assigned.push(s);
+      } else {
+        if (
+          sq &&
+          !s.name.toLowerCase().includes(sq) &&
+          !s.code.toLowerCase().includes(sq)
+        ) {
+          continue;
+        }
+        if (subjectFilter !== "All" && s.category !== subjectFilter) {
+          continue;
+        }
+        unassigned.push(s);
+      }
+    }
+    return { instructorSubjects: assigned, unassignedSubjects: unassigned };
+  }, [activeInstructor, subjects, deferredSubjectSearch, subjectFilter]);
 
   return (
     <div className="space-y-6 h-full flex flex-col">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-[#1E2E4A]">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              {isPerTermMode
-                ? "Instructor Availability & Schedule Preferences"
-                : "Instructors & Faculty Roster"}
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200 dark:border-blue-800/40">
-              {isPerTermMode
-                ? `Stage 2: ${termName}`
-                : "Stage 1: Institutional Master Data"}
-            </span>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            {isPerTermMode
-              ? `Manage faculty unavailabilities and schedule preferences for active term ${termName}.`
-              : "Institutional Level: Master faculty roster, employment types, and qualified teaching subject matrix."}
-          </p>
-        </div>
-        {!isPerTermMode && (
-          <Button
-            onClick={openAddInstructor}
-            className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-sm gap-2"
-          >
-            <Plus size={16} /> Add Instructor
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title={
+          isPerTermMode
+            ? "Instructor Availability & Blocked Slots"
+            : "Instructors & Faculty Roster"
+        }
+        stageLabel={
+          isPerTermMode
+            ? `Stage 2: ${termName}`
+            : "Stage 1: Institutional Master Data"
+        }
+        description={
+          isPerTermMode
+            ? `Configure faculty unavailability windows for active term ${termName}.`
+            : "Master faculty roster, employment types, max units, and qualified subject assignments."
+        }
+        actions={
+          !isPerTermMode ? (
+            <Button
+              onClick={openAddInstructor}
+              className="text-sm gap-2 shadow-sm"
+            >
+              <Plus size={16} /> Add Instructor
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {isPerTermMode && (
+        <DismissibleTip storageKey="stage2_instructor_avail">
+          Click timeslots in the availability grid to mark faculty conflicts or teaching blackouts for <strong>{termName}</strong>.
+        </DismissibleTip>
+      )}
 
       <div className="flex flex-col md:flex-row gap-4 items-center">
         <div className="relative flex-1 w-full">
@@ -303,15 +335,15 @@ export function InstructorsList() {
             size={16}
           />
           <Input
-            placeholder="Search instructors..."
-            className="pl-9 bg-white dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm text-slate-900 dark:text-slate-100 w-full max-w-sm"
+            placeholder="Search instructors by name or email..."
+            className="pl-9 w-full max-w-sm"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
 
         <div className="flex items-center gap-3 self-end md:self-auto w-full md:w-auto">
-          <Filter className="text-slate-400" size={16} />
+          <Filter className="text-slate-400 shrink-0" size={16} />
           <select
             className="h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
             value={filterType}
@@ -326,30 +358,31 @@ export function InstructorsList() {
         </div>
       </div>
 
-      <div className="flex flex-col md:flex-row gap-6 flex-1 min-h-0">
+      <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
         {/* Instructors List */}
-        <div className="w-full md:w-1/3 flex flex-col overflow-y-auto pr-2 gap-3 space-y-1">
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
-            Instructor Roster
+        <div className="w-full lg:w-1/3 min-w-0 flex flex-col overflow-y-auto kairos-scroll pr-1 gap-2.5 max-h-[540px] lg:max-h-none">
+          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1">
+            Instructor Roster ({filteredInstructors.length})
           </div>
           {filteredInstructors.map((fac) => {
             const isSelected = activeInstructor?.id === fac.id;
+            const blockedCount = blockedCountByInstructor.get(fac.id) ?? 0;
             return (
               <div
                 key={fac.id}
-                className={`p-4 rounded-xl border cursor-pointer transition-all ${
+                className={`p-4 rounded-xl border cursor-pointer transition-colors ${
                   isSelected
-                    ? "border-2 border-[#155DFC] bg-blue-50/60 dark:bg-[#0B1220] shadow-md"
+                    ? "border-2 border-[#155DFC] bg-blue-50/70 dark:bg-[#0B1220] shadow-sm"
                     : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
                 }`}
                 onClick={() => setSelectedInstructorId(fac.id)}
               >
-                <div className="flex justify-between items-center">
-                  <div>
-                    <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                <div className="flex justify-between items-center gap-2">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">
                       {fac.name}
                     </h3>
-                    <div className="flex gap-2 flex-wrap mt-1.5">
+                    <div className="flex gap-1.5 flex-wrap mt-1.5">
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           fac.type === "Full-time"
@@ -360,17 +393,21 @@ export function InstructorsList() {
                         {fac.type}
                       </span>
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                        {fac.category}
+                        {isPerTermMode
+                          ? `${blockedCount} blocked`
+                          : `${fac.subjectIds.length} subj`}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
                     <DropdownMenu.Root>
                       <DropdownMenu.Trigger asChild>
                         <button
+                          type="button"
                           onClick={(e) => e.stopPropagation()}
-                          className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#1E2E4A] focus:outline-none transition-colors"
+                          aria-label={`Actions for ${fac.name}`}
+                          className="cursor-pointer p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#1E2E4A] focus:outline-none transition-colors"
                         >
                           <MoreVertical size={16} />
                         </button>
@@ -412,14 +449,16 @@ export function InstructorsList() {
             );
           })}
           {filteredInstructors.length === 0 && (
-            <div className="text-center py-8 text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#1E2E4A] rounded-xl bg-white dark:bg-[#111A2E]">
-              No instructors found.
-            </div>
+            <EmptyState
+              icon={<Users size={20} />}
+              title="No Matching Instructors"
+              description="Try clearing your search or filter criteria, or add a new faculty member."
+            />
           )}
         </div>
 
         {/* Instructor Details & Subject Assignments / Availability */}
-        <div className="w-full md:w-2/3 flex flex-col gap-6">
+        <div className="w-full lg:w-2/3 min-w-0 flex flex-col gap-6">
           {activeInstructor ? (
             <>
               {!isPerTermMode ? (
@@ -622,14 +661,15 @@ export function InstructorsList() {
                               const isBlocked =
                                 (activeInstructor.availability || {})[slotKey];
                               return (
-                                <div
+                                <button
+                                  type="button"
                                   key={slotKey}
                                   onClick={() =>
                                     handleToggleInstructorSlot(day, slot.id)
                                   }
-                                  className={`h-10 rounded-xl border cursor-pointer transition-all flex items-center justify-center gap-1 text-[11px] font-medium ${
+                                  className={`h-10 rounded-xl border cursor-pointer transition-colors flex items-center justify-center gap-1 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DFC] ${
                                     isBlocked
-                                      ? "bg-rose-500/15 dark:bg-rose-950/70 border-rose-500/50 text-rose-700 dark:text-rose-400 font-bold shadow-sm"
+                                      ? "bg-rose-500/15 dark:bg-rose-950/70 border-rose-500/50 text-rose-700 dark:text-rose-400 font-bold shadow-xs"
                                       : "bg-emerald-500/10 dark:bg-emerald-950/30 border-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20"
                                   }`}
                                 >
@@ -643,7 +683,7 @@ export function InstructorsList() {
                                       <span>Available</span>
                                     </>
                                   )}
-                                </div>
+                                </button>
                               );
                             })}
                           </Fragment>

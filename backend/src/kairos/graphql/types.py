@@ -1,7 +1,30 @@
-import strawberry
+from collections import defaultdict
 from datetime import date, datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 import uuid
+import strawberry
+
+
+def _is_query_operation(info: strawberry.Info) -> bool:
+    op = getattr(getattr(info, "operation", None), "operation", None)
+    return getattr(op, "value", None) == "query"
+
+
+def _get_cached_modality_map(info: strawberry.Info) -> Optional[Dict[str, "ModalityType"]]:
+    if not _is_query_operation(info):
+        return None
+    cached = getattr(info.context, "_cached_modality_map", None)
+    if cached is not None:
+        return cached
+    from kairos.models import Modality
+
+    rows = info.context.db.query(Modality).all()
+    mapping = {str(m.id): ModalityType(id=str(m.id), label=m.label) for m in rows}
+    try:
+        setattr(info.context, "_cached_modality_map", mapping)
+    except Exception:
+        pass
+    return mapping
 
 
 @strawberry.type
@@ -27,6 +50,12 @@ class RoomType:
 
     @strawberry.field
     def modality(self, info: strawberry.Info) -> ModalityType:
+        modality_map = _get_cached_modality_map(info)
+        if modality_map is not None:
+            found = modality_map.get(str(self.modality_id))
+            if found is not None:
+                return found
+
         from kairos.models import Modality
 
         db = info.context.db
@@ -45,6 +74,12 @@ class SubjectType:
 
     @strawberry.field
     def modality(self, info: strawberry.Info) -> ModalityType:
+        modality_map = _get_cached_modality_map(info)
+        if modality_map is not None:
+            found = modality_map.get(str(self.modality_id))
+            if found is not None:
+                return found
+
         from kairos.models import Modality
 
         db = info.context.db
@@ -70,6 +105,19 @@ class InstructorType:
 
         db = info.context.db
         try:
+            if _is_query_operation(info):
+                cached = getattr(info.context, "_cached_instructor_subjects", None)
+                if cached is None:
+                    grouped: Dict[str, List[strawberry.ID]] = defaultdict(list)
+                    for row in db.query(InstructorSubjectAssignment).all():
+                        grouped[str(row.instructor_id)].append(str(row.subject_id))
+                    cached = dict(grouped)
+                    try:
+                        setattr(info.context, "_cached_instructor_subjects", cached)
+                    except Exception:
+                        pass
+                return cached.get(str(self.id), [])
+
             inst_uuid = uuid.UUID(str(self.id))
             rows = (
                 db.query(InstructorSubjectAssignment)
@@ -163,6 +211,11 @@ class TimetableType:
     @strawberry.field
     def assignments(self, info: strawberry.Info) -> List["TimetableAssignmentType"]:
         from kairos.models import TimetableAssignment
+
+        if _is_query_operation(info):
+            cached = getattr(info.context, "_cached_timetable_assignments", None)
+            if isinstance(cached, dict) and str(self.id) in cached:
+                return cached[str(self.id)]
 
         db = info.context.db
         tt_uuid = uuid.UUID(str(self.id))

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import {
   Card,
   CardContent,
@@ -10,6 +10,7 @@ import {
   Input,
   Label,
 } from "../components/ui";
+import { PageHeader, EmptyState } from "../components/PagePatterns";
 import { useAppContext, Section, Student } from "../context/AppContext";
 import {
   Plus,
@@ -52,6 +53,7 @@ export function Sections() {
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [yearLevelFilter, setYearLevelFilter] = useState("All");
   const [courseFilter, setCourseFilter] = useState("All");
 
@@ -208,56 +210,53 @@ export function Sections() {
     }
   };
 
-  let filteredSections = sections;
-  if (searchQuery) {
-    const q = searchQuery.toLowerCase();
-    filteredSections = filteredSections.filter((s) =>
-      s.name.toLowerCase().includes(q),
-    );
-  }
-  if (yearLevelFilter !== "All") {
-    filteredSections = filteredSections.filter(
-      (s) => s.yearLevel === yearLevelFilter,
-    );
-  }
-  if (courseFilter !== "All") {
-    filteredSections = filteredSections.filter(
-      (s) => s.course === courseFilter,
-    );
-  }
+  const memberCountBySection = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of students) {
+      counts.set(s.sectionId, (counts.get(s.sectionId) ?? 0) + 1);
+    }
+    return counts;
+  }, [students]);
 
-  const activeSection =
-    filteredSections.find((s) => s.id === selectedSectionId) ||
-    filteredSections[0] ||
-    null;
-  const sectionStudents = activeSection
-    ? students.filter((s) => s.sectionId === activeSection.id)
-    : [];
+  const filteredSections = useMemo(() => {
+    const q = deferredSearchQuery.trim().toLowerCase();
+    return sections.filter((s) => {
+      if (q && !s.name.toLowerCase().includes(q)) return false;
+      if (yearLevelFilter !== "All" && s.yearLevel !== yearLevelFilter)
+        return false;
+      if (courseFilter !== "All" && s.course !== courseFilter) return false;
+      return true;
+    });
+  }, [sections, deferredSearchQuery, yearLevelFilter, courseFilter]);
+
+  const activeSection = useMemo(
+    () =>
+      filteredSections.find((s) => s.id === selectedSectionId) ||
+      filteredSections[0] ||
+      null,
+    [filteredSections, selectedSectionId],
+  );
+
+  const sectionStudents = useMemo(
+    () =>
+      activeSection
+        ? students.filter((s) => s.sectionId === activeSection.id)
+        : [],
+    [students, activeSection],
+  );
 
   return (
     <div className="space-y-6 h-full flex flex-col">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-[#1E2E4A]">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Cohorts &amp; Student Roster
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200 dark:border-blue-800/40">
-              Stage 2: {termName}
-            </span>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Review cohort sections and enrolled student rosters for active term{" "}
-            {termName}.
-          </p>
-        </div>
-        <Button
-          onClick={openAddSection}
-          className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-sm gap-2"
-        >
-          <Plus size={16} /> Add Section
-        </Button>
-      </div>
+      <PageHeader
+        title="Cohorts & Student Roster"
+        stageLabel={`Stage 2: ${termName}`}
+        description={`Review cohort sections and enrolled student rosters for active term ${termName}.`}
+        actions={
+          <Button onClick={openAddSection} className="text-sm gap-2 shadow-sm">
+            <Plus size={16} /> Add Section
+          </Button>
+        }
+      />
 
       <div className="flex flex-col md:flex-row gap-4 items-center">
         <div className="relative flex-1 w-full">
@@ -267,14 +266,14 @@ export function Sections() {
           />
           <Input
             placeholder="Search sections..."
-            className="pl-9 bg-white dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm text-slate-900 dark:text-slate-100 w-full max-w-sm"
+            className="pl-9 w-full max-w-sm"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
 
-        <div className="flex items-center gap-3 self-end md:self-auto w-full md:w-auto">
-          <Filter className="text-slate-400" size={16} />
+        <div className="flex flex-wrap items-center gap-3 self-end md:self-auto w-full md:w-auto">
+          <Filter className="text-slate-400 shrink-0" size={16} />
           <select
             className="h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
             value={yearLevelFilter}
@@ -302,40 +301,48 @@ export function Sections() {
         </div>
       </div>
 
-      <div className="flex flex-col md:flex-row gap-6 flex-1 min-h-0">
+      <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
         {/* Sections List */}
-        <div className="w-full md:w-1/3 flex flex-col overflow-y-auto pr-2 gap-3 space-y-1">
-          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
-            Section Registry
+        <div className="w-full lg:w-1/3 min-w-0 flex flex-col overflow-y-auto kairos-scroll pr-1 gap-2.5 max-h-[540px] lg:max-h-none">
+          <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1">
+            Section Registry ({filteredSections.length})
           </div>
           {filteredSections.map((section) => {
             const isSelected = activeSection?.id === section.id;
+            const memberCount = memberCountBySection.get(section.id) ?? 0;
             return (
               <div
                 key={section.id}
-                className={`group p-4 rounded-xl border cursor-pointer transition-all relative ${
+                className={`group p-4 rounded-xl border cursor-pointer transition-colors relative ${
                   isSelected
-                    ? "border-2 border-[#155DFC] bg-blue-50/60 dark:bg-[#0B1220] shadow-md"
+                    ? "border-2 border-[#155DFC] bg-blue-50/70 dark:bg-[#0B1220] shadow-sm"
                     : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
                 }`}
                 onClick={() => setSelectedSectionId(section.id)}
               >
-                <div className="flex justify-between items-center">
-                  <div>
-                    <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                      {section.name}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {section.course} • {section.yearLevel}
+                <div className="flex justify-between items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">
+                        {section.name}
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#1E2E4A] shrink-0">
+                        {memberCount}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                      {section.course} · {section.yearLevel}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
                     <DropdownMenu.Root>
                       <DropdownMenu.Trigger asChild>
                         <button
+                          type="button"
                           onClick={(e) => e.stopPropagation()}
-                          className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#1E2E4A] focus:outline-none transition-colors"
+                          aria-label={`Actions for ${section.name}`}
+                          className="cursor-pointer p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-[#1E2E4A] focus:outline-none transition-colors"
                         >
                           <MoreVertical size={16} />
                         </button>
@@ -377,14 +384,16 @@ export function Sections() {
             );
           })}
           {filteredSections.length === 0 && (
-            <div className="text-center py-8 text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#1E2E4A] rounded-xl bg-white dark:bg-[#111A2E]">
-              No matching sections found.
-            </div>
+            <EmptyState
+              icon={<Users size={20} />}
+              title="No Matching Sections"
+              description="Clear search or filters above, or create a new cohort section for this term."
+            />
           )}
         </div>
 
         {/* Enrolled Students List */}
-        <div className="w-full md:w-2/3 flex flex-col">
+        <div className="w-full lg:w-2/3 min-w-0 flex flex-col">
           {activeSection ? (
             <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
               <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 dark:border-[#1E2E4A] p-6">
@@ -423,7 +432,7 @@ export function Sections() {
                       {sectionStudents.map((student) => (
                         <tr
                           key={student.id}
-                          className="hover:bg-slate-50 dark:hover:bg-[#0B1220]/50 transition-colors"
+                          className="kairos-offscreen-row hover:bg-slate-50 dark:hover:bg-[#0B1220]/50 transition-colors"
                         >
                           <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
                             {student.name}

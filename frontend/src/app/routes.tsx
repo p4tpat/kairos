@@ -1,16 +1,51 @@
+import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router";
-import { Layout } from "./components/Layout";
-import { DashboardWrapper } from "./pages/DashboardWrapper";
-import { Login } from "./pages/auth/Login";
-import { ForgotPassword } from "./pages/auth/ForgotPassword";
+import {
+  loadLayoutModule,
+  loadDashboardWrapperModule,
+  loadLoginModule,
+  loadForgotPasswordModule,
+} from "./routePrefetch";
+
+const Layout = lazy(() =>
+  loadLayoutModule().then((m) => ({ default: m.Layout })),
+);
+const DashboardWrapper = lazy(() =>
+  loadDashboardWrapperModule().then((m) => ({ default: m.DashboardWrapper })),
+);
+const Login = lazy(() =>
+  loadLoginModule().then((m) => ({ default: m.Login })),
+);
+const ForgotPassword = lazy(() =>
+  loadForgotPasswordModule().then((m) => ({ default: m.ForgotPassword })),
+);
+
+function RouteLoadingShell() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#090D16] text-xs font-medium text-slate-500 dark:text-slate-400">
+      Loading Kairos...
+    </div>
+  );
+}
 
 export const router = createBrowserRouter([
   {
     path: "/",
-    Component: Layout,
+    element: (
+      <Suspense fallback={<RouteLoadingShell />}>
+        <Layout />
+      </Suspense>
+    ),
     children: [
       { index: true, element: <Navigate to="/dashboard?tab=terms" replace /> },
-      { path: "dashboard", Component: DashboardWrapper },
+      {
+        path: "dashboard",
+        element: (
+          <Suspense fallback={<div className="min-h-[280px]" />}>
+            <DashboardWrapper />
+          </Suspense>
+        ),
+      },
     ],
   },
   {
@@ -19,7 +54,11 @@ export const router = createBrowserRouter([
   },
   {
     path: "/auth/login",
-    Component: Login,
+    element: (
+      <Suspense fallback={<RouteLoadingShell />}>
+        <Login />
+      </Suspense>
+    ),
   },
   {
     path: "/auth",
@@ -27,6 +66,10 @@ export const router = createBrowserRouter([
   },
   {
     path: "/auth/forgot-password",
-    Component: ForgotPassword,
+    element: (
+      <Suspense fallback={<RouteLoadingShell />}>
+        <ForgotPassword />
+      </Suspense>
+    ),
   },
 ]);

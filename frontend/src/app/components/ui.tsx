@@ -1,5 +1,5 @@
 import React, { forwardRef } from "react";
-import { cn } from "../components/Layout";
+import { cn } from "./ui/utils";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import * as RadixSlider from "@radix-ui/react-slider";
 import * as RadixSwitch from "@radix-ui/react-switch";
@@ -8,7 +8,13 @@ import { X } from "lucide-react";
 export const Button = forwardRef<
   HTMLButtonElement,
   React.ButtonHTMLAttributes<HTMLButtonElement> & {
-    variant?: "primary" | "secondary" | "outline" | "ghost" | "link";
+    variant?:
+      | "primary"
+      | "secondary"
+      | "outline"
+      | "ghost"
+      | "link"
+      | "destructive";
     size?: "sm" | "md" | "lg";
   }
 >(({ className, variant = "primary", size = "md", ...props }, ref) => {
@@ -16,18 +22,20 @@ export const Button = forwardRef<
     <button
       ref={ref}
       className={cn(
-        "inline-flex items-center justify-center rounded-lg font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DFC] disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex cursor-pointer items-center justify-center rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DFC] focus-visible:ring-offset-1 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
         {
           "bg-[#155DFC] text-white hover:bg-blue-600 shadow-sm":
             variant === "primary",
-          "bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-[#0B1220] dark:text-slate-100 dark:hover:bg-[#1E2E4A] border border-transparent dark:border-[#1E2E4A]":
+          "bg-slate-100 text-slate-900 hover:bg-slate-200 dark:bg-[#0B1220] dark:text-slate-100 dark:hover:bg-[#1E2E4A] border border-slate-200/80 dark:border-[#1E2E4A]":
             variant === "secondary",
-          "border border-slate-200 bg-white text-slate-800 hover:bg-slate-100 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 dark:hover:bg-[#1E2E4A]":
+          "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 dark:hover:bg-[#1E2E4A]":
             variant === "outline",
           "hover:bg-slate-100 text-slate-700 dark:text-slate-300 dark:hover:bg-[#0B1220]":
             variant === "ghost",
           "text-[#155DFC] dark:text-[#38BDF8] underline-offset-4 hover:underline":
             variant === "link",
+          "bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500 shadow-sm":
+            variant === "destructive",
           "h-8 px-3 text-xs": size === "sm",
           "h-10 px-4 py-2 text-sm": size === "md",
           "h-11 rounded-lg px-8 text-base": size === "lg",
@@ -104,30 +112,35 @@ export function DialogContent({
 }: {
   children: React.ReactNode;
   title: string;
-  description?: string;
-  className?: string;
+  description?: string | undefined;
+  className?: string | undefined;
 }) {
   return (
     <RadixDialog.Portal>
-      <RadixDialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+      <RadixDialog.Overlay className="fixed inset-0 z-50 bg-slate-950/70 will-change-[opacity] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-150" />
       <RadixDialog.Content
+        style={{ contain: "layout style paint" }}
         className={cn(
-          "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-slate-200 bg-white p-6 shadow-xl duration-200 dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-100 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-2xl",
+          "fixed left-[50%] top-[50%] z-50 grid max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl will-change-[transform,opacity] duration-150 dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-100 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
           className,
         )}
       >
-        <div className="flex flex-col space-y-1.5 text-center sm:text-left">
-          <RadixDialog.Title className="text-lg font-semibold leading-none tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="flex flex-col space-y-1.5 pr-7 text-left">
+          <RadixDialog.Title className="text-lg font-semibold leading-snug tracking-tight text-slate-900 dark:text-slate-100">
             {title}
           </RadixDialog.Title>
-          {description && (
+          {description ? (
             <RadixDialog.Description className="text-sm text-slate-500 dark:text-slate-400">
               {description}
+            </RadixDialog.Description>
+          ) : (
+            <RadixDialog.Description className="sr-only">
+              {title}
             </RadixDialog.Description>
           )}
         </div>
         {children}
-        <RadixDialog.Close className="absolute right-4 top-4 rounded-lg opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-[#155DFC] text-slate-400 hover:text-slate-900 dark:hover:text-white">
+        <RadixDialog.Close className="absolute right-4 top-4 cursor-pointer rounded-lg p-1.5 opacity-70 transition-opacity hover:bg-slate-100 hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-[#155DFC] text-slate-400 hover:text-slate-900 dark:hover:bg-[#0B1220] dark:hover:text-white">
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
         </RadixDialog.Close>

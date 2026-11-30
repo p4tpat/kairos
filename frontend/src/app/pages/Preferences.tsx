@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useDeferredValue } from "react";
 import { toast } from "sonner";
 import {
   Card,
@@ -10,6 +10,7 @@ import {
   Dialog,
   DialogContent,
 } from "../components/ui";
+import { PageHeader } from "../components/PagePatterns";
 import { useAppContext, Instructor, Section } from "../context/AppContext";
 import {
   Search,
@@ -84,6 +85,7 @@ export function Preferences() {
   const { instructors, sections, students } = useAppContext();
 
   const [instructorSearch, setInstructorSearch] = useState("");
+  const deferredInstructorSearch = useDeferredValue(instructorSearch);
   const [instructorFilter, setInstructorFilter] = useState("All");
   const [selectedInstructor, setSelectedInstructor] =
     useState<Instructor | null>(null);
@@ -100,30 +102,37 @@ export function Preferences() {
     );
   };
 
-  let filteredInstructors = instructors;
-  if (instructorSearch) {
-    const q = instructorSearch.toLowerCase();
-    filteredInstructors = filteredInstructors.filter(
-      (f) =>
-        f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q),
-    );
-  }
-  if (instructorFilter !== "All") {
-    if (["Full-time", "Part-time"].includes(instructorFilter)) {
-      filteredInstructors = filteredInstructors.filter(
-        (f) => f.type === instructorFilter,
-      );
-    } else {
-      filteredInstructors = filteredInstructors.filter(
-        (f) => f.category === instructorFilter,
-      );
-    }
-  }
+  const filteredInstructors = useMemo(() => {
+    const q = deferredInstructorSearch.trim().toLowerCase();
+    return instructors.filter((f) => {
+      if (
+        q &&
+        !f.name.toLowerCase().includes(q) &&
+        !f.email.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      if (instructorFilter !== "All") {
+        if (["Full-time", "Part-time"].includes(instructorFilter)) {
+          return f.type === instructorFilter;
+        }
+        return f.category === instructorFilter;
+      }
+      return true;
+    });
+  }, [instructors, deferredInstructorSearch, instructorFilter]);
 
-  const sectionStudents = selectedSection
-    ? students.filter((s) => s.sectionId === selectedSection.id)
-    : [];
-  const studentsAnswered = sectionStudents.filter((s) => s.preferencesFilled);
+  const sectionStudents = useMemo(
+    () =>
+      selectedSection
+        ? students.filter((s) => s.sectionId === selectedSection.id)
+        : [],
+    [selectedSection, students],
+  );
+  const studentsAnswered = useMemo(
+    () => sectionStudents.filter((s) => s.preferencesFilled),
+    [sectionStudents],
+  );
 
   // Compute score data from actual student preferences
   const scoreData = useMemo(() => {
@@ -285,7 +294,7 @@ export function Preferences() {
         {filteredInstructors.map((fac) => (
           <div
             key={fac.id}
-            className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:border-[#155DFC] dark:hover:border-[#38BDF8] cursor-pointer transition-all shadow-sm"
+            className="p-4 rounded-xl border border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:border-[#155DFC] dark:hover:border-[#38BDF8] cursor-pointer transition-colors shadow-sm"
             onClick={() => setSelectedInstructor(fac)}
           >
             <div className="flex justify-between items-start mb-2">
@@ -585,7 +594,7 @@ export function Preferences() {
             <div className="max-h-[60vh] overflow-y-auto space-y-2 mt-4">
               {sectionStudents.length > 0 ? (
                 sectionStudents.map((student) => (
-                  <div key={student.id}>
+                  <div key={student.id} className="kairos-offscreen-row">
                     <div
                       className={`flex justify-between items-center p-3 rounded cursor-pointer transition-colors ${
                         student.preferencesFilled
@@ -725,6 +734,7 @@ export function Preferences() {
                               name="No Responses"
                               fill="#ef4444"
                               radius={[4, 4, 0, 0]}
+                              isAnimationActive={false}
                             />
                             <Bar
                               key="bar-yes"
@@ -732,6 +742,7 @@ export function Preferences() {
                               name="Yes Responses"
                               fill="#3b82f6"
                               radius={[4, 4, 0, 0]}
+                              isAnimationActive={false}
                             />
                           </BarChart>
                         </ResponsiveContainer>
@@ -778,6 +789,7 @@ export function Preferences() {
                               name="No Responses"
                               fill="#ef4444"
                               radius={[4, 4, 0, 0]}
+                              isAnimationActive={false}
                             />
                             <Bar
                               key="bar-yes"
@@ -785,6 +797,7 @@ export function Preferences() {
                               name="Yes Responses"
                               fill="#3b82f6"
                               radius={[4, 4, 0, 0]}
+                              isAnimationActive={false}
                             />
                           </BarChart>
                         </ResponsiveContainer>
@@ -831,6 +844,7 @@ export function Preferences() {
                               name="No Responses"
                               fill="#ef4444"
                               radius={[4, 4, 0, 0]}
+                              isAnimationActive={false}
                             />
                             <Bar
                               key="bar-yes"
@@ -838,6 +852,7 @@ export function Preferences() {
                               name="Yes Responses"
                               fill="#3b82f6"
                               radius={[4, 4, 0, 0]}
+                              isAnimationActive={false}
                             />
                           </BarChart>
                         </ResponsiveContainer>
@@ -892,6 +907,7 @@ export function Preferences() {
                                 }
                                 dot={{ r: 4 }}
                                 strokeWidth={2}
+                                isAnimationActive={false}
                               />
                             ))}
                           </LineChart>
@@ -941,6 +957,7 @@ export function Preferences() {
                                 }
                                 dot={{ r: 4 }}
                                 strokeWidth={2}
+                                isAnimationActive={false}
                               />
                             ))}
                           </LineChart>
@@ -990,6 +1007,7 @@ export function Preferences() {
                                 }
                                 dot={{ r: 4 }}
                                 strokeWidth={2}
+                                isAnimationActive={false}
                               />
                             ))}
                           </LineChart>
@@ -1041,23 +1059,23 @@ export function Preferences() {
 
   return (
     <div className="space-y-6 h-full">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Preferences</h1>
-        </div>
-      </div>
+      <PageHeader
+        title="Preference Analytics"
+        stageLabel="Stage 2: Per-Term Analytics"
+        description="Inspect submitted instructor and student preferences before running optimization."
+      />
 
       <Tabs.Root defaultValue="instructors" className="w-full">
-        <Tabs.List className="flex border-b border-neutral-200 dark:border-neutral-800 w-full overflow-x-auto mb-6">
+        <Tabs.List className="flex border-b border-slate-200 dark:border-[#1E2E4A] w-full overflow-x-auto mb-6">
           <Tabs.Trigger
             value="instructors"
-            className="px-6 py-3 text-sm font-medium border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 text-neutral-500 hover:text-neutral-700 whitespace-nowrap"
+            className="cursor-pointer px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent data-[state=active]:border-[#155DFC] data-[state=active]:text-[#155DFC] dark:data-[state=active]:border-[#38BDF8] dark:data-[state=active]:text-[#38BDF8] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition-colors"
           >
             Instructor Preferences
           </Tabs.Trigger>
           <Tabs.Trigger
             value="students"
-            className="px-6 py-3 text-sm font-medium border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 text-neutral-500 hover:text-neutral-700 whitespace-nowrap"
+            className="cursor-pointer px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent data-[state=active]:border-[#155DFC] data-[state=active]:text-[#155DFC] dark:data-[state=active]:border-[#38BDF8] dark:data-[state=active]:text-[#38BDF8] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition-colors"
           >
             Student Preferences
           </Tabs.Trigger>

@@ -10,6 +10,12 @@ import {
   Label,
 } from "../components/ui";
 import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "../components/ui/tooltip";
+import { PageHeader, DismissibleTip } from "../components/PagePatterns";
+import {
   Play,
   Pause,
   RotateCcw,
@@ -18,10 +24,13 @@ import {
   Square,
   AlertTriangle,
   ArrowRight,
+  HelpCircle,
+  Sparkles,
+  Layers,
 } from "lucide-react";
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -39,8 +48,11 @@ interface TelemetryPoint {
 
 export function SolverTelemetry() {
   const navigate = useNavigate();
-  const { activeTerm, refreshTimetables } = useAppContext();
-  const [searchParams] = useSearchParams();
+  const { activeTerm, timetables, refreshTimetables } = useAppContext();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [targetInstanceId, setTargetInstanceId] = useState<string>(
+    () => searchParams.get("instanceId") || "__new__",
+  );
   const [solverStatus, setSolverStatus] = useState<
     "idle" | "running" | "paused" | "completed" | "failed"
   >("idle");
@@ -153,6 +165,16 @@ export function SolverTelemetry() {
     [stopPolling, refreshTimetables],
   );
 
+  // Sync selector when URL instanceId changes or disappears
+  useEffect(() => {
+    const paramId = searchParams.get("instanceId");
+    if (paramId) {
+      setTargetInstanceId(paramId);
+    } else {
+      setTargetInstanceId("__new__");
+    }
+  }, [searchParams]);
+
   const handleStartSolver = async () => {
     setErrorMessage(null);
     setPersistenceWarning(null);
@@ -165,12 +187,26 @@ export function SolverTelemetry() {
     setSolverStatus("running");
 
     const termId = searchParams.get("termId") || activeTerm?.id || "";
-    const instanceId = searchParams.get("instanceId") || undefined;
 
     try {
+      let resolvedTargetId =
+        targetInstanceId === "__new__" ? undefined : targetInstanceId;
+
+      if (!resolvedTargetId && termId) {
+        const createdDraft = await api.createTimetable(termId);
+        resolvedTargetId = createdDraft.id;
+        setTargetInstanceId(createdDraft.id);
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("instanceId", createdDraft.id);
+          return next;
+        });
+        await refreshTimetables().catch(() => {});
+      }
+
       const createRes = await api.createSolverRun(termId, {
         max_generations: maxGenerations,
-        target_timetable_id: instanceId,
+        ...(resolvedTargetId ? { target_timetable_id: resolvedTargetId } : {}),
         instructor_preference_weight: weights.instructorPreference,
         cohort_gap_weight: weights.cohortGap,
         room_stability_weight: weights.roomStability,
@@ -254,7 +290,10 @@ export function SolverTelemetry() {
   const handleViewCanvas = () => {
     const termId = searchParams.get("termId") || activeTerm?.id || "";
     const instanceId =
-      solvedTimetableId || searchParams.get("instanceId") || "";
+      solvedTimetableId ||
+      (targetInstanceId !== "__new__" ? targetInstanceId : "") ||
+      searchParams.get("instanceId") ||
+      "";
     const params = new URLSearchParams({ tab: "canvas" });
     if (termId) params.set("termId", termId);
     if (activeTerm?.name) params.set("term", activeTerm.name);
@@ -262,90 +301,190 @@ export function SolverTelemetry() {
     navigate(`/dashboard?${params.toString()}`);
   };
 
+  const selectedTimetable = timetables.find((t) => t.id === targetInstanceId);
+
+  const weightPresets = [
+    {
+      label: "Balanced",
+      values: {
+        instructorPreference: 1.0,
+        cohortGap: 2.0,
+        roomStability: 0.5,
+        instructorWorkloadBalance: 3.0,
+      },
+    },
+    {
+      label: "Faculty Comfort",
+      values: {
+        instructorPreference: 4.0,
+        cohortGap: 1.5,
+        roomStability: 0.5,
+        instructorWorkloadBalance: 4.0,
+      },
+    },
+    {
+      label: "Compact Student",
+      values: {
+        instructorPreference: 1.0,
+        cohortGap: 4.5,
+        roomStability: 2.0,
+        instructorWorkloadBalance: 2.0,
+      },
+    },
+    {
+      label: "Room Stability",
+      values: {
+        instructorPreference: 1.0,
+        cohortGap: 1.5,
+        roomStability: 4.0,
+        instructorWorkloadBalance: 2.0,
+      },
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Solver Telemetry &amp; Guided Rerun
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-[#155DFC]/10 text-[#155DFC] dark:text-[#38BDF8] border border-[#155DFC]/20">
-              C++23 Engine Integration
-            </span>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Term: {activeTerm?.name || "No Active Term"} • Connected to FastAPI
-            C++ Solver Manager &amp; Live REST Telemetry.
-          </p>
-        </div>
-
-        {/* Action Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          {(solverStatus === "idle" ||
-            solverStatus === "completed" ||
-            solverStatus === "failed") && (
-            <Button
-              onClick={handleStartSolver}
-              className="bg-[#155DFC] hover:bg-blue-600 text-white font-bold gap-2 text-xs shadow-md"
-            >
-              <Play size={15} />{" "}
-              {solverStatus === "completed" ? "Rerun Solver" : "Start Solver"}
-            </Button>
-          )}
-          {solverStatus === "running" && (
-            <>
+      <PageHeader
+        title="Solver Telemetry & Guided Rerun"
+        stageLabel="Stage 3 · C++23 Optimization Engine"
+        description={`Active Term: ${activeTerm?.name || "No Active Term"} · Tune soft priority weights and stream live evolutionary convergence.`}
+        actions={
+          <>
+            {(solverStatus === "idle" ||
+              solverStatus === "completed" ||
+              solverStatus === "failed") && (
               <Button
-                onClick={handlePauseSolver}
-                className="bg-amber-600 hover:bg-amber-700 text-white font-bold gap-2 text-xs shadow-md"
+                onClick={handleStartSolver}
+                className="font-bold gap-2 text-xs shadow-sm"
               >
-                <Pause size={15} /> Pause Execution
+                <Play size={15} />
+                {solverStatus === "completed" ? "Rerun Solver" : "Start Solver"}
               </Button>
-              <Button
-                variant="outline"
-                onClick={handleCancelSolver}
-                className="text-xs font-semibold gap-1.5 border-rose-300 dark:border-rose-800/50 text-rose-600 dark:text-rose-400"
-              >
-                <Square size={13} /> Stop
-              </Button>
-            </>
-          )}
-          {solverStatus === "paused" && (
-            <>
-              <Button
-                onClick={handleResumeSolver}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-2 text-xs shadow-md"
-              >
-                <Play size={15} /> Resume Solver
-              </Button>
+            )}
+            {solverStatus === "running" && (
+              <>
+                <Button
+                  onClick={handlePauseSolver}
+                  className="bg-amber-600 hover:bg-amber-700 text-white font-bold gap-2 text-xs shadow-sm"
+                >
+                  <Pause size={15} /> Pause
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleCancelSolver}
+                  className="text-xs font-semibold gap-1.5 border-rose-300 dark:border-rose-800/50 text-rose-600 dark:text-rose-400"
+                >
+                  <Square size={13} /> Stop
+                </Button>
+              </>
+            )}
+            {solverStatus === "paused" && (
+              <>
+                <Button
+                  onClick={handleResumeSolver}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-2 text-xs shadow-sm"
+                >
+                  <Play size={15} /> Resume Solver
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleCancelSolver}
+                  className="text-xs font-semibold gap-1.5 border-rose-300 dark:border-rose-800/50 text-rose-600 dark:text-rose-400"
+                >
+                  <Square size={13} /> Cancel Run
+                </Button>
+              </>
+            )}
+            {solverStatus === "completed" && !persistenceWarning && (
               <Button
                 variant="outline"
-                onClick={handleCancelSolver}
-                className="text-xs font-semibold gap-1.5 border-rose-300 dark:border-rose-800/50 text-rose-600 dark:text-rose-400"
+                onClick={handleViewCanvas}
+                className="text-xs font-semibold gap-1.5 border-[#155DFC]/40 text-[#155DFC] dark:text-[#38BDF8]"
               >
-                <Square size={13} /> Cancel Run
+                View on Canvas <ArrowRight size={14} />
               </Button>
-            </>
-          )}
-          {solverStatus === "completed" && !persistenceWarning && (
+            )}
             <Button
               variant="outline"
-              onClick={handleViewCanvas}
-              className="text-xs font-semibold gap-1.5 border-[#155DFC]/40 text-[#155DFC] dark:text-[#38BDF8]"
+              onClick={handleResetSolver}
+              className="text-xs font-semibold gap-2"
             >
-              View on Canvas <ArrowRight size={14} />
+              <RotateCcw size={14} /> Reset
             </Button>
-          )}
-          <Button
-            variant="outline"
-            onClick={handleResetSolver}
-            className="text-xs font-semibold gap-2 border-slate-300 dark:border-[#1E2E4A]"
-          >
-            <RotateCcw size={14} /> Reset
-          </Button>
+          </>
+        }
+      />
+
+      <DismissibleTip storageKey="stage3_solver_telemetry">
+        A schedule saves to the selected target timetable automatically only when{" "}
+        <strong>Hard Violations = 0</strong>. Lower <strong>Best Energy</strong>{" "}
+        reflects better adherence to your preference sliders.
+      </DismissibleTip>
+
+      {/* Explicit Target Instance Bar */}
+      <Card className="p-4 rounded-2xl shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-blue-50 dark:bg-[#0B1220] border border-blue-100 dark:border-[#1E2E4A] text-[#155DFC] dark:text-[#38BDF8] shrink-0">
+              <Layers size={16} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                Target Timetable Instance
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                Choose which timetable draft receives generated assignments when solving completes.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <select
+              value={targetInstanceId}
+              disabled={solverStatus === "running" || solverStatus === "paused"}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setTargetInstanceId(nextId);
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  if (nextId === "__new__") {
+                    next.delete("instanceId");
+                  } else {
+                    next.set("instanceId", nextId);
+                  }
+                  return next;
+                });
+              }}
+              aria-label="Target Timetable Instance"
+              className="h-9 rounded-xl border border-slate-200 dark:border-[#1E2E4A] bg-slate-50 dark:bg-[#0B1220] px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC] disabled:opacity-50"
+            >
+              <option value="__new__">
+                + Create &amp; Solve into New Draft (Safe Default)
+              </option>
+              {timetables.map((tt, idx) => (
+                <option key={tt.id} value={tt.id}>
+                  {tt.isActive
+                    ? `Published #${idx + 1} (${tt.assignments?.length || 0} slots) — Overwrites live`
+                    : `Draft #${idx + 1} (${tt.assignments?.length || 0} slots)`}
+                </option>
+              ))}
+            </select>
+
+            {selectedTimetable?.isActive ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                <AlertTriangle size={12} />
+                Targets Published Schedule
+              </span>
+            ) : (
+              <span className="inline-flex items-center rounded-full border border-emerald-200 dark:border-emerald-800/40 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                {targetInstanceId === "__new__"
+                  ? "Creates Safe Blank Draft"
+                  : "Safe Draft Target"}
+              </span>
+            )}
+          </div>
         </div>
-      </div>
+      </Card>
 
       {errorMessage && (
         <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-semibold">
@@ -354,7 +493,7 @@ export function SolverTelemetry() {
       )}
 
       {persistenceWarning && (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-medium flex items-start gap-2.5">
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-medium flex items-start gap-2.5">
           <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-500" />
           <span>{persistenceWarning}</span>
         </div>
@@ -362,7 +501,7 @@ export function SolverTelemetry() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Soft Constraint Weight Controls */}
-        <Card className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl">
+        <Card className="shadow-md rounded-2xl">
           <CardHeader className="border-b border-slate-200 dark:border-[#1E2E4A] p-6">
             <div className="flex items-center gap-2">
               <Sliders
@@ -374,8 +513,21 @@ export function SolverTelemetry() {
               </CardTitle>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Tune optimization priority weights prior to solver execution.
+              Choose a quick preset or fine-tune optimization sliders before starting.
             </p>
+            <div className="flex flex-wrap gap-1.5 pt-2">
+              {weightPresets.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setWeights(preset.values)}
+                  className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[#1E2E4A] bg-slate-50 dark:bg-[#0B1220] px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:border-[#155DFC] hover:text-[#155DFC] dark:hover:border-[#38BDF8] dark:hover:text-[#38BDF8] transition-colors"
+                >
+                  <Sparkles size={10} />
+                  {preset.label}
+                </button>
+              ))}
+            </div>
           </CardHeader>
           <CardContent className="p-6 space-y-6">
             {/* Slider 1: Instructor Preference */}
@@ -402,7 +554,7 @@ export function SolverTelemetry() {
                 }
                 className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-[#155DFC]"
               />
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Penalizes assigning instructors to non-preferred timeslots.
               </p>
             </div>
@@ -431,7 +583,7 @@ export function SolverTelemetry() {
                 }
                 className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-[#155DFC]"
               />
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Penalizes idle gaps between classes in student cohort schedules.
               </p>
             </div>
@@ -460,7 +612,7 @@ export function SolverTelemetry() {
                 }
                 className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-[#155DFC]"
               />
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Penalizes switching room locations for same-day cohort classes.
               </p>
             </div>
@@ -489,7 +641,7 @@ export function SolverTelemetry() {
                 }
                 className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-[#155DFC]"
               />
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Penalizes uneven variance in total teaching units allocated
                 across faculty.
               </p>
@@ -501,11 +653,25 @@ export function SolverTelemetry() {
         <div className="lg:col-span-2 space-y-6">
           {/* Telemetry Metric Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <Card className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] p-4 rounded-2xl">
-              <div className="text-xs font-semibold text-slate-400">
-                Generation
+            <Card className="p-4 rounded-2xl shadow-xs">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Generation</span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Generation metric info"
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      <HelpCircle size={13} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Current evolutionary cycle out of {maxGenerations} maximum generations.
+                  </TooltipContent>
+                </Tooltip>
               </div>
-              <div className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+              <div className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mt-1.5">
                 {generation === 0 ? "--" : generation}{" "}
                 <span className="text-xs font-normal text-slate-500">
                   / {maxGenerations}
@@ -513,30 +679,80 @@ export function SolverTelemetry() {
               </div>
             </Card>
 
-            <Card className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] p-4 rounded-2xl">
-              <div className="text-xs font-semibold text-slate-400">
-                Best Energy
+            <Card className="p-4 rounded-2xl shadow-xs">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Best Energy</span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Best Energy metric info"
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      <HelpCircle size={13} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Weighted penalty score of the top timetable candidate. Lower is better.
+                  </TooltipContent>
+                </Tooltip>
               </div>
-              <div className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+              <div className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1.5">
                 {bestEnergy === null ? "--" : bestEnergy.toFixed(2)}{" "}
                 <span className="text-xs font-normal text-slate-500">E</span>
               </div>
             </Card>
 
-            <Card className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] p-4 rounded-2xl">
-              <div className="text-xs font-semibold text-slate-400">
-                Hard Violations
+            <Card className="p-4 rounded-2xl shadow-xs">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Hard Violations</span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Hard Violations metric info"
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      <HelpCircle size={13} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Room/faculty/cohort conflicts or exceeded max units. Must reach 0 to save cleanly.
+                  </TooltipContent>
+                </Tooltip>
               </div>
-              <div className="text-xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">
+              <div
+                className={`text-xl font-extrabold mt-1.5 ${
+                  solverStatus === "idle"
+                    ? "text-slate-700 dark:text-slate-200"
+                    : hardViolations === 0
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-rose-600 dark:text-rose-400"
+                }`}
+              >
                 {hardViolations}
               </div>
             </Card>
 
-            <Card className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] p-4 rounded-2xl">
-              <div className="text-xs font-semibold text-slate-400">
-                Stagnation Count
+            <Card className="p-4 rounded-2xl shadow-xs">
+              <div className="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <span>Stagnation</span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Stagnation metric info"
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                      <HelpCircle size={13} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Consecutive generations without improving Best Energy.
+                  </TooltipContent>
+                </Tooltip>
               </div>
-              <div className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mt-1">
+              <div className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mt-1.5">
                 {stagnationCount}{" "}
                 <span className="text-xs font-normal text-slate-500">gens</span>
               </div>
@@ -544,8 +760,8 @@ export function SolverTelemetry() {
           </div>
 
           {/* Live Recharts Convergence Curve */}
-          <Card className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl p-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-[#1E2E4A]">
+          <Card className="shadow-md rounded-2xl p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200 dark:border-[#1E2E4A]">
               <div className="flex items-center gap-2">
                 <Activity
                   size={18}
@@ -555,37 +771,69 @@ export function SolverTelemetry() {
                   Live Energy Convergence Curve
                 </h3>
               </div>
-              <span className="text-xs text-slate-500 font-semibold">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                  solverStatus === "completed" && hardViolations === 0
+                    ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400"
+                    : solverStatus === "running"
+                      ? "bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8]"
+                      : solverStatus === "paused"
+                        ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"
+                        : "bg-slate-100 dark:bg-[#0B1220] text-slate-600 dark:text-slate-400"
+                }`}
+              >
                 {solverStatus === "idle"
                   ? "Ready to run"
                   : solverStatus === "paused"
-                    ? "Paused on backend"
+                    ? "Paused"
                     : solverStatus === "completed"
-                      ? "Execution Completed ✓"
+                      ? hardViolations === 0
+                        ? "Converged ✓ (0 Conflicts)"
+                        : "Completed with Conflicts"
                       : solverStatus === "failed"
                         ? "Execution Stopped"
-                        : "Live Backend Telemetry (250ms)"}
+                        : "Optimizing (250ms stream)"}
               </span>
             </div>
 
-            <div className="h-64 mt-4 p-3 bg-slate-50/50 dark:bg-[#0B1220]/50 rounded-xl border border-slate-200 dark:border-[#1E2E4A]">
+            <div className="h-64 mt-4 p-3 bg-slate-50/70 dark:bg-[#0B1220]/60 rounded-xl border border-slate-200 dark:border-[#1E2E4A]">
               {telemetryHistory.length === 0 ? (
-                <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
+                <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 dark:text-slate-400 text-xs gap-2 text-center px-4">
                   <Activity
                     size={24}
-                    className="opacity-40 animate-pulse text-[#155DFC]"
+                    className="opacity-50 animate-pulse text-[#155DFC] dark:text-[#38BDF8]"
                   />
                   <span>
-                    Click &ldquo;Start Solver&rdquo; to plot live energy
-                    convergence from C++23 engine
+                    Select soft weight priorities on the left, then click{" "}
+                    <strong>Start Solver</strong> to plot convergence.
                   </span>
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart
+                  <AreaChart
                     data={telemetryHistory}
-                    margin={{ top: 8, right: 16, left: 0, bottom: 4 }}
+                    margin={{ top: 10, right: 16, left: 0, bottom: 4 }}
                   >
+                    <defs>
+                      <linearGradient
+                        id="kairosEnergyFill"
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="5%"
+                          stopColor="#155DFC"
+                          stopOpacity={0.28}
+                        />
+                        <stop
+                          offset="95%"
+                          stopColor="#155DFC"
+                          stopOpacity={0.02}
+                        />
+                      </linearGradient>
+                    </defs>
                     <CartesianGrid
                       strokeDasharray="3 3"
                       stroke="rgba(148,163,184,0.2)"
@@ -614,16 +862,17 @@ export function SolverTelemetry() {
                         color: "#f8fafc",
                       }}
                     />
-                    <Line
+                    <Area
                       type="monotone"
                       dataKey="energy"
                       name="Best Energy"
                       stroke="#155DFC"
                       strokeWidth={2.5}
+                      fill="url(#kairosEnergyFill)"
                       dot={false}
                       isAnimationActive={false}
                     />
-                  </LineChart>
+                  </AreaChart>
                 </ResponsiveContainer>
               )}
             </div>

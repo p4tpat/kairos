@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useDeferredValue, useMemo, useState } from "react";
 import {
   Card,
   CardContent,
@@ -11,6 +11,11 @@ import {
   Label,
   Switch,
 } from "../components/ui";
+import {
+  PageHeader,
+  EmptyState,
+  DismissibleTip,
+} from "../components/PagePatterns";
 import { useAppContext, Subject } from "../context/AppContext";
 import {
   Plus,
@@ -20,6 +25,7 @@ import {
   MoreVertical,
   Search,
   Filter,
+  BookOpen,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useSearchParams } from "react-router";
@@ -58,6 +64,7 @@ export function Subjects() {
 
   // Search and Filter
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
 
   // Subject Modal
@@ -152,125 +159,161 @@ export function Subjects() {
     }
   };
 
-  const activeSection =
-    sections.find((s) => s.id === selectedSectionId) || sections[0] || null;
+  const activeSection = useMemo(
+    () =>
+      sections.find((s) => s.id === selectedSectionId) || sections[0] || null,
+    [sections, selectedSectionId],
+  );
 
-  let displaySubjects = subjects;
-  if (isPerTermMode && activeSection) {
-    displaySubjects = subjects.filter((s) => {
+  const enrolledCountBySection = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of subjects) {
       if (s.cohortIds && s.cohortIds.length > 0) {
-        return s.cohortIds.includes(activeSection.id);
+        for (const cid of s.cohortIds) {
+          counts.set(cid, (counts.get(cid) ?? 0) + 1);
+        }
+      } else if (s.sectionId) {
+        counts.set(s.sectionId, (counts.get(s.sectionId) ?? 0) + 1);
       }
-      return s.sectionId === activeSection.id;
-    });
-  }
+    }
+    return counts;
+  }, [subjects]);
 
-  const unenrolledSubjectsForCohort = activeSection
-    ? subjects.filter(
+  const displaySubjects = useMemo(() => {
+    let list = subjects;
+    if (isPerTermMode && activeSection) {
+      list = subjects.filter((s) =>
+        s.cohortIds && s.cohortIds.length > 0
+          ? s.cohortIds.includes(activeSection.id)
+          : s.sectionId === activeSection.id,
+      );
+    }
+    const q = deferredSearchQuery.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
         (s) =>
-          !(s.cohortIds && s.cohortIds.length > 0
-            ? s.cohortIds.includes(activeSection.id)
-            : s.sectionId === activeSection.id),
-      )
-    : [];
+          s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q),
+      );
+    }
+    if (categoryFilter !== "All") {
+      list = list.filter((s) => s.category === categoryFilter);
+    }
+    return list;
+  }, [
+    subjects,
+    isPerTermMode,
+    activeSection,
+    deferredSearchQuery,
+    categoryFilter,
+  ]);
 
-  if (searchQuery) {
-    const q = searchQuery.toLowerCase();
-    displaySubjects = displaySubjects.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q),
-    );
-  }
-
-  if (categoryFilter !== "All") {
-    displaySubjects = displaySubjects.filter(
-      (s) => s.category === categoryFilter,
-    );
-  }
+  const unenrolledSubjectsForCohort = useMemo(
+    () =>
+      activeSection
+        ? subjects.filter(
+            (s) =>
+              !(s.cohortIds && s.cohortIds.length > 0
+                ? s.cohortIds.includes(activeSection.id)
+                : s.sectionId === activeSection.id),
+          )
+        : [],
+    [subjects, activeSection],
+  );
 
   return (
     <div className="space-y-6 h-full flex flex-col">
-      {/* Page Header Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-[#1E2E4A]">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              {isPerTermMode
-                ? "Per-Term Subject Adjustments"
-                : "Curriculum & Master Subjects Catalog"}
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200 dark:border-blue-800/40">
-              {isPerTermMode
-                ? `Stage 2: ${termName}`
-                : "Stage 1: Institutional Master Data"}
-            </span>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            {isPerTermMode
-              ? `Review and adjust enrolled subject offerings per student cohort for term ${termName}.`
-              : "Institutional Level: Master course catalog listing all degree program subjects, unit credits, and modalities."}
-          </p>
-        </div>
-
-        {!isPerTermMode && (
-          <Button
-            variant="primary"
-            onClick={openAddSubject}
-            className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5 shadow-md"
-          >
-            <Plus size={15} /> Add Master Subject
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title={
+          isPerTermMode
+            ? "Per-Term Subject Adjustments"
+            : "Curriculum & Master Subjects Catalog"
+        }
+        stageLabel={
+          isPerTermMode
+            ? `Stage 2: ${termName}`
+            : "Stage 1: Institutional Master Data"
+        }
+        description={
+          isPerTermMode
+            ? `Review and adjust enrolled subject offerings per cohort and irregular student add/drops for ${termName}.`
+            : "Master course catalog listing degree subjects, unit credits, and lab/lecture modalities."
+        }
+        actions={
+          !isPerTermMode ? (
+            <Button
+              variant="primary"
+              onClick={openAddSubject}
+              className="text-xs gap-1.5 shadow-sm"
+            >
+              <Plus size={15} /> Add Master Subject
+            </Button>
+          ) : undefined
+        }
+      />
 
       {isPerTermMode ? (
         /* STAGE 2: PER-TERM COHORT SUBJECT ADJUSTMENTS VIEW */
-        <div className="flex flex-col md:flex-row gap-6 flex-1 min-h-0">
-          {/* Cohorts Selection List */}
-          <div className="w-full md:w-1/3 flex flex-col overflow-y-auto pr-2 gap-3 space-y-1">
-            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider px-1">
-              Student Cohorts
+        <>
+          <DismissibleTip storageKey="stage2_subject_adjustments">
+            Select a student section on the left to enroll/unenroll term subjects, or record individual student add/drop overrides at the bottom.
+          </DismissibleTip>
+
+          <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
+            {/* Cohorts Selection List */}
+            <div className="w-full lg:w-1/3 min-w-0 flex flex-col overflow-y-auto kairos-scroll pr-1 gap-2.5 max-h-[540px] lg:max-h-none">
+              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1">
+                Student Cohorts ({sections.length})
+              </div>
+              {sections.length === 0 ? (
+                <EmptyState
+                  icon={<BookOpen size={20} />}
+                  title="No Cohorts Yet"
+                  description="Add student sections under Cohorts & Students to enroll term subjects."
+                />
+              ) : (
+                sections.map((section) => {
+                  const isSelected = activeSection?.id === section.id;
+                  const enrolledCount =
+                    enrolledCountBySection.get(section.id) ?? 0;
+                  return (
+                    <button
+                      type="button"
+                      key={section.id}
+                      className={`w-full text-left group p-4 rounded-xl border cursor-pointer transition-colors relative ${
+                        isSelected
+                          ? "border-2 border-[#155DFC] bg-blue-50/70 dark:bg-[#0B1220] shadow-sm"
+                          : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
+                      }`}
+                      onClick={() => setSelectedSectionId(section.id)}
+                    >
+                      <div className="flex justify-between items-center gap-2">
+                        <div className="min-w-0">
+                          <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate">
+                            {section.name}
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            {section.yearLevel} · {enrolledCount} subject
+                            {enrolledCount === 1 ? "" : "s"}
+                          </p>
+                        </div>
+
+                        <ChevronRight
+                          className={
+                            isSelected
+                              ? "text-[#155DFC] dark:text-[#38BDF8] shrink-0"
+                              : "text-slate-400 shrink-0"
+                          }
+                          size={18}
+                        />
+                      </div>
+                    </button>
+                  );
+                })
+              )}
             </div>
-            {sections.map((section) => {
-              const isSelected = activeSection?.id === section.id;
-              return (
-                <div
-                  key={section.id}
-                  className={`group p-4 rounded-xl border cursor-pointer transition-all relative ${
-                    isSelected
-                      ? "border-2 border-[#155DFC] bg-blue-50/60 dark:bg-[#0B1220] shadow-md"
-                      : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
-                  }`}
-                  onClick={() => setSelectedSectionId(section.id)}
-                >
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                        {section.name}
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        {section.yearLevel}
-                      </p>
-                    </div>
 
-                    <div className="flex items-center gap-1">
-                      <ChevronRight
-                        className={
-                          isSelected
-                            ? "text-[#155DFC] dark:text-[#38BDF8]"
-                            : "text-slate-400"
-                        }
-                        size={18}
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Per-Term Subjects List for Selected Cohort */}
-          <div className="w-full md:w-2/3 flex flex-col">
+            {/* Per-Term Subjects List for Selected Cohort */}
+            <div className="w-full lg:w-2/3 min-w-0 flex flex-col">
             {activeSection && (
               <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
                 <CardHeader className="flex flex-col gap-4 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
@@ -369,7 +412,7 @@ export function Subjects() {
                     {displaySubjects.map((subject, index) => (
                       <div
                         key={subject.id}
-                        className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-all"
+                        className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
                         onClick={() => openViewSubject(subject)}
                       >
                         <div className="flex items-center gap-4">
@@ -582,12 +625,13 @@ export function Subjects() {
               </Card>
             )}
           </div>
-        </div>
+          </div>
+        </>
       ) : (
         /* STAGE 1: INSTITUTIONAL MASTER SUBJECT CATALOG VIEW */
-        <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
+        <Card className="flex-1 flex flex-col shadow-md rounded-2xl overflow-hidden">
           <CardHeader className="flex flex-col gap-4 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-slate-900 dark:text-slate-100 text-lg">
                   Master Curriculum Catalog ({displaySubjects.length} Courses)
@@ -606,7 +650,7 @@ export function Subjects() {
                   />
                   <Input
                     placeholder="Search master catalog..."
-                    className="pl-9 bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm text-slate-900 dark:text-slate-100"
+                    className="pl-9"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
@@ -626,12 +670,25 @@ export function Subjects() {
             </div>
           </CardHeader>
 
-          <CardContent className="flex-1 overflow-y-auto p-6 space-y-3">
+          <CardContent className="flex-1 overflow-y-auto kairos-scroll p-6 space-y-3">
+            {displaySubjects.length === 0 ? (
+              <EmptyState
+                icon={<BookOpen size={22} />}
+                title="No Subjects Match Filter"
+                description="Try clearing your search or category filter, or add a new course to the catalog."
+                action={
+                  <Button size="sm" onClick={openAddSubject}>
+                    <Plus size={14} className="mr-1.5" />
+                    Add Subject
+                  </Button>
+                }
+              />
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {displaySubjects.map((subject) => (
                 <div
                   key={subject.id}
-                  className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-all"
+                  className="flex items-center justify-between p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
                   onClick={() => openViewSubject(subject)}
                 >
                   <div className="flex items-center gap-4">
@@ -688,7 +745,8 @@ export function Subjects() {
                   </DropdownMenu.Root>
                 </div>
               ))}
-            </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

@@ -180,7 +180,148 @@ export interface SolverProgressResponse {
   best_schedule?: any;
 }
 
+export interface MasterBundleResponse {
+  modalities: ApiModality[];
+  timeslots: ApiTimeslot[];
+  rooms: ApiRoom[];
+  subjects: ApiSubject[];
+  instructors: ApiInstructor[];
+  terms: ApiTerm[];
+}
+
+export interface TermBundleResponse {
+  students: ApiStudent[];
+  cohorts: ApiCohort[];
+  cohortAssignments: { studentId: string; cohortId: string; termId: string }[];
+  cohortEnrollments: { cohortId: string; subjectId: string; termId: string }[];
+  roomBlockedTimeslots: ApiBlockedTimeslot[];
+  instructorBlockedTimeslots: ApiBlockedTimeslot[];
+  timetablePreferences: ApiTimetablePreference[];
+  studentSubjectAdjustments: ApiStudentSubjectAdjustment[];
+  timetables: ApiTimetable[];
+}
+
 export const api = {
+  // --- COMPOUND HYDRATION QUERIES ---
+
+  async getMasterBundle(): Promise<MasterBundleResponse> {
+    return fetchGraphQL<MasterBundleResponse>(`
+      query MasterBundle {
+        modalities {
+          id
+          label
+        }
+        timeslots {
+          id
+          dayOfWeek
+          slotIndex
+          startTime
+          endTime
+        }
+        rooms {
+          id
+          code
+          modalityId
+        }
+        subjects {
+          id
+          code
+          description
+          units
+          modalityId
+        }
+        instructors {
+          id
+          firstName
+          middleName
+          lastName
+          suffix
+          email
+          employmentType
+          maxUnits
+          subjectIds
+        }
+        terms {
+          id
+          name
+          startDate
+          endDate
+        }
+      }
+    `);
+  },
+
+  async getTermBundle(termId: string): Promise<TermBundleResponse> {
+    return fetchGraphQL<TermBundleResponse>(
+      `
+      query TermBundle($termId: ID!) {
+        students {
+          id
+          firstName
+          middleName
+          lastName
+          suffix
+          email
+        }
+        cohorts {
+          id
+          code
+        }
+        cohortAssignments(termId: $termId) {
+          studentId
+          cohortId
+          termId
+        }
+        cohortEnrollments(termId: $termId) {
+          cohortId
+          subjectId
+          termId
+        }
+        roomBlockedTimeslots(termId: $termId) {
+          roomId
+          timeslotId
+          termId
+        }
+        instructorBlockedTimeslots(termId: $termId) {
+          instructorId
+          timeslotId
+          termId
+        }
+        timetablePreferences(termId: $termId) {
+          id
+          entityType
+          entityId
+          termId
+          preferences
+          submittedAt
+        }
+        studentSubjectAdjustments(termId: $termId) {
+          studentId
+          subjectId
+          termId
+          isAddition
+          reason
+        }
+        timetables(termId: $termId) {
+          id
+          termId
+          isActive
+          assignments {
+            id
+            cohortId
+            subjectId
+            instructorId
+            roomId
+            timeslotId
+            isPinned
+          }
+        }
+      }
+    `,
+      { termId },
+    );
+  },
+
   // --- QUERIES ---
 
   async getModalities(): Promise<ApiModality[]> {

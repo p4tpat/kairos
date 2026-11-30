@@ -14,6 +14,7 @@ import { useAppContext } from "../context/AppContext";
 import { useNavigate } from "react-router";
 import { LogOut } from "lucide-react";
 import { api } from "../services/api";
+import { PageHeader } from "../components/PagePatterns";
 
 export function Settings() {
   const { theme, setTheme, userRole, currentUser, setCurrentUser } =
@@ -59,14 +60,10 @@ export function Settings() {
 
   return (
     <div className="space-y-6 max-w-3xl pb-12">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Settings
-        </h1>
-        <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
-          Manage your account and application preferences.
-        </p>
-      </div>
+      <PageHeader
+        title="Settings"
+        description="Manage your account security, signed-in session, and application theme."
+      />
 
       <div className="space-y-6">
         <Card className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]">

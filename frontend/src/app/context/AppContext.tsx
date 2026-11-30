@@ -3,6 +3,7 @@ import React, {
   useContext,
   useState,
   useCallback,
+  useMemo,
   useRef,
   ReactNode,
 } from "react";
@@ -377,6 +378,37 @@ const defaultState: AppState = {
 
 export const AppContext = createContext<AppState>(defaultState);
 
+interface AppThemeState {
+  theme: "light" | "dark";
+  setTheme: (theme: "light" | "dark") => void;
+}
+
+const AppThemeContext = createContext<AppThemeState>({
+  theme: "light",
+  setTheme: () => {},
+});
+
+interface AppShellState {
+  currentUser: UserProfile | undefined;
+  userRole: "admin" | "instructor" | "student";
+  activeTerm: AcademicTerm | undefined;
+  timetables: ApiTimetable[];
+  isSchedulePublished: boolean;
+  isLoadingBackend: boolean;
+}
+
+const AppShellContext = createContext<AppShellState>({
+  currentUser: undefined,
+  userRole: "admin",
+  activeTerm: undefined,
+  timetables: [],
+  isSchedulePublished: false,
+  isLoadingBackend: false,
+});
+
+export const useAppTheme = () => useContext(AppThemeContext);
+export const useAppShellState = () => useContext(AppShellContext);
+
 export const AppProvider = ({ children }: { children: ReactNode }) => {
   const [currentUser, setCurrentUser] = useState<UserProfile | undefined>(
     undefined,
@@ -434,27 +466,50 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         subjectIds?: string[];
       }>,
     ) => {
-      const [
-        fetchedStudents,
-        fetchedCohorts,
-        fetchedAssignments,
-        fetchedEnrollments,
-        fetchedRoomBlocked,
-        fetchedInstBlocked,
-        fetchedPrefs,
-        fetchedAdjustments,
-        fetchedTimetables,
-      ] = await Promise.all([
-        api.getStudents().catch(() => []),
-        api.getCohorts().catch(() => []),
-        api.getCohortAssignments(termId).catch(() => []),
-        api.getCohortEnrollments(termId).catch(() => []),
-        api.getRoomBlockedTimeslots(termId).catch(() => []),
-        api.getInstructorBlockedTimeslots(termId).catch(() => []),
-        api.getTimetablePreferences(termId).catch(() => []),
-        api.getStudentSubjectAdjustments(termId).catch(() => []),
-        api.getTimetables(termId).catch(() => []),
-      ]);
+      const termBundle = await api.getTermBundle(termId).catch(async () => {
+        const [
+          students,
+          cohorts,
+          cohortAssignments,
+          cohortEnrollments,
+          roomBlockedTimeslots,
+          instructorBlockedTimeslots,
+          timetablePreferences,
+          studentSubjectAdjustments,
+          timetables,
+        ] = await Promise.all([
+          api.getStudents().catch(() => []),
+          api.getCohorts().catch(() => []),
+          api.getCohortAssignments(termId).catch(() => []),
+          api.getCohortEnrollments(termId).catch(() => []),
+          api.getRoomBlockedTimeslots(termId).catch(() => []),
+          api.getInstructorBlockedTimeslots(termId).catch(() => []),
+          api.getTimetablePreferences(termId).catch(() => []),
+          api.getStudentSubjectAdjustments(termId).catch(() => []),
+          api.getTimetables(termId).catch(() => []),
+        ]);
+        return {
+          students,
+          cohorts,
+          cohortAssignments,
+          cohortEnrollments,
+          roomBlockedTimeslots,
+          instructorBlockedTimeslots,
+          timetablePreferences,
+          studentSubjectAdjustments,
+          timetables,
+        };
+      });
+
+      const fetchedStudents = termBundle.students || [];
+      const fetchedCohorts = termBundle.cohorts || [];
+      const fetchedAssignments = termBundle.cohortAssignments || [];
+      const fetchedEnrollments = termBundle.cohortEnrollments || [];
+      const fetchedRoomBlocked = termBundle.roomBlockedTimeslots || [];
+      const fetchedInstBlocked = termBundle.instructorBlockedTimeslots || [];
+      const fetchedPrefs = termBundle.timetablePreferences || [];
+      const fetchedAdjustments = termBundle.studentSubjectAdjustments || [];
+      const fetchedTimetables = termBundle.timetables || [];
 
       const timeslotById = new Map(loadedTimeslots.map((t) => [t.id, t]));
       const modalityLabelMap = new Map(
@@ -635,21 +690,38 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           return;
         }
 
-        const [
-          fetchedModalities,
-          fetchedTimeslots,
-          fetchedRooms,
-          fetchedSubjects,
-          fetchedInstructors,
-          fetchedTerms,
-        ] = await Promise.all([
-          api.getModalities().catch(() => []),
-          api.getTimeslots().catch(() => []),
-          api.getRooms().catch(() => []),
-          api.getSubjects().catch(() => []),
-          api.getInstructors().catch(() => []),
-          api.getTerms().catch(() => []),
-        ]);
+        const masterBundle = await api.getMasterBundle().catch(async () => {
+          const [
+            modalities,
+            timeslots,
+            rooms,
+            subjects,
+            instructors,
+            terms,
+          ] = await Promise.all([
+            api.getModalities().catch(() => []),
+            api.getTimeslots().catch(() => []),
+            api.getRooms().catch(() => []),
+            api.getSubjects().catch(() => []),
+            api.getInstructors().catch(() => []),
+            api.getTerms().catch(() => []),
+          ]);
+          return {
+            modalities,
+            timeslots,
+            rooms,
+            subjects,
+            instructors,
+            terms,
+          };
+        });
+
+        const fetchedModalities = masterBundle.modalities || [];
+        const fetchedTimeslots = masterBundle.timeslots || [];
+        const fetchedRooms = masterBundle.rooms || [];
+        const fetchedSubjects = masterBundle.subjects || [];
+        const fetchedInstructors = masterBundle.instructors || [];
+        const fetchedTerms = masterBundle.terms || [];
 
         const mappedModalities: Modality[] = fetchedModalities.map((m) => ({
           id: m.id,
@@ -703,10 +775,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     refreshBackendData();
   }, [refreshBackendData]);
 
-  const setTheme = (newTheme: "light" | "dark") => {
+  const setTheme = useCallback((newTheme: "light" | "dark") => {
     setThemeState(newTheme);
     localStorage.setItem("kairos_theme", newTheme);
-  };
+  }, []);
 
   React.useEffect(() => {
     if (theme === "dark") {
@@ -717,32 +789,38 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     localStorage.setItem("kairos_theme", theme);
   }, [theme]);
 
-  const activeTerm = terms.find((t) => t.isActive) || terms[0];
+  const activeTerm = useMemo(
+    () => terms.find((t) => t.isActive) || terms[0],
+    [terms],
+  );
 
-  const refreshTimeslots = async () => {
+  const refreshTimeslots = useCallback(async () => {
     const fresh = await api.getTimeslots().catch(() => []);
     setTimeslots(fresh);
-  };
+  }, []);
 
-  const refreshTimetables = async (termIdOverride?: string) => {
-    const tid = termIdOverride || activeTerm?.id;
-    if (!tid) return;
-    const fresh = await api.getTimetables(tid).catch(() => []);
-    setTimetables(fresh);
-    const hasPublished = fresh.some((t) => t.isActive);
-    setIsSchedulePublished(hasPublished);
-    setTerms((prev) =>
-      prev.map((t) =>
-        t.id === tid
-          ? {
-              ...t,
-              instancesCount: fresh.length,
-              status: hasPublished ? "Published" : "Draft",
-            }
-          : t,
-      ),
-    );
-  };
+  const refreshTimetables = useCallback(
+    async (termIdOverride?: string) => {
+      const tid = termIdOverride || selectedTermIdRef.current || activeTerm?.id;
+      if (!tid) return;
+      const fresh = await api.getTimetables(tid).catch(() => []);
+      setTimetables(fresh);
+      const hasPublished = fresh.some((t) => t.isActive);
+      setIsSchedulePublished(hasPublished);
+      setTerms((prev) =>
+        prev.map((t) =>
+          t.id === tid
+            ? {
+                ...t,
+                instancesCount: fresh.length,
+                status: hasPublished ? "Published" : "Draft",
+              }
+            : t,
+        ),
+      );
+    },
+    [activeTerm?.id],
+  );
 
   const addModality = async (mod: Omit<Modality, "id">) => {
     try {
@@ -1456,68 +1534,121 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
+  const themeContextValue = useMemo<AppThemeState>(
+    () => ({ theme, setTheme }),
+    [theme, setTheme],
+  );
+
+  const shellContextValue = useMemo<AppShellState>(
+    () => ({
+      currentUser,
+      userRole,
+      activeTerm,
+      timetables,
+      isSchedulePublished,
+      isLoadingBackend,
+    }),
+    [
+      currentUser,
+      userRole,
+      activeTerm,
+      timetables,
+      isSchedulePublished,
+      isLoadingBackend,
+    ],
+  );
+
+  const compositeContextValue = useMemo<AppState>(
+    () => ({
+      currentUser,
+      setCurrentUser,
+      isLoadingBackend,
+      refreshBackendData,
+      terms,
+      activeTerm,
+      addTerm,
+      setActiveTerm,
+      modalities,
+      addModality,
+      deleteModality,
+      timeslots,
+      refreshTimeslots,
+      timetables,
+      refreshTimetables,
+      studentAdjustments,
+      sections,
+      subjects,
+      instructors,
+      rooms,
+      students,
+      courses,
+      isSchedulePublished,
+      addSection,
+      updateSection,
+      deleteSection,
+      addSubject,
+      updateSubject,
+      deleteSubject,
+      enrollCohortSubject,
+      unenrollCohortSubject,
+      addInstructor,
+      updateInstructor,
+      deleteInstructor,
+      addRoom,
+      updateRoom,
+      deleteRoom,
+      addStudent,
+      updateStudent,
+      deleteStudent,
+      adjustStudentEnrollment,
+      deleteStudentSubjectAdjustment,
+      addCourse,
+      assignSubjectToInstructor,
+      unassignSubjectFromInstructor,
+      toggleRoomAvailability,
+      setRoomBlockedSlots,
+      toggleInstructorAvailability,
+      setInstructorBlockedSlots,
+      publishSchedule,
+      unpublishSchedule,
+      userRole,
+      setUserRole,
+      theme,
+      setTheme,
+    }),
+    [
+      currentUser,
+      isLoadingBackend,
+      refreshBackendData,
+      terms,
+      activeTerm,
+      modalities,
+      timeslots,
+      refreshTimeslots,
+      timetables,
+      refreshTimetables,
+      studentAdjustments,
+      sections,
+      subjects,
+      instructors,
+      rooms,
+      students,
+      courses,
+      isSchedulePublished,
+      userRole,
+      theme,
+      setTheme,
+    ],
+  );
+
   return (
-    <AppContext.Provider
-      value={{
-        currentUser,
-        setCurrentUser,
-        isLoadingBackend,
-        refreshBackendData,
-        terms,
-        activeTerm,
-        addTerm,
-        setActiveTerm,
-        modalities,
-        addModality,
-        deleteModality,
-        timeslots,
-        refreshTimeslots,
-        timetables,
-        refreshTimetables,
-        studentAdjustments,
-        sections,
-        subjects,
-        instructors,
-        rooms,
-        students,
-        courses,
-        isSchedulePublished,
-        addSection,
-        updateSection,
-        deleteSection,
-        addSubject,
-        updateSubject,
-        deleteSubject,
-        enrollCohortSubject,
-        unenrollCohortSubject,
-        addInstructor,
-        updateInstructor,
-        deleteInstructor,
-        addRoom,
-        updateRoom,
-        deleteRoom,
-        addStudent,
-        updateStudent,
-        deleteStudent,
-        adjustStudentEnrollment,
-        deleteStudentSubjectAdjustment,
-        addCourse,
-        assignSubjectToInstructor,
-        unassignSubjectFromInstructor,
-        toggleRoomAvailability,
-        setRoomBlockedSlots,
-        toggleInstructorAvailability,
-        setInstructorBlockedSlots,
-        publishSchedule,
-        unpublishSchedule,
-        userRole,
-        setUserRole,
-        theme,
-        setTheme,
-      }}
-    >
-      {children}
-    </AppContext.Provider>
+    <AppThemeContext.Provider value={themeContextValue}>
+      <AppShellContext.Provider value={shellContextValue}>
+        <AppContext.Provider value={compositeContextValue}>
+          {children}
+        </AppContext.Provider>
+      </AppShellContext.Provider>
+    </AppThemeContext.Provider>
   );
 };
 

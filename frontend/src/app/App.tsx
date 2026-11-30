@@ -1,10 +1,10 @@
 import { RouterProvider } from "react-router";
 import { Toaster } from "sonner";
 import { router } from "./routes";
-import { AppProvider, useAppContext } from "./context/AppContext";
+import { AppProvider, useAppTheme } from "./context/AppContext";
 
 function AppShell() {
-  const { theme } = useAppContext();
+  const { theme } = useAppTheme();
   return (
     <>
       <RouterProvider router={router} />

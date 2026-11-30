@@ -11,6 +11,7 @@ import {
   Label,
   Slider,
 } from "../components/ui";
+import { PageHeader, EmptyState } from "../components/PagePatterns";
 import { useAppContext, Instructor } from "../context/AppContext";
 import {
   Info,
@@ -419,17 +420,76 @@ export function InstructorDashboard() {
     </div>
   );
 
+  const totalAssignedUnits = instructorSubjects.reduce(
+    (sum, s) => sum + (s.units || 0),
+    0,
+  );
+
   return (
     <div className="space-y-6 h-full flex flex-col max-w-5xl mx-auto">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">
-            Instructor Dashboard
-          </h1>
-          <p className="text-neutral-500 dark:text-neutral-400 mt-1">
-            Welcome back, {currentInstructor?.name}
-          </p>
-        </div>
+      <PageHeader
+        title="Instructor Dashboard"
+        stageLabel={activeTerm ? `Term: ${activeTerm.name}` : "Faculty Portal"}
+        description={`Welcome back, ${currentInstructor?.name || "Instructor"}. Review your teaching load, submit scheduling preferences, and inspect your published timetable.`}
+      />
+
+      {/* Quick Overview Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card className="p-4 rounded-2xl shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Qualified Load
+            </p>
+            <p className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+              {instructorSubjects.length} Course
+              {instructorSubjects.length === 1 ? "" : "s"} ·{" "}
+              {totalAssignedUnits} Units
+            </p>
+          </div>
+          <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-[#0B1220] border border-blue-100 dark:border-[#1E2E4A] flex items-center justify-center text-[#155DFC] dark:text-[#38BDF8]">
+            <BookOpen size={17} />
+          </div>
+        </Card>
+
+        <Card className="p-4 rounded-2xl shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Preferences Status
+            </p>
+            <p
+              className={`text-sm font-bold mt-0.5 ${
+                preferencesFilled
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-amber-600 dark:text-amber-400"
+              }`}
+            >
+              {preferencesFilled ? "Submitted ✓" : "Action Needed"}
+            </p>
+          </div>
+          {preferencesFilled ? (
+            <CheckCircle size={18} className="text-emerald-500 shrink-0" />
+          ) : (
+            <AlertCircle size={18} className="text-amber-500 shrink-0" />
+          )}
+        </Card>
+
+        <Card className="p-4 rounded-2xl shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Published Schedule
+            </p>
+            <p
+              className={`text-sm font-bold mt-0.5 ${
+                isSchedulePublished
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              {isSchedulePublished ? "Released Live" : "Pending Admin Release"}
+            </p>
+          </div>
+          <Calendar size={18} className="text-[#155DFC] dark:text-[#38BDF8]" />
+        </Card>
       </div>
 
       <Tabs.Root
@@ -443,26 +503,26 @@ export function InstructorDashboard() {
         }}
         className="flex-1 flex flex-col"
       >
-        <Tabs.List className="flex border-b border-neutral-200 dark:border-neutral-800 w-full overflow-x-auto mb-6 shrink-0">
+        <Tabs.List className="flex border-b border-slate-200 dark:border-[#1E2E4A] w-full overflow-x-auto mb-6 shrink-0">
           <Tabs.Trigger
             value="subjects"
-            className="flex items-center gap-2 px-6 py-3 text-sm font-medium border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 text-neutral-500 hover:text-neutral-700 whitespace-nowrap"
+            className="cursor-pointer flex items-center gap-2 px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent data-[state=active]:border-[#155DFC] data-[state=active]:text-[#155DFC] dark:data-[state=active]:border-[#38BDF8] dark:data-[state=active]:text-[#38BDF8] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition-colors"
           >
             <BookOpen size={16} /> Assigned Subjects
           </Tabs.Trigger>
           <Tabs.Trigger
             value="preferences"
-            className="flex items-center gap-2 px-6 py-3 text-sm font-medium border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 text-neutral-500 hover:text-neutral-700 whitespace-nowrap"
+            className="cursor-pointer flex items-center gap-2 px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent data-[state=active]:border-[#155DFC] data-[state=active]:text-[#155DFC] dark:data-[state=active]:border-[#38BDF8] dark:data-[state=active]:text-[#38BDF8] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition-colors"
           >
             <AlertCircle
               size={16}
-              className={!preferencesFilled ? "text-red-500" : ""}
+              className={!preferencesFilled ? "text-amber-500" : ""}
             />{" "}
             Schedule Preferences
           </Tabs.Trigger>
           <Tabs.Trigger
             value="schedule"
-            className="flex items-center gap-2 px-6 py-3 text-sm font-medium border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600 text-neutral-500 hover:text-neutral-700 whitespace-nowrap"
+            className="cursor-pointer flex items-center gap-2 px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent data-[state=active]:border-[#155DFC] data-[state=active]:text-[#155DFC] dark:data-[state=active]:border-[#38BDF8] dark:data-[state=active]:text-[#38BDF8] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition-colors"
           >
             <Calendar size={16} /> My Schedule
           </Tabs.Trigger>
@@ -473,10 +533,10 @@ export function InstructorDashboard() {
           className="flex-1 animate-in fade-in duration-300"
         >
           {isSchedulePublished ? (
-            <Card>
+            <Card className="rounded-2xl shadow-sm">
               <CardHeader>
                 <CardTitle>Assigned Subjects</CardTitle>
-                <p className="text-sm text-neutral-500">
+                <p className="text-sm text-slate-500 dark:text-slate-400">
                   Subjects assigned to you for this term.
                 </p>
               </CardHeader>
@@ -487,47 +547,39 @@ export function InstructorDashboard() {
                       key={sub.id}
                       className="flex items-center p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
                     >
-                      <div className="flex-1">
-                        <div className="font-semibold flex items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="font-semibold flex flex-wrap items-center gap-2 text-slate-900 dark:text-slate-100">
                           {sub.code}
-                          <span className="px-2 py-0.5 rounded text-[10px] bg-neutral-200 dark:bg-neutral-800">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300">
                             {sub.category}
                           </span>
                         </div>
-                        <div className="text-sm text-neutral-500 mt-1">
+                        <div className="text-sm text-slate-500 dark:text-slate-400 mt-1 truncate">
                           {sub.name}
                         </div>
                       </div>
-                      <div className="text-sm font-medium bg-white dark:bg-neutral-950 px-3 py-1 rounded shadow-sm">
+                      <div className="text-xs font-bold bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] px-3 py-1 rounded-lg shadow-xs shrink-0">
                         {sub.units} Units
                       </div>
                     </div>
                   ))}
                   {instructorSubjects.length === 0 && (
-                    <div className="text-center py-8 text-neutral-500">
-                      No subjects currently assigned.
-                    </div>
+                    <EmptyState
+                      icon={<BookOpen size={20} />}
+                      title="No Subjects Assigned"
+                      description="Contact an administrator to map qualified teaching subjects to your faculty profile."
+                    />
                   )}
                 </div>
               </CardContent>
             </Card>
           ) : (
-            <Card className="border-dashed border-neutral-300 dark:border-neutral-700 bg-transparent shadow-none">
-              <CardContent className="flex flex-col items-center justify-center p-12 text-center h-[400px]">
-                <BookOpen
-                  size={48}
-                  className="text-neutral-300 dark:text-neutral-700 mb-4"
-                />
-                <h3 className="text-xl font-semibold mb-2">
-                  Subjects Not Available Yet
-                </h3>
-                <p className="text-neutral-500 max-w-md">
-                  The administration has not yet published the official
-                  assignments and schedules for the upcoming term. Please check
-                  back later.
-                </p>
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={<BookOpen size={24} />}
+              title="Subjects Not Published Yet"
+              description="The administration has not yet published official assignments and schedules for the upcoming term. You can still submit your time preferences under Schedule Preferences."
+              className="min-h-[320px]"
+            />
           )}
         </Tabs.Content>
 
@@ -540,27 +592,18 @@ export function InstructorDashboard() {
           className="flex-1 animate-in fade-in duration-300"
         >
           {isSchedulePublished ? (
-            <Card className="shadow-none border-slate-200 dark:border-[#1E2E4A] min-h-[600px] flex flex-col">
-              <CardContent className="p-0 flex-1 relative bg-white dark:bg-[#111A2E]">
+            <Card className="shadow-sm rounded-2xl overflow-hidden flex flex-col">
+              <CardContent className="p-0 flex-1 relative">
                 <SchedulePreview stage="3" isModal={false} />
               </CardContent>
             </Card>
           ) : (
-            <Card className="border-dashed border-neutral-300 dark:border-neutral-700 bg-transparent shadow-none">
-              <CardContent className="flex flex-col items-center justify-center p-12 text-center h-[400px]">
-                <Calendar
-                  size={48}
-                  className="text-neutral-300 dark:text-neutral-700 mb-4"
-                />
-                <h3 className="text-xl font-semibold mb-2">
-                  Schedule Not Released Yet
-                </h3>
-                <p className="text-neutral-500 max-w-md">
-                  The administration has not yet published the official class
-                  schedule for the upcoming term. Please check back later.
-                </p>
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={<Calendar size={24} />}
+              title="Schedule Not Released Yet"
+              description="The administration has not yet published the official class schedule for the upcoming term. Check back after solver optimization finishes."
+              className="min-h-[320px]"
+            />
           )}
         </Tabs.Content>
       </Tabs.Root>

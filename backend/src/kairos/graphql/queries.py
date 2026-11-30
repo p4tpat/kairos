@@ -224,9 +224,26 @@ class Query:
     def timetables(
         self, info: strawberry.Info, term_id: strawberry.ID
     ) -> List[TimetableType]:
+        from collections import defaultdict
+        from kairos.models import TimetableAssignment
+
         db = info.context.db
         term_uuid = uuid.UUID(str(term_id))
         rows = db.query(Timetable).filter(Timetable.term_id == term_uuid).all()
+        if rows:
+            tt_ids = [r.id for r in rows]
+            grouped = defaultdict(list)
+            for asg in (
+                db.query(TimetableAssignment)
+                .filter(TimetableAssignment.timetable_id.in_(tt_ids))
+                .all()
+            ):
+                grouped[str(asg.timetable_id)].append(asg)
+            cache = {str(r.id): grouped.get(str(r.id), []) for r in rows}
+            try:
+                setattr(info.context, "_cached_timetable_assignments", cache)
+            except Exception:
+                pass
         return rows
 
     @strawberry.field

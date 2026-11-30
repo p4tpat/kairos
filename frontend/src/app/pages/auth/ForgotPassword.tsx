@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Info } from "lucide-react";
+import { CheckCircle2, Info, Sun, Moon } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -9,10 +9,12 @@ import {
   Label,
 } from "../../components/ui";
 import { useNavigate } from "react-router";
+import { useAppContext } from "../../context/AppContext";
 import { api } from "../../services/api";
 
 export function ForgotPassword() {
   const navigate = useNavigate();
+  const { theme, setTheme } = useAppContext();
   const [step, setStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState("");
   const [serverMessage, setServerMessage] = useState("");
@@ -37,15 +39,26 @@ export function ForgotPassword() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#090D16] p-4 font-sans text-slate-100">
-      <Card className="w-full max-w-[420px] bg-[#111A2E] stroke-[#1E2E4A] border border-[#1E2E4A] shadow-2xl rounded-2xl">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 dark:bg-[#090D16] p-4 font-sans text-slate-900 dark:text-slate-100 relative transition-colors">
+      <div className="fixed top-4 right-4 z-10">
+        <button
+          type="button"
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+          className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-300 dark:hover:bg-[#1E2E4A] shadow-xs transition-colors"
+        >
+          {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+      </div>
+
+      <Card className="w-full max-w-[420px] bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl">
         <CardHeader className="text-center pt-7 pb-3">
           <div className="text-2xl font-black tracking-widest mb-1">
-            <span className="text-slate-100">K</span>
+            <span className="text-slate-900 dark:text-slate-100">K</span>
             <span className="text-[#155DFC]">AI</span>
-            <span className="text-slate-100">ROS</span>
+            <span className="text-slate-900 dark:text-slate-100">ROS</span>
           </div>
-          <p className="text-slate-400 text-xs">
+          <p className="text-slate-500 dark:text-slate-400 text-xs">
             {step === 1
               ? "Enter your account email to request a password reset"
               : "Password Recovery Request Logged"}
@@ -55,27 +68,27 @@ export function ForgotPassword() {
           {step === 1 && (
             <form onSubmit={handleSendCode} className="space-y-4">
               {error && (
-                <div className="p-3 bg-red-950/40 text-red-400 rounded-lg text-xs border border-red-800/50">
+                <div className="p-3 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 rounded-xl text-xs border border-red-200 dark:border-red-800/50">
                   {error}
                 </div>
               )}
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-300">
+                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                   Email Address
                 </Label>
                 <Input
                   type="email"
                   required
-                  placeholder="user@iacademy.edu.ph"
+                  placeholder="user@kairos.edu"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="bg-[#0B1220] border-[#1E2E4A] text-sm h-10 text-slate-100 placeholder:text-slate-600 focus:border-[#155DFC]"
+                  className="bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm h-10 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600"
                 />
               </div>
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="w-full bg-[#155DFC] hover:bg-blue-600 text-white font-semibold py-2.5 rounded-lg transition-all text-sm h-10 mt-1"
+                className="w-full py-2.5 text-sm h-10 mt-1 font-semibold"
               >
                 {isLoading ? "Submitting Request..." : "Request Password Reset"}
               </Button>
@@ -84,40 +97,42 @@ export function ForgotPassword() {
 
           {step === 2 && (
             <div className="space-y-4 text-xs">
-              <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-700/40 text-emerald-200 flex items-start gap-2.5">
+              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700/40 text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5">
                 <CheckCircle2
                   size={18}
-                  className="text-emerald-400 shrink-0 mt-0.5"
+                  className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
                 />
                 <p className="leading-relaxed">
                   {serverMessage ||
                     `Recovery request submitted for ${email}.`}
                 </p>
               </div>
-              <div className="p-3.5 rounded-xl bg-[#0B1220] border border-[#1E2E4A] text-slate-300 flex items-start gap-2.5">
-                <Info size={16} className="text-[#38BDF8] shrink-0 mt-0.5" />
-                <p className="leading-relaxed text-slate-400">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] text-slate-600 dark:text-slate-300 flex items-start gap-2.5">
+                <Info size={16} className="text-[#155DFC] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                <p className="leading-relaxed text-slate-600 dark:text-slate-400">
                   Self-hosted development mode does not include an outbound SMTP
                   server. Ask your system administrator to reset credentials, or
                   sign in and update your password inside{" "}
-                  <span className="text-slate-200 font-semibold">Settings</span>
+                  <span className="text-slate-900 dark:text-slate-200 font-semibold">
+                    Settings
+                  </span>
                   .
                 </p>
               </div>
               <Button
                 type="button"
                 onClick={() => navigate("/auth/login")}
-                className="w-full bg-[#155DFC] hover:bg-blue-600 text-white font-semibold py-2.5 rounded-lg text-sm h-10"
+                className="w-full py-2.5 text-sm h-10 font-semibold"
               >
                 Return to Log In
               </Button>
             </div>
           )}
 
-          <div className="text-center text-xs text-slate-400 pt-3 border-t border-[#1E2E4A]">
+          <div className="text-center text-xs text-slate-500 dark:text-slate-400 pt-3 border-t border-slate-200 dark:border-[#1E2E4A]">
             <button
               type="button"
-              className="text-xs text-[#38BDF8] hover:underline font-normal inline"
+              className="cursor-pointer text-xs text-[#155DFC] dark:text-[#38BDF8] hover:underline font-normal inline"
               onClick={() => navigate("/auth/login")}
             >
               Back to Log In
