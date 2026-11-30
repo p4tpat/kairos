@@ -667,7 +667,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             id: s.id,
             name: s.description || s.code,
             code: s.code,
-            sectionId: mappedCohorts[0] || loadedSections[0]?.id || "",
+            sectionId: mappedCohorts[0] || "",
             isLab,
             units: s.units,
             modalityId: s.modalityId,
@@ -1017,6 +1017,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         {
           ...subject,
           id: created.id,
+          sectionId: cohortIds[0] || "",
           modalityId: created.modalityId,
           modalityLabel: modLabel,
           cohortIds,
@@ -1075,6 +1076,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     try {
       await api.deleteSubject(id);
       setSubjects((prev) => prev.filter((s) => s.id !== id));
+      setStudentAdjustments((prev) => prev.filter((a) => a.subjectId !== id));
       setInstructors((prev) =>
         prev.map((f) => ({
           ...f,

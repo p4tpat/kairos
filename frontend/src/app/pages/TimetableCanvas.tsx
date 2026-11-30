@@ -475,10 +475,10 @@ export function TimetableCanvas() {
   // Curriculum & CP Auto-Filtered Subjects for Active Cohort
   const curriculumSubjects = useMemo(() => {
     if (!activeCohort) return subjects;
-    const filtered = subjects.filter(
-      (sub) =>
-        (sub.cohortIds && sub.cohortIds.includes(activeCohort.id)) ||
-        sub.sectionId === activeCohort.id,
+    const filtered = subjects.filter((sub) =>
+      sub.cohortIds !== undefined
+        ? sub.cohortIds.includes(activeCohort.id)
+        : sub.sectionId === activeCohort.id,
     );
     return filtered.length > 0 ? filtered : subjects;
   }, [subjects, activeCohort]);

@@ -140,10 +140,10 @@ export function Subjects() {
     setIsViewSubjectOpen(true);
   };
 
-  const handleSubjectSubmit = (e: React.FormEvent) => {
+  const handleSubjectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (subjectForm.name && subjectForm.code) {
-      const targetSection = activeSection || sections[0];
+      const targetSection = isPerTermMode ? activeSection || sections[0] : undefined;
       const mod = modalities.find((m) => m.id === subjectForm.modalityId);
       const nextModLabel =
         mod?.name ||
@@ -153,36 +153,40 @@ export function Subjects() {
       const nextIsLab =
         nextLower.includes("lab") || nextLower.includes("studio");
 
-      if (subjectModalMode === "add") {
-        addSubject({
-          name: subjectForm.name,
-          code: subjectForm.code,
-          sectionId: targetSection?.id || "",
-          ...(isPerTermMode && targetSection
-            ? { cohortIds: [targetSection.id] }
-            : {}),
-          isLab: nextIsLab,
-          ...(subjectForm.modalityId
-            ? { modalityId: subjectForm.modalityId }
-            : {}),
-          modalityLabel: nextModLabel,
-          units: Number(subjectForm.units),
-          category: subjectForm.category,
-        });
-      } else {
-        updateSubject(subjectForm.id, {
-          name: subjectForm.name,
-          code: subjectForm.code,
-          isLab: nextIsLab,
-          ...(subjectForm.modalityId
-            ? { modalityId: subjectForm.modalityId }
-            : {}),
-          modalityLabel: nextModLabel,
-          units: Number(subjectForm.units),
-          category: subjectForm.category,
-        });
+      try {
+        if (subjectModalMode === "add") {
+          await addSubject({
+            name: subjectForm.name.trim(),
+            code: subjectForm.code.trim(),
+            sectionId: targetSection?.id || "",
+            ...(isPerTermMode && targetSection
+              ? { cohortIds: [targetSection.id] }
+              : { cohortIds: [] }),
+            isLab: nextIsLab,
+            ...(subjectForm.modalityId
+              ? { modalityId: subjectForm.modalityId }
+              : {}),
+            modalityLabel: nextModLabel,
+            units: Number(subjectForm.units),
+            category: subjectForm.category,
+          });
+        } else {
+          await updateSubject(subjectForm.id, {
+            name: subjectForm.name.trim(),
+            code: subjectForm.code.trim(),
+            isLab: nextIsLab,
+            ...(subjectForm.modalityId
+              ? { modalityId: subjectForm.modalityId }
+              : {}),
+            modalityLabel: nextModLabel,
+            units: Number(subjectForm.units),
+            category: subjectForm.category,
+          });
+        }
+        setIsSubjectDialogOpen(false);
+      } catch {
+        // AppContext displays error toast; keep dialog open so user can fix code/fields
       }
-      setIsSubjectDialogOpen(false);
     }
   };
 
@@ -203,7 +207,7 @@ export function Subjects() {
   const enrolledCountBySection = useMemo(() => {
     const counts = new Map<string, number>();
     for (const s of subjects) {
-      if (s.cohortIds && s.cohortIds.length > 0) {
+      if (s.cohortIds !== undefined) {
         for (const cid of s.cohortIds) {
           counts.set(cid, (counts.get(cid) ?? 0) + 1);
         }
@@ -214,11 +218,16 @@ export function Subjects() {
     return counts;
   }, [subjects]);
 
+  const sortedCatalogSubjects = useMemo(
+    () => [...subjects].sort((a, b) => a.code.localeCompare(b.code)),
+    [subjects],
+  );
+
   const displaySubjects = useMemo(() => {
     let list = subjects;
     if (isPerTermMode && activeSection) {
       list = subjects.filter((s) =>
-        s.cohortIds && s.cohortIds.length > 0
+        s.cohortIds !== undefined
           ? s.cohortIds.includes(activeSection.id)
           : s.sectionId === activeSection.id,
       );
@@ -253,15 +262,21 @@ export function Subjects() {
   const unenrolledSubjectsForCohort = useMemo(
     () =>
       activeSection
-        ? subjects.filter(
+        ? sortedCatalogSubjects.filter(
             (s) =>
-              !(s.cohortIds && s.cohortIds.length > 0
+              !(s.cohortIds !== undefined
                 ? s.cohortIds.includes(activeSection.id)
                 : s.sectionId === activeSection.id),
           )
         : [],
-    [subjects, activeSection],
+    [sortedCatalogSubjects, activeSection],
   );
+
+  const effectiveEnrollSubjectId = unenrolledSubjectsForCohort.some(
+    (s) => s.id === enrollSubjectId,
+  )
+    ? enrollSubjectId
+    : unenrolledSubjectsForCohort[0]?.id || "";
 
   return (
     <div className="space-y-6 h-full flex flex-col">
@@ -374,12 +389,8 @@ export function Subjects() {
                       {unenrolledSubjectsForCohort.length > 0 && (
                         <div className="flex items-center gap-1.5">
                           <select
-                            className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
-                            value={
-                              enrollSubjectId ||
-                              unenrolledSubjectsForCohort[0]?.id ||
-                              ""
-                            }
+                            className="h-9 max-w-[260px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
+                            value={effectiveEnrollSubjectId}
                             onChange={(e) => setEnrollSubjectId(e.target.value)}
                           >
                             {unenrolledSubjectsForCohort.map((s) => (
@@ -392,11 +403,11 @@ export function Subjects() {
                             variant="outline"
                             size="sm"
                             onClick={() => {
-                              const sid =
-                                enrollSubjectId ||
-                                unenrolledSubjectsForCohort[0]?.id;
-                              if (sid && activeSection) {
-                                enrollCohortSubject(activeSection.id, sid);
+                              if (effectiveEnrollSubjectId && activeSection) {
+                                enrollCohortSubject(
+                                  activeSection.id,
+                                  effectiveEnrollSubjectId,
+                                );
                                 setEnrollSubjectId("");
                               }
                             }}
@@ -562,10 +573,10 @@ export function Subjects() {
                       </select>
                       <select
                         className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200"
-                        value={adjSubjectId || subjects[0]?.id || ""}
+                        value={adjSubjectId || sortedCatalogSubjects[0]?.id || ""}
                         onChange={(e) => setAdjSubjectId(e.target.value)}
                       >
-                        {subjects.map((sb) => (
+                        {sortedCatalogSubjects.map((sb) => (
                           <option key={sb.id} value={sb.id}>
                             {sb.code} - {sb.name}
                           </option>
@@ -594,7 +605,8 @@ export function Subjects() {
                           className="h-9 text-xs shrink-0 bg-[#155DFC] text-white"
                           onClick={() => {
                             const stId = adjStudentId || students[0]?.id;
-                            const sbId = adjSubjectId || subjects[0]?.id;
+                            const sbId =
+                              adjSubjectId || sortedCatalogSubjects[0]?.id;
                             if (!stId || !sbId) return;
                             adjustStudentEnrollment(
                               stId,
@@ -815,7 +827,11 @@ export function Subjects() {
           title={
             subjectModalMode === "add" ? "Add New Subject" : "Edit Subject"
           }
-          description="Enter subject details mapped to the selected section."
+          description={
+            isPerTermMode
+              ? "Enter subject details mapped to the selected section."
+              : "Add or update a master catalog course available across all terms and sections."
+          }
           className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
         >
           <form onSubmit={handleSubjectSubmit} className="space-y-4 pt-2">
@@ -825,6 +841,7 @@ export function Subjects() {
               </Label>
               <Input
                 required
+                maxLength={16}
                 placeholder="e.g. CS101"
                 value={subjectForm.code}
                 onChange={(e) =>
@@ -838,6 +855,7 @@ export function Subjects() {
               </Label>
               <Input
                 required
+                maxLength={128}
                 placeholder="e.g. Introduction to Programming"
                 value={subjectForm.name}
                 onChange={(e) =>

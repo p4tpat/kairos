@@ -198,7 +198,7 @@ export function SchedulePreview({
       if (matchingSecIds.size === 0) {
         for (const s of subjects) {
           if (!assignedSubIds.includes(s.id)) continue;
-          if (s.cohortIds && s.cohortIds.length > 0) {
+          if (s.cohortIds !== undefined) {
             s.cohortIds.forEach((cid) => matchingSecIds.add(cid));
           } else if (s.sectionId) {
             matchingSecIds.add(s.sectionId);
@@ -236,7 +236,7 @@ export function SchedulePreview({
     // Pre-index subject enrollment per cohort to avoid filtering all subjects for every cohort
     const subjectsForCohort = new Map<string, typeof subjects>();
     for (const s of subjects) {
-      if (s.cohortIds && s.cohortIds.length > 0) {
+      if (s.cohortIds !== undefined) {
         for (const cid of s.cohortIds) {
           const list = subjectsForCohort.get(cid);
           if (list) list.push(s);

@@ -619,6 +619,7 @@ export function Rooms() {
               </Label>
               <Input
                 required
+                maxLength={32}
                 placeholder="e.g. Room 801 or Lab 1004"
                 value={roomForm.name}
                 onChange={(e) =>

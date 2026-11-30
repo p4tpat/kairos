@@ -103,10 +103,9 @@ export function StudentDashboard() {
     if (droppedIds.has(s.id)) return false;
     if (addedIds.has(s.id)) return true;
     if (!currentSection) return false;
-    return (
-      (s.cohortIds && s.cohortIds.includes(currentSection.id)) ||
-      s.sectionId === currentSection.id
-    );
+    return s.cohortIds !== undefined
+      ? s.cohortIds.includes(currentSection.id)
+      : s.sectionId === currentSection.id;
   });
 
   const [preferencesFilled, setPreferencesFilled] = useState(

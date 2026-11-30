@@ -86,6 +86,15 @@ def _parse_employment_type(value: str) -> EmploymentType:
     return EmploymentType(normalized)
 
 
+def _ensure_no_timetable_refs(db, entity_label: str, **filter_kw) -> None:
+    """Prevent deleting catalog rows referenced by persisted timetable assignments."""
+    if db.query(TimetableAssignment).filter_by(**filter_kw).first() is not None:
+        raise Exception(
+            f"Cannot delete {entity_label} while timetable assignments reference it. "
+            "Clear or delete the timetable instance first."
+        )
+
+
 @strawberry.type
 class Mutation:
     # --- Timetable Mutations ---
@@ -543,6 +552,7 @@ class Mutation:
         room = db.get(Room, room_uuid)
         if room is None:
             return False
+        _ensure_no_timetable_refs(db, "room", room_id=room_uuid)
         db.query(RoomBlockedTimeslot).filter_by(room_id=room_uuid).delete()
         db.delete(room)
         db.commit()
@@ -601,6 +611,7 @@ class Mutation:
         subject = db.get(Subject, subj_uuid)
         if subject is None:
             return False
+        _ensure_no_timetable_refs(db, "subject", subject_id=subj_uuid)
         db.query(InstructorSubjectAssignment).filter_by(subject_id=subj_uuid).delete()
         db.query(CohortSubjectEnrollment).filter_by(subject_id=subj_uuid).delete()
         db.query(StudentSubjectAdjustment).filter_by(subject_id=subj_uuid).delete()
@@ -676,6 +687,7 @@ class Mutation:
         instructor = db.get(Instructor, inst_uuid)
         if instructor is None:
             return False
+        _ensure_no_timetable_refs(db, "instructor", instructor_id=inst_uuid)
         db.query(InstructorSubjectAssignment).filter_by(
             instructor_id=inst_uuid
         ).delete()
@@ -758,6 +770,7 @@ class Mutation:
         cohort = db.get(Cohort, coh_uuid)
         if cohort is None:
             return False
+        _ensure_no_timetable_refs(db, "cohort", cohort_id=coh_uuid)
         db.query(CohortAssignment).filter_by(cohort_id=coh_uuid).delete()
         db.query(CohortSubjectEnrollment).filter_by(cohort_id=coh_uuid).delete()
         db.delete(cohort)
