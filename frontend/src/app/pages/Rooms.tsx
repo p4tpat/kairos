@@ -30,22 +30,10 @@ import {
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useSearchParams } from "react-router";
-
-const DEFAULT_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-const ALL_DAY_NAMES = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-];
-const DEFAULT_SLOTS = [
-  { id: "1", label: "8:00 AM - 11:00 AM" },
-  { id: "2", label: "1:00 PM - 4:00 PM" },
-  { id: "3", label: "5:00 PM - 8:00 PM" },
-];
+import {
+  getActiveDaysFromTimeslots,
+  getActiveSlotsFromTimeslots,
+} from "../utils/scheduleGrid";
 
 export function Rooms() {
   const {
@@ -94,29 +82,19 @@ export function Rooms() {
     rooms[0] ||
     null;
 
-  const activeDays =
-    timeslots.length > 0
-      ? Array.from(new Set(timeslots.map((t) => t.dayOfWeek)))
-          .sort((a, b) => a - b)
-          .map((d) => ALL_DAY_NAMES[d] || `Day ${d}`)
-      : DEFAULT_DAYS;
+  const activeDays = useMemo(
+    () => getActiveDaysFromTimeslots(timeslots).map((d) => d.name),
+    [timeslots],
+  );
 
-  const activeSlots =
-    timeslots.length > 0
-      ? Array.from(new Set(timeslots.map((t) => t.slotIndex)))
-          .sort((a, b) => a - b)
-          .map((idx) => {
-            const sample = timeslots.find((t) => t.slotIndex === idx);
-            const fallbackLabel = DEFAULT_SLOTS[idx]?.label || `Slot ${idx + 1}`;
-            return {
-              id: String(idx + 1),
-              label:
-                sample?.startTime && sample?.endTime
-                  ? `${sample.startTime} - ${sample.endTime}`
-                  : fallbackLabel,
-            };
-          })
-      : DEFAULT_SLOTS;
+  const activeSlots = useMemo(
+    () =>
+      getActiveSlotsFromTimeslots(timeslots).map((s) => ({
+        id: s.blockKeyId,
+        label: s.timeLabel,
+      })),
+    [timeslots],
+  );
 
   // Room Modal State
   const [isRoomDialogOpen, setIsRoomDialogOpen] = useState(false);

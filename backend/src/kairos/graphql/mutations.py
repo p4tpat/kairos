@@ -1,10 +1,14 @@
+import re
 import strawberry
 import uuid
+from collections import defaultdict
 from datetime import datetime
 from typing import Optional, List
 from sqlalchemy import func
 from .types import (
     TimeslotType,
+    TimeslotSyncInput,
+    SyncTimeslotsResult,
     RoomType,
     SubjectType,
     ModalityType,
@@ -93,6 +97,131 @@ def _ensure_no_timetable_refs(db, entity_label: str, **filter_kw) -> None:
             f"Cannot delete {entity_label} while timetable assignments reference it. "
             "Clear or delete the timetable instance first."
         )
+
+
+_CLOCK_RE = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*(AM|PM)?\s*$", re.IGNORECASE)
+_DAY_LABELS = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+]
+
+
+def _parse_clock_minutes(value: str) -> int:
+    """Parse 12-hour ('08:00 AM') or 24-hour ('13:00') clock strings into minutes."""
+    match = _CLOCK_RE.match(value or "")
+    if not match:
+        raise Exception(
+            f"Invalid time format '{value}'. Use HH:MM AM/PM (e.g. '08:00 AM')."
+        )
+    hour = int(match.group(1))
+    minute = int(match.group(2))
+    meridiem = match.group(3)
+    if minute < 0 or minute > 59:
+        raise Exception(f"Invalid minutes in time '{value}'.")
+    if meridiem:
+        if hour < 1 or hour > 12:
+            raise Exception(f"Invalid 12-hour clock value in '{value}'.")
+        upper = meridiem.upper()
+        if upper == "AM":
+            hour = 0 if hour == 12 else hour
+        else:
+            hour = 12 if hour == 12 else hour + 12
+    elif hour < 0 or hour > 23:
+        raise Exception(f"Invalid 24-hour clock value in '{value}'.")
+    return hour * 60 + minute
+
+
+def _validate_sync_timeslots(slots: List[TimeslotSyncInput]) -> None:
+    """Validate bounds, intra-day overlaps, sequential slot indices, and weekly uniformity."""
+    if not slots:
+        raise Exception("At least one operating day and timeslot must remain active.")
+
+    by_day: dict[int, list[tuple[TimeslotSyncInput, int, int]]] = defaultdict(list)
+    for item in slots:
+        if not (0 <= item.day_of_week <= 6):
+            raise Exception(f"Day of week must be 0..6, got {item.day_of_week}.")
+        if item.slot_index < 0:
+            raise Exception(f"Slot index must be non-negative, got {item.slot_index}.")
+        start_min = _parse_clock_minutes(item.start_time)
+        end_min = _parse_clock_minutes(item.end_time)
+        if start_min >= end_min:
+            day_name = _DAY_LABELS[item.day_of_week]
+            raise Exception(
+                f"{day_name} slot '{item.start_time} - {item.end_time}' must end after it starts."
+            )
+        by_day[item.day_of_week].append((item, start_min, end_min))
+
+    canonical_pattern: Optional[tuple[tuple[int, int, int], ...]] = None
+    canonical_day: Optional[str] = None
+
+    for day in sorted(by_day.keys()):
+        day_name = _DAY_LABELS[day]
+        day_entries = sorted(by_day[day], key=lambda entry: entry[0].slot_index)
+        seen_indices: set[int] = set()
+        prev_end = -1
+        day_sig: list[tuple[int, int, int]] = []
+
+        for expected_idx, (item, start_min, end_min) in enumerate(day_entries):
+            if item.slot_index in seen_indices:
+                raise Exception(
+                    f"Duplicate slot index {item.slot_index} on {day_name}."
+                )
+            seen_indices.add(item.slot_index)
+            if item.slot_index != expected_idx:
+                raise Exception(
+                    f"{day_name} slot indices must be contiguous (0..{len(day_entries) - 1})."
+                )
+            if start_min < prev_end:
+                raise Exception(
+                    f"Overlapping time windows on {day_name} ({item.start_time} - {item.end_time})."
+                )
+            prev_end = end_min
+            day_sig.append((item.slot_index, start_min, end_min))
+
+        sig_tuple = tuple(day_sig)
+        if canonical_pattern is None:
+            canonical_pattern = sig_tuple
+            canonical_day = day_name
+        elif sig_tuple != canonical_pattern:
+            raise Exception(
+                f"Schedule mismatch: {day_name} does not match {canonical_day}. "
+                "All active operating days must share identical time slots."
+            )
+
+
+def _cleanup_timeslot_references(db, target_ids: set[uuid.UUID], valid_ids: set[uuid.UUID]) -> tuple[int, int]:
+    """Delete assignments and blocked slots referencing deleted or orphaned timeslots."""
+    stale_assign_filter = (
+        TimetableAssignment.timeslot_id.in_(target_ids)
+        | ~TimetableAssignment.timeslot_id.in_(valid_ids)
+        if valid_ids
+        else True
+    )
+    removed_assignments = (
+        db.query(TimetableAssignment)
+        .filter(stale_assign_filter)
+        .delete(synchronize_session=False)
+    )
+
+    removed_blocks = 0
+    for model in (RoomBlockedTimeslot, InstructorBlockedTimeslot):
+        stale_block_filter = (
+            model.timeslot_id.in_(target_ids) | ~model.timeslot_id.in_(valid_ids)
+            if valid_ids
+            else True
+        )
+        removed_blocks += (
+            db.query(model)
+            .filter(stale_block_filter)
+            .delete(synchronize_session=False)
+        )
+
+    return int(removed_assignments or 0), int(removed_blocks or 0)
 
 
 @strawberry.type
@@ -508,12 +637,133 @@ class Mutation:
             ts_uuid = uuid.UUID(str(id))
             ts = db.get(Timeslot, ts_uuid)
             if ts:
+                all_ids = {r.id for r in db.query(Timeslot.id).all()}
+                _cleanup_timeslot_references(db, {ts_uuid}, all_ids)
                 db.delete(ts)
                 db.commit()
                 return True
         except Exception:
-            pass
+            db.rollback()
         return False
+
+    @strawberry.mutation
+    def sync_timeslots(
+        self,
+        info: strawberry.Info,
+        slots: List[TimeslotSyncInput],
+    ) -> SyncTimeslotsResult:
+        """Atomically replace/update the weekly timeslot grid while pruning stale references."""
+        db = info.context.db
+        _validate_sync_timeslots(slots)
+
+        existing_rows = db.query(Timeslot).all()
+        all_existing_ids = {row.id for row in existing_rows}
+        by_id = {row.id: row for row in existing_rows}
+        by_day_time = {
+            (
+                row.day_of_week,
+                row.start_time.strip().upper(),
+                row.end_time.strip().upper(),
+            ): row
+            for row in existing_rows
+        }
+        by_day_slot = {(row.day_of_week, row.slot_index): row for row in existing_rows}
+
+        matched_ids: set[uuid.UUID] = set()
+        kept_updates: list[tuple[Timeslot, TimeslotSyncInput]] = []
+        new_items: list[TimeslotSyncInput] = []
+
+        for item in slots:
+            candidate: Optional[Timeslot] = None
+            if item.id:
+                try:
+                    item_uuid = uuid.UUID(str(item.id))
+                    cand = by_id.get(item_uuid)
+                    if (
+                        cand is not None
+                        and cand.id not in matched_ids
+                        and cand.day_of_week == item.day_of_week
+                    ):
+                        candidate = cand
+                except Exception:
+                    pass
+
+            if candidate is None:
+                cand = by_day_time.get(
+                    (
+                        item.day_of_week,
+                        item.start_time.strip().upper(),
+                        item.end_time.strip().upper(),
+                    )
+                )
+                if cand is not None and cand.id not in matched_ids:
+                    candidate = cand
+
+            if candidate is None:
+                cand = by_day_slot.get((item.day_of_week, item.slot_index))
+                if cand is not None and cand.id not in matched_ids:
+                    candidate = cand
+
+            if candidate is not None:
+                matched_ids.add(candidate.id)
+                kept_updates.append((candidate, item))
+            else:
+                new_items.append(item)
+
+        removed_ids = all_existing_ids - matched_ids
+
+        try:
+            removed_assignments, removed_blocked_slots = (
+                _cleanup_timeslot_references(db, removed_ids, all_existing_ids)
+            )
+            if removed_ids:
+                db.query(Timeslot).filter(Timeslot.id.in_(removed_ids)).delete(
+                    synchronize_session=False
+                )
+                db.flush()
+
+            # Temporarily offset any re-indexed kept rows so SQLite uniqueness/triggers don't collide mid-update
+            for idx, (row, item) in enumerate(kept_updates):
+                if row.slot_index != item.slot_index:
+                    row.slot_index = 10000 + idx
+            if kept_updates:
+                db.flush()
+
+            for row, item in kept_updates:
+                row.day_of_week = item.day_of_week
+                row.slot_index = item.slot_index
+                row.start_time = item.start_time.strip()
+                row.end_time = item.end_time.strip()
+
+            for item in new_items:
+                db.add(
+                    Timeslot(
+                        day_of_week=item.day_of_week,
+                        slot_index=item.slot_index,
+                        start_time=item.start_time.strip(),
+                        end_time=item.end_time.strip(),
+                    )
+                )
+
+            db.commit()
+
+            refreshed = (
+                db.query(Timeslot)
+                .order_by(
+                    Timeslot.day_of_week.asc(),
+                    Timeslot.slot_index.asc(),
+                    Timeslot.created_at.asc(),
+                )
+                .all()
+            )
+            return SyncTimeslotsResult(
+                timeslots=refreshed,
+                removed_assignments=removed_assignments,
+                removed_blocked_slots=removed_blocked_slots,
+            )
+        except Exception:
+            db.rollback()
+            raise
 
     # --- Room Mutations ---
     @strawberry.mutation

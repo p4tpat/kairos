@@ -1040,6 +1040,46 @@ export const api = {
     return data.deleteTimeslot;
   },
 
+  async syncTimeslots(
+    slots: Array<{
+      id?: string;
+      dayOfWeek: number;
+      slotIndex: number;
+      startTime: string;
+      endTime: string;
+    }>,
+  ): Promise<{
+    timeslots: ApiTimeslot[];
+    removedAssignments: number;
+    removedBlockedSlots: number;
+  }> {
+    const data = await fetchGraphQL<{
+      syncTimeslots: {
+        timeslots: ApiTimeslot[];
+        removedAssignments: number;
+        removedBlockedSlots: number;
+      };
+    }>(
+      `
+      mutation($slots: [TimeslotSyncInput!]!) {
+        syncTimeslots(slots: $slots) {
+          timeslots {
+            id
+            dayOfWeek
+            slotIndex
+            startTime
+            endTime
+          }
+          removedAssignments
+          removedBlockedSlots
+        }
+      }
+    `,
+      { slots },
+    );
+    return data.syncTimeslots;
+  },
+
   async createRoom(code: string, modalityId: string): Promise<ApiRoom> {
     const data = await fetchGraphQL<{ createRoom: ApiRoom }>(
       `

@@ -262,3 +262,111 @@ class TestDBOrchestatedSolving:
         assert "BSIT-PF2" in detail["message"]
         assert "CS-NOINST" in detail["message"]
         assert "no qualified instructors assigned" in detail["message"]
+
+    def test_db_solve_tuesday_to_saturday_schedule(self, client, db_session):
+        """
+        Verify solver handles non-Monday operating days (Tuesday..Saturday, days 1..5)
+        with Saturday preferences cleanly and persists assignments only onto active days.
+        """
+        from kairos.models import TimetablePreference
+
+        mod = Modality(label="Lecture-TueSat")
+        db_session.add(mod)
+        db_session.flush()
+
+        term = Term(
+            name="2026-TueSat",
+            start_date=date(2026, 9, 1),
+            end_date=date(2026, 12, 15),
+        )
+        db_session.add(term)
+        db_session.flush()
+
+        # Only Tuesday..Saturday (days 1..5), 2 slots/day (no Monday!)
+        for day in range(1, 6):
+            db_session.add_all(
+                [
+                    Timeslot(
+                        day_of_week=day,
+                        slot_index=0,
+                        start_time="08:00 AM",
+                        end_time="11:00 AM",
+                    ),
+                    Timeslot(
+                        day_of_week=day,
+                        slot_index=1,
+                        start_time="01:00 PM",
+                        end_time="04:00 PM",
+                    ),
+                ]
+            )
+        db_session.flush()
+
+        room = Room(code="R-TUESAT", modality_id=mod.id)
+        subj = Subject(
+            code="TS101",
+            description="Tue-Sat Course",
+            units=3,
+            modality_id=mod.id,
+        )
+        inst = Instructor(
+            first_name="Sat",
+            last_name="Teacher",
+            employment_type=EmploymentType.FULL_TIME,
+            max_units=12,
+            email="sat.teacher@test.edu",
+        )
+        coh = Cohort(code="BSCS-TS1")
+        db_session.add_all([room, subj, inst, coh])
+        db_session.flush()
+
+        db_session.add_all(
+            [
+                InstructorSubjectAssignment(
+                    instructor_id=inst.id, subject_id=subj.id
+                ),
+                CohortSubjectEnrollment(
+                    cohort_id=coh.id, subject_id=subj.id, term_id=term.id
+                ),
+                TimetablePreference(
+                    entity_type="instructor",
+                    entity_id=str(inst.id),
+                    term_id=term.id,
+                    preferences={
+                        "day_preferences": [{"day": 5, "score": 10}],
+                        "slot_preferences": [{"slot_id": 0, "score": 9}],
+                        "gap_minimization": 5,
+                    },
+                ),
+            ]
+        )
+        db_session.commit()
+
+        res = client.post(
+            "/api/solvers",
+            json={
+                "term_id": str(term.id),
+                "config": {"population_size": 10, "max_generations": 30},
+            },
+        )
+        assert res.status_code == 201
+        solver_id = res.json()["solver_id"]
+        client.post(f"/api/solvers/{solver_id}/start")
+        for _ in range(100):
+            prog = client.get(f"/api/solvers/{solver_id}/progress").json()
+            if prog["status"] in ["completed", "failed"]:
+                break
+            time.sleep(0.05)
+
+        assert prog["status"] == "completed"
+        assert prog["hard_violations"] == 0
+
+        db_session.expire_all()
+        tt = db_session.query(Timetable).filter_by(term_id=term.id).first()
+        assert tt is not None
+        asgs = db_session.query(TimetableAssignment).filter_by(timetable_id=tt.id).all()
+        assert len(asgs) == 1
+        assigned_ts = db_session.get(Timeslot, asgs[0].timeslot_id)
+        assert assigned_ts is not None
+        assert 1 <= assigned_ts.day_of_week <= 5
+        client.delete(f"/api/solvers/{solver_id}")

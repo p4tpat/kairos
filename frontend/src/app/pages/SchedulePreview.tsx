@@ -4,6 +4,12 @@ import { useAppContext, Section } from "../context/AppContext";
 import { api, ApiTimetableAssignment, ApiTimeslot } from "../services/api";
 import { EmptyState } from "../components/PagePatterns";
 import { Calendar, LayoutGrid, Table as TableIcon } from "lucide-react";
+import {
+  formatTimeslotRange,
+  getActiveDaysFromTimeslots,
+  getActiveSlotsFromTimeslots,
+  getDayName,
+} from "../utils/scheduleGrid";
 
 interface SchedulePreviewProps {
   stage?: string | undefined;
@@ -14,26 +20,12 @@ interface SchedulePreviewProps {
 }
 
 function formatDayName(dayOfWeek: number): string {
-  const dayNames = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-  ];
-  return dayNames[dayOfWeek % 7] || "Monday";
+  return getDayName(dayOfWeek);
 }
 
 function formatTimeslotLabel(ts?: ApiTimeslot): string {
   if (!ts) return "Unassigned";
-  if (ts.startTime && ts.endTime) {
-    return `${ts.startTime} - ${ts.endTime}`;
-  }
-  if (ts.startTime) return ts.startTime;
-  if (ts.endTime) return ts.endTime;
-  return "Unassigned";
+  return formatTimeslotRange(ts.startTime, ts.endTime, ts.slotIndex);
 }
 
 export function SchedulePreview({
@@ -77,27 +69,21 @@ export function SchedulePreview({
   );
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
 
-  const activeDays = useMemo(() => {
-    if (timeslots.length === 0) return [0, 1, 2, 3, 4];
-    const days = Array.from(new Set(timeslots.map((t) => t.dayOfWeek))).sort(
-      (a, b) => a - b,
-    );
-    return days.length > 0 ? days : [0, 1, 2, 3, 4];
-  }, [timeslots]);
+  const activeDays = useMemo(
+    () => getActiveDaysFromTimeslots(timeslots).map((d) => d.dayOfWeek),
+    [timeslots],
+  );
 
-  const activeSlotRows = useMemo(() => {
-    const slotMap = new Map<number, string>();
-    const sorted = [...timeslots].sort((a, b) => a.slotIndex - b.slotIndex);
-    for (const ts of sorted) {
-      if (!slotMap.has(ts.slotIndex)) {
-        slotMap.set(ts.slotIndex, formatTimeslotLabel(ts));
-      }
-    }
-    return Array.from(slotMap.entries()).map(([slotIndex, label]) => ({
-      slotIndex,
-      label,
-    }));
-  }, [timeslots]);
+  const activeSlotRows = useMemo(
+    () =>
+      timeslots.length > 0
+        ? getActiveSlotsFromTimeslots(timeslots).map((s) => ({
+            slotIndex: s.slotIndex,
+            label: s.timeLabel,
+          }))
+        : [],
+    [timeslots],
+  );
 
   useEffect(() => {
     if (contextTimeslots.length > 0) {

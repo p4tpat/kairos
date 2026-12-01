@@ -36,6 +36,22 @@ class TimeslotType:
     end_time: str
 
 
+@strawberry.input
+class TimeslotSyncInput:
+    day_of_week: int
+    slot_index: int
+    start_time: str
+    end_time: str
+    id: Optional[strawberry.ID] = None
+
+
+@strawberry.type
+class SyncTimeslotsResult:
+    timeslots: List[TimeslotType]
+    removed_assignments: int
+    removed_blocked_slots: int
+
+
 @strawberry.type
 class ModalityType:
     id: strawberry.ID

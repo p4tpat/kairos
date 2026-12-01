@@ -533,3 +533,156 @@ class TestFullEntityCRUD:
             },
         )
         assert clear_res.json()["data"]["clearTimetableAssignments"] is True
+
+
+class TestSyncTimeslots:
+    def test_sync_timeslots_rejects_unequal_days_and_syncs_tue_to_sat(
+        self, client, db_session, seeded_db
+    ):
+        """
+        syncTimeslots rejects uneven active day slots and atomically transitions
+        from Mon-Fri to Tue-Sat while removing stale references cleanly.
+        """
+        seed = seeded_db
+        from kairos.models import (
+            Timetable,
+            TimetableAssignment,
+            RoomBlockedTimeslot,
+        )
+
+        # Create a draft timetable with 1 assignment on Monday (day=0, slot=0)
+        # and 1 preserved assignment on Tuesday (day=1, slot=0)
+        tt = Timetable(term_id=seed.term_id, is_active=False)
+        db_session.add(tt)
+        db_session.flush()
+        mon_ts_id = seed.timeslots_by_day_slot[(0, 0)]
+        tue_ts_id = seed.timeslots_by_day_slot[(1, 0)]
+        db_session.add_all(
+            [
+                TimetableAssignment(
+                    timetable_id=tt.id,
+                    cohort_id=seed.cohort_ids[0],
+                    subject_id=seed.subject_ids[0],
+                    instructor_id=seed.instructor_ids[0],
+                    room_id=seed.room_ids[0],
+                    timeslot_id=mon_ts_id,
+                    is_pinned=False,
+                ),
+                TimetableAssignment(
+                    timetable_id=tt.id,
+                    cohort_id=seed.cohort_ids[1],
+                    subject_id=seed.subject_ids[1],
+                    instructor_id=seed.instructor_ids[1],
+                    room_id=seed.room_ids[1],
+                    timeslot_id=tue_ts_id,
+                    is_pinned=True,
+                ),
+                RoomBlockedTimeslot(
+                    term_id=seed.term_id,
+                    room_id=seed.room_ids[0],
+                    timeslot_id=mon_ts_id,
+                ),
+            ]
+        )
+        db_session.commit()
+
+        # 1. Unequal slots across active days should fail validation cleanly
+        bad_slots = [
+            {
+                "dayOfWeek": 1,
+                "slotIndex": 0,
+                "startTime": "08:00 AM",
+                "endTime": "11:00 AM",
+            },
+            {
+                "dayOfWeek": 1,
+                "slotIndex": 1,
+                "startTime": "01:00 PM",
+                "endTime": "04:00 PM",
+            },
+            {
+                "dayOfWeek": 2,
+                "slotIndex": 0,
+                "startTime": "08:00 AM",
+                "endTime": "11:00 AM",
+            },
+        ]
+        bad_res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation($slots: [TimeslotSyncInput!]!) {
+                    syncTimeslots(slots: $slots) {
+                        timeslots { id }
+                    }
+                }
+                """,
+                "variables": {"slots": bad_slots},
+            },
+        )
+        assert bad_res.status_code == 200
+        assert "errors" in bad_res.json()
+        assert "Schedule mismatch" in bad_res.json()["errors"][0]["message"]
+
+        # 2. Equal Tue-Sat (days 1..5) with Morning & Evening re-indexed to 0..1
+        tue_sat_slots = []
+        for d in range(1, 6):
+            tue_sat_slots.append(
+                {
+                    "dayOfWeek": d,
+                    "slotIndex": 0,
+                    "startTime": "08:00 AM",
+                    "endTime": "11:00 AM",
+                }
+            )
+            tue_sat_slots.append(
+                {
+                    "dayOfWeek": d,
+                    "slotIndex": 1,
+                    "startTime": "05:00 PM",
+                    "endTime": "08:00 PM",
+                }
+            )
+
+        ok_res = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation($slots: [TimeslotSyncInput!]!) {
+                    syncTimeslots(slots: $slots) {
+                        removedAssignments
+                        removedBlockedSlots
+                        timeslots {
+                            id
+                            dayOfWeek
+                            slotIndex
+                            startTime
+                            endTime
+                        }
+                    }
+                }
+                """,
+                "variables": {"slots": tue_sat_slots},
+            },
+        )
+        assert ok_res.status_code == 200
+        payload = ok_res.json()["data"]["syncTimeslots"]
+        assert payload["removedAssignments"] == 1
+        assert payload["removedBlockedSlots"] == 1
+        assert len(payload["timeslots"]) == 10
+        assert sorted({t["dayOfWeek"] for t in payload["timeslots"]}) == [
+            1,
+            2,
+            3,
+            4,
+            5,
+        ]
+        # Verify Tuesday assignment survived cleanly
+        db_session.expire_all()
+        remaining = (
+            db_session.query(TimetableAssignment)
+            .filter_by(timetable_id=tt.id)
+            .all()
+        )
+        assert len(remaining) == 1
+        assert remaining[0].timeslot_id == tue_ts_id

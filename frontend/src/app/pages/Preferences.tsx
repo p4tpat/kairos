@@ -13,6 +13,10 @@ import {
 import { PageHeader } from "../components/PagePatterns";
 import { useAppContext, Instructor, Section } from "../context/AppContext";
 import {
+  getActiveDaysFromTimeslots,
+  getActiveSlotsFromTimeslots,
+} from "../utils/scheduleGrid";
+import {
   Search,
   Filter,
   Mail,
@@ -82,7 +86,20 @@ const SquareLegend = (props: any) => {
 };
 
 export function Preferences() {
-  const { instructors, sections, students } = useAppContext();
+  const { instructors, sections, students, timeslots } = useAppContext();
+
+  const activeDayNames = useMemo(
+    () => getActiveDaysFromTimeslots(timeslots).map((d) => d.name),
+    [timeslots],
+  );
+  const activeSlots = useMemo(
+    () => getActiveSlotsFromTimeslots(timeslots),
+    [timeslots],
+  );
+  const activeSlotPrefKeys = useMemo(
+    () => activeSlots.map((s) => s.prefId),
+    [activeSlots],
+  );
 
   const [instructorSearch, setInstructorSearch] = useState("");
   const deferredInstructorSearch = useDeferredValue(instructorSearch);
@@ -141,18 +158,12 @@ export function Preferences() {
     const total = answered.length;
     if (total === 0) return null;
 
-    const workDays = [
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-    ].map((day) => {
+    const workDays = activeDayNames.map((day) => {
       const yes = answered.filter((s) => s.preferences!.workDays[day]).length;
       return { name: day, yes, no: total - yes };
     });
 
-    const timeOfDay = ["Morning", "Afternoon", "Evening"].map((time) => {
+    const timeOfDay = activeSlotPrefKeys.map((time) => {
       const yes = answered.filter((s) => s.preferences!.timeOfDay[time]).length;
       return { name: time, yes, no: total - yes };
     });
@@ -167,7 +178,7 @@ export function Preferences() {
     );
 
     return { workDays, timeOfDay, gapMinimization };
-  }, [selectedSection, studentsAnswered]);
+  }, [selectedSection, studentsAnswered, activeDayNames, activeSlotPrefKeys]);
 
   // Compute weight data - lines for students who answered yes, with 0 for "no" so lines don't break
   const weightData = useMemo(() => {
@@ -200,20 +211,14 @@ export function Preferences() {
     };
 
     return {
-      workDays: buildLineData(
-        ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-        "workDays",
-      ),
-      timeOfDay: buildLineData(
-        ["Morning", "Afternoon", "Evening"],
-        "timeOfDay",
-      ),
+      workDays: buildLineData(activeDayNames, "workDays"),
+      timeOfDay: buildLineData(activeSlotPrefKeys, "timeOfDay"),
       gapMinimization: buildLineData(
         ["Minimize Dead Days", "Minimize Dead Hours"],
         "gapMinimization",
       ),
     };
-  }, [selectedSection, studentsAnswered]);
+  }, [selectedSection, studentsAnswered, activeDayNames, activeSlotPrefKeys]);
 
   // Compute summary
   const summaryData = useMemo(() => {
@@ -375,32 +380,29 @@ export function Preferences() {
               <CardTitle className="text-lg">Work Day Preference</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map(
-                (day) => {
-                  const isYes =
-                    selectedInstructor!.preferences?.workDays?.[day];
-                  const weight =
-                    selectedInstructor!.preferences?.weights?.workDays?.[day];
-                  return (
-                    <div
-                      key={day}
-                      className="flex items-center justify-between py-2 border-b border-neutral-100 last:border-0 last:pb-0"
-                    >
-                      <span className="font-medium">{day}</span>
-                      <div className="flex items-center gap-4">
-                        <span className="text-sm font-semibold">
-                          {isYes ? "Preferred (Yes)" : "Not Preferred (No)"}
-                        </span>
-                        <span
-                          className={`text-sm px-2 py-0.5 rounded ${isYes ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300" : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"}`}
-                        >
-                          Weight: {isYes ? (weight ?? "N/A") : "N/A"}
-                        </span>
-                      </div>
+              {activeDayNames.map((day) => {
+                const isYes = selectedInstructor!.preferences?.workDays?.[day];
+                const weight =
+                  selectedInstructor!.preferences?.weights?.workDays?.[day];
+                return (
+                  <div
+                    key={day}
+                    className="flex items-center justify-between py-2 border-b border-neutral-100 last:border-0 last:pb-0"
+                  >
+                    <span className="font-medium">{day}</span>
+                    <div className="flex items-center gap-4">
+                      <span className="text-sm font-semibold">
+                        {isYes ? "Preferred (Yes)" : "Not Preferred (No)"}
+                      </span>
+                      <span
+                        className={`text-sm px-2 py-0.5 rounded ${isYes ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300" : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"}`}
+                      >
+                        Weight: {isYes ? (weight ?? "N/A") : "N/A"}
+                      </span>
                     </div>
-                  );
-                },
-              )}
+                  </div>
+                );
+              })}
             </CardContent>
           </Card>
 
@@ -409,17 +411,20 @@ export function Preferences() {
               <CardTitle className="text-lg">Time-of-Day Bias</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {["Morning", "Afternoon", "Evening"].map((time) => {
+              {activeSlots.map((slot) => {
+                const time = slot.prefId;
                 const isYes =
                   selectedInstructor!.preferences?.timeOfDay?.[time];
                 const weight =
                   selectedInstructor!.preferences?.weights?.timeOfDay?.[time];
                 return (
                   <div
-                    key={time}
+                    key={slot.slotIndex}
                     className="flex items-center justify-between py-2 border-b border-neutral-100 last:border-0 last:pb-0"
                   >
-                    <span className="font-medium">{time}</span>
+                    <span className="font-medium">
+                      {time} ({slot.timeLabel})
+                    </span>
                     <div className="flex items-center gap-4">
                       <span className="text-sm font-semibold">
                         {isYes ? "Preferred (Yes)" : "Not Preferred (No)"}

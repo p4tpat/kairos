@@ -15,6 +15,7 @@ import {
   ApiTimetablePreference,
   ApiStudentSubjectAdjustment,
 } from "../services/api";
+import { ALL_DAY_NAMES, SLOT_NAMES } from "../utils/scheduleGrid";
 
 export type UserProfile = {
   id: string;
@@ -104,18 +105,6 @@ export type AcademicTerm = {
   status: "Published" | "Draft" | "Archived";
 };
 
-const DAY_NAMES = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-];
-
-const SLOT_NAMES = ["Morning", "Afternoon", "Evening"];
-
 function parseCohortMeta(code: string): { yearLevel: string; course: string } {
   const upper = code.toUpperCase();
   const yearMatch = upper.match(/(\d)/);
@@ -156,7 +145,7 @@ function splitFullName(fullName: string): {
 }
 
 function timeslotToKey(ts: ApiTimeslot): string {
-  const dayName = DAY_NAMES[ts.dayOfWeek] || `Day${ts.dayOfWeek}`;
+  const dayName = ALL_DAY_NAMES[ts.dayOfWeek] || `Day${ts.dayOfWeek}`;
   return `${dayName}-${ts.slotIndex + 1}`;
 }
 
@@ -167,7 +156,7 @@ function parsePreferenceRecord(
   const workDays: Record<string, boolean> = {};
   const workDayWeights: Record<string, number> = {};
   for (const dp of pref.preferences.day_preferences || []) {
-    const dayName = DAY_NAMES[dp.day];
+    const dayName = ALL_DAY_NAMES[dp.day];
     if (dayName) {
       workDays[dayName] = dp.score >= 5;
       workDayWeights[dayName] = dp.score;
@@ -290,6 +279,15 @@ interface AppState {
 
   timeslots: ApiTimeslot[];
   refreshTimeslots: () => Promise<void>;
+  syncScheduleTimeslots: (
+    slots: Array<{
+      id?: string;
+      dayOfWeek: number;
+      slotIndex: number;
+      startTime: string;
+      endTime: string;
+    }>,
+  ) => Promise<{ removedAssignments: number; removedBlockedSlots: number }>;
 
   timetables: ApiTimetable[];
   refreshTimetables: (termIdOverride?: string) => Promise<void>;
@@ -395,6 +393,10 @@ const defaultState: AppState = {
   deleteModality: async () => {},
   timeslots: [],
   refreshTimeslots: async () => {},
+  syncScheduleTimeslots: async () => ({
+    removedAssignments: 0,
+    removedBlockedSlots: 0,
+  }),
   timetables: [],
   refreshTimetables: async () => {},
   studentAdjustments: [],
@@ -875,6 +877,28 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     const fresh = await api.getTimeslots().catch(() => []);
     setTimeslots(fresh);
   }, []);
+
+  const syncScheduleTimeslots = useCallback(
+    async (
+      slots: Array<{
+        id?: string;
+        dayOfWeek: number;
+        slotIndex: number;
+        startTime: string;
+        endTime: string;
+      }>,
+    ) => {
+      const result = await api.syncTimeslots(slots);
+      setTimeslots(result.timeslots);
+      const tid = selectedTermIdRef.current || activeTerm?.id;
+      await refreshBackendData(tid);
+      return {
+        removedAssignments: result.removedAssignments,
+        removedBlockedSlots: result.removedBlockedSlots,
+      };
+    },
+    [activeTerm?.id, refreshBackendData],
+  );
 
   const refreshTimetables = useCallback(
     async (termIdOverride?: string) => {
@@ -1692,6 +1716,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       deleteModality,
       timeslots,
       refreshTimeslots,
+      syncScheduleTimeslots,
       timetables,
       refreshTimetables,
       studentAdjustments,
@@ -1744,6 +1769,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       modalities,
       timeslots,
       refreshTimeslots,
+      syncScheduleTimeslots,
       timetables,
       refreshTimetables,
       studentAdjustments,

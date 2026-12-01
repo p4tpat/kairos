@@ -43,6 +43,11 @@ import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { api, ApiTimeslot, ApiTimetable } from "../services/api";
 import { SchedulePreview } from "./SchedulePreview";
+import {
+  ALL_DAY_NAMES,
+  getActiveDaysFromTimeslots,
+  getDayIndexByName,
+} from "../utils/scheduleGrid";
 
 interface ScheduleAssignment {
   id: string;
@@ -56,8 +61,6 @@ interface ScheduleAssignment {
   isPinned: boolean;
   hasConflict?: boolean;
 }
-
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
 
 interface CanvasAssignmentCardProps {
   assignment: ScheduleAssignment;
@@ -292,7 +295,17 @@ export function TimetableCanvas() {
   const assignmentsRef = useRef<ScheduleAssignment[]>(assignments);
   assignmentsRef.current = assignments;
 
-  // Compute timeslot labels for rows dynamically from database records
+  // Compute active operating days and timeslot rows dynamically from database records
+  const displayDays = React.useMemo(
+    () => getActiveDaysFromTimeslots(dbTimeslots),
+    [dbTimeslots],
+  );
+
+  const activeCellSet = React.useMemo(
+    () => new Set(dbTimeslots.map((ts) => `${ts.dayOfWeek}::${ts.slotIndex}`)),
+    [dbTimeslots],
+  );
+
   const displaySlotRows = React.useMemo(() => {
     if (dbTimeslots.length === 0) {
       return [];
@@ -336,7 +349,9 @@ export function TimetableCanvas() {
 
       const matchesActiveContext = targetTermId === activeTerm?.id;
       if (!forceFetch && matchesActiveContext) {
-        if (contextTimeslots.length > 0) {
+        if (!isLoadingBackend) {
+          setDbTimeslots(contextTimeslots);
+        } else if (contextTimeslots.length > 0) {
           setDbTimeslots(contextTimeslots);
         }
         if (contextTimetables.length > 0 || !isLoadingBackend) {
@@ -348,7 +363,7 @@ export function TimetableCanvas() {
           setLoadedTimetableId(picked?.id ?? null);
           setIsCurrentTimetableActive(Boolean(picked?.isActive));
           setIsLoadingTimetable(false);
-          if (contextTimeslots.length > 0) return;
+          if (contextTimeslots.length > 0 || !isLoadingBackend) return;
         }
       }
 
@@ -417,7 +432,7 @@ export function TimetableCanvas() {
       const ts = timeslotMap.get(asg.timeslotId);
       if (!ts) continue;
 
-      const day = DAYS[ts.dayOfWeek] || "Monday";
+      const day = ALL_DAY_NAMES[ts.dayOfWeek] || `Day ${ts.dayOfWeek}`;
       const timeslot =
         ts.startTime && ts.endTime
           ? `${ts.startTime} - ${ts.endTime}`
@@ -637,11 +652,18 @@ export function TimetableCanvas() {
       return;
     }
 
-    const dayIndex = DAYS.indexOf(assignModalSlot.day);
+    const dayIndex = getDayIndexByName(assignModalSlot.day);
     const slotRow = displaySlotRows.find(
       (s) => s.label === assignModalSlot.timeslot,
     );
     const slotIndex = slotRow ? slotRow.slotIndex : 0;
+    if (
+      dayIndex < 0 ||
+      (dbTimeslots.length > 0 && !activeCellSet.has(`${dayIndex}::${slotIndex}`))
+    ) {
+      toast.error("Selected timeslot does not exist in operating schedule.");
+      return;
+    }
 
     try {
       if (assignModalSlot.editingAssignmentId) {
@@ -843,11 +865,21 @@ export function TimetableCanvas() {
         a.day === targetDay && a.timeslot === targetTimeslot && a.id !== id,
     );
 
-    const targetDayIndex = DAYS.indexOf(targetDay);
+    const targetDayIndex = getDayIndexByName(targetDay);
     const targetSlotObj = displaySlotRows.find(
       (s) => s.label === targetTimeslot,
     );
     const targetSlotIndex = targetSlotObj ? targetSlotObj.slotIndex : -1;
+    if (
+      targetDayIndex === -1 ||
+      targetSlotIndex === -1 ||
+      (dbTimeslots.length > 0 &&
+        !activeCellSet.has(`${targetDayIndex}::${targetSlotIndex}`))
+    ) {
+      setDraggedAssignmentId(null);
+      toast.error("Target day/slot is not active in the operating schedule.");
+      return;
+    }
 
     const prevSnapshot = assignments;
 
@@ -1289,17 +1321,23 @@ export function TimetableCanvas() {
           </div>
         )}
         <CardContent className="flex-1 overflow-x-auto p-5 sm:p-6">
-          <div className="min-w-[820px] grid grid-cols-6 gap-3">
+          <div
+            className="grid gap-3"
+            style={{
+              minWidth: `${Math.max(520, 150 + displayDays.length * 155)}px`,
+              gridTemplateColumns: `minmax(140px, 1fr) repeat(${displayDays.length}, minmax(145px, 1fr))`,
+            }}
+          >
             {/* Header Row: Days */}
             <div className="p-3 font-bold text-[11px] text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center">
               Timeslots
             </div>
-            {DAYS.map((day) => (
+            {displayDays.map((dayObj) => (
               <div
-                key={day}
+                key={dayObj.dayOfWeek}
                 className="p-3 text-center font-bold text-xs text-slate-800 dark:text-slate-200 border border-slate-200/70 dark:border-[#1E2E4A] bg-slate-50 dark:bg-[#0B1220] rounded-xl"
               >
-                {day}
+                {dayObj.name}
               </div>
             ))}
 
@@ -1312,7 +1350,11 @@ export function TimetableCanvas() {
                 </div>
 
                 {/* Grid Cells */}
-                {DAYS.map((day) => {
+                {displayDays.map((dayObj) => {
+                  const day = dayObj.name;
+                  const isCellActive =
+                    dbTimeslots.length === 0 ||
+                    activeCellSet.has(`${dayObj.dayOfWeek}::${slot.slotIndex}`);
                   const assignment = assignmentByCell.get(
                     `${day}::${slot.label}`,
                   );
@@ -1322,9 +1364,13 @@ export function TimetableCanvas() {
 
                   return (
                     <div
-                      key={`${day}-${slot.slotIndex}`}
-                      onDragOver={handleDragOver}
-                      onDrop={(e) => handleDrop(e, day, slot.label)}
+                      key={`${dayObj.dayOfWeek}-${slot.slotIndex}`}
+                      onDragOver={isCellActive ? handleDragOver : undefined}
+                      onDrop={
+                        isCellActive
+                          ? (e) => handleDrop(e, day, slot.label)
+                          : undefined
+                      }
                       className="kairos-grid-cell min-h-[118px] rounded-2xl flex flex-col justify-between"
                     >
                       {assignment ? (
@@ -1338,6 +1384,10 @@ export function TimetableCanvas() {
                           onEdit={handleEditAssignment}
                           onDelete={handleDeleteAssignment}
                         />
+                      ) : !isCellActive ? (
+                        <div className="h-full w-full min-h-[118px] flex items-center justify-center text-[11px] font-medium text-slate-400/70 bg-slate-100/40 dark:bg-[#0B1220]/20 rounded-2xl border border-dashed border-slate-200/60 dark:border-[#1E2E4A]/50">
+                          Inactive
+                        </div>
                       ) : (
                         <button
                           type="button"

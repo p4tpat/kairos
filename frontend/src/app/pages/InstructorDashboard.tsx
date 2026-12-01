@@ -23,15 +23,11 @@ import {
 } from "lucide-react";
 import { SchedulePreview } from "./SchedulePreview";
 import * as Tabs from "@radix-ui/react-tabs";
-
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-const DEFAULT_SLOT_CONFIG = [
-  { id: "Morning", slotIndex: 0, label: "08:00 AM - 11:00 AM (Morning)" },
-  { id: "Afternoon", slotIndex: 1, label: "01:00 PM - 04:00 PM (Afternoon)" },
-  { id: "Evening", slotIndex: 2, label: "05:00 PM - 08:00 PM (Evening)" },
-];
-
 import { api } from "../services/api";
+import {
+  getActiveDaysFromTimeslots,
+  getActiveSlotsFromTimeslots,
+} from "../utils/scheduleGrid";
 
 export function InstructorDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -51,22 +47,20 @@ export function InstructorDashboard() {
     currentUser,
   } = useAppContext();
 
-  const SLOTS = useMemo(() => {
-    if (timeslots.length === 0) return DEFAULT_SLOT_CONFIG;
-    const uniqueIndices = Array.from(
-      new Set(timeslots.map((t) => t.slotIndex)),
-    ).sort((a, b) => a - b);
-    return uniqueIndices.map((idx) => {
-      const sample = timeslots.find((t) => t.slotIndex === idx);
-      const fallback = DEFAULT_SLOT_CONFIG[idx];
-      const slotKey = fallback?.id || `Slot ${idx + 1}`;
-      const label =
-        sample?.startTime && sample?.endTime
-          ? `${sample.startTime} - ${sample.endTime}`
-          : fallback?.label || slotKey;
-      return { id: slotKey, slotIndex: idx, label };
-    });
-  }, [timeslots]);
+  const ACTIVE_DAYS = useMemo(
+    () => getActiveDaysFromTimeslots(timeslots),
+    [timeslots],
+  );
+
+  const SLOTS = useMemo(
+    () =>
+      getActiveSlotsFromTimeslots(timeslots).map((s) => ({
+        id: s.prefId,
+        slotIndex: s.slotIndex,
+        label: s.label,
+      })),
+    [timeslots],
+  );
 
   // Dynamic lookup for logged in instructor or fallback
   const currentInstructor: Instructor | undefined =
@@ -133,24 +127,14 @@ export function InstructorDashboard() {
   };
 
   const [dayPrefs, setDayPrefs] = useState<Record<string, number>>(
-    currentInstructor?.preferences?.weights?.workDays || {
-      Monday: 5,
-      Tuesday: 5,
-      Wednesday: 5,
-      Thursday: 5,
-      Friday: 5,
-    },
+    currentInstructor?.preferences?.weights?.workDays || {},
   );
 
   const [enabledTimes, setEnabledTimes] = useState<Record<string, boolean>>(
     currentInstructor?.preferences?.timeOfDay || {},
   );
   const [timePrefs, setTimePrefs] = useState<Record<string, number>>(
-    currentInstructor?.preferences?.weights?.timeOfDay || {
-      Morning: 5,
-      Afternoon: 5,
-      Evening: 5,
-    },
+    currentInstructor?.preferences?.weights?.timeOfDay || {},
   );
 
   const [minGapHours, setMinGapHours] = useState(
@@ -209,9 +193,12 @@ export function InstructorDashboard() {
     if (!currentInstructor) return;
     try {
       if (activeTerm) {
-        const dayRatings = DAYS.map((day, idx) => ({
-          day: idx,
-          score: enabledDays[day] === false ? 1 : (dayPrefs[day] ?? 5),
+        const dayRatings = ACTIVE_DAYS.map((dayObj) => ({
+          day: dayObj.dayOfWeek,
+          score:
+            enabledDays[dayObj.name] === false
+              ? 1
+              : (dayPrefs[dayObj.name] ?? 5),
         }));
         const slotRatings = SLOTS.map((slot) => ({
           slot_id: slot.slotIndex,
@@ -308,26 +295,29 @@ export function InstructorDashboard() {
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
-            {DAYS.map((day) => (
-              <div
-                key={day}
-                className="space-y-3 pb-4 border-b border-neutral-100 dark:border-neutral-800 last:border-0 last:pb-0"
-              >
-                <div className="flex items-center justify-between">
-                  <Label className="text-base font-medium">{day}</Label>
-                  <Switch
-                    checked={enabledDays[day] || false}
-                    onCheckedChange={(checked) =>
-                      setEnabledDays((prev) => ({ ...prev, [day]: checked }))
-                    }
-                  />
+            {ACTIVE_DAYS.map((dayObj) => {
+              const day = dayObj.name;
+              return (
+                <div
+                  key={dayObj.dayOfWeek}
+                  className="space-y-3 pb-4 border-b border-neutral-100 dark:border-neutral-800 last:border-0 last:pb-0"
+                >
+                  <div className="flex items-center justify-between">
+                    <Label className="text-base font-medium">{day}</Label>
+                    <Switch
+                      checked={enabledDays[day] || false}
+                      onCheckedChange={(checked) =>
+                        setEnabledDays((prev) => ({ ...prev, [day]: checked }))
+                      }
+                    />
+                  </div>
+                  {enabledDays[day] &&
+                    renderSlider(dayPrefs[day] ?? 5, (val) =>
+                      setDayPrefs((prev) => ({ ...prev, [day]: val })),
+                    )}
                 </div>
-                {enabledDays[day] &&
-                  renderSlider(dayPrefs[day] ?? 5, (val) =>
-                    setDayPrefs((prev) => ({ ...prev, [day]: val })),
-                  )}
-              </div>
-            ))}
+              );
+            })}
           </CardContent>
         </Card>
 
