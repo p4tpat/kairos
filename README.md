@@ -165,4 +165,4 @@ This public repository was mirrored from a fork of an existing project and prese
 
 - **Maintained & Extended By:** James Mervyn Patricio [`@p4tpat`](<https://github.com/p4tpat>)
 - **Context:** CSELEC10-AI project
-- **Showcase Demo Video (Optional):** [Kairos AI Video Showcase](<https://drive.google.com/file/d/1ONLX8dyM2Ivc1PQPVzchl9UbRFi7y_SJ/view?usp=sharing>)
+- **Showcase Demo Video:** [Kairos AI Video Showcase](<https://drive.google.com/file/d/1ONLX8dyM2Ivc1PQPVzchl9UbRFi7y_SJ/view?usp=sharing>)
