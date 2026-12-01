@@ -1,5 +1,8 @@
 # 🗓️ Kairos: AI-Optimized Class Scheduling System
 
+> [!NOTE]
+> **Upstream Attribution:** This repository is adapted and extended from [**`SEG21-Kouretes Kairos`**](<https://github.com/SEG21-Kouretes/kairos>), originally created by **Team Kouretes**. See [Credits and Attribution](#credits-and-attribution) below for full details.
+
 Kairos is a high-performance, hybrid-polyglot class scheduling system designed to solve NP-hard timetabling optimization problems. It features a rapid-development **Python (FastAPI) web layer** married to a bare-metal **C++ optimization core** leveraging OR-Tools via a memory-safe, non-blocking pybind11 Foreign Function Interface (FFI) bridge.
 
 ---
@@ -148,3 +151,18 @@ Once the backend is running on port `5174`:
 - **Swagger UI:** [http://127.0.0.1:5174/docs](http://127.0.0.1:5174/docs)
 - **ReDoc:** [http://127.0.0.1:5174/redoc](http://127.0.0.1:5174/redoc)
 - **GraphiQL / GraphQL Endpoint (JWT protected):** [http://127.0.0.1:5174/api/graphql](http://127.0.0.1:5174/api/graphql)
+
+---
+
+## Credits and Attribution
+
+This public repository was mirrored from a fork of an existing project and preserves the original Git commit history. All foundational architecture, core C++ optimization engine, and initial thesis work belong to the original creator(s):
+
+- **Original Repository:** [`SEG21-Kouretes Kairos`](<https://github.com/SEG21-Kouretes/kairos>)
+- **Original Team / Co-Authors:** Team Kouretes — iACADEMY
+
+### Fork
+
+- **Maintained & Extended By:** James Mervyn Patricio [`@p4tpat`](<https://github.com/p4tpat>)
+- **Context:** CSELEC10-AI project
+- **Showcase Demo Video (Optional):** [Kairos AI Video Showcase](<https://drive.google.com/file/d/1ONLX8dyM2Ivc1PQPVzchl9UbRFi7y_SJ/view?usp=sharing>)
