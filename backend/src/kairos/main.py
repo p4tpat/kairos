@@ -427,8 +427,11 @@ def build_schedule_request_from_db(
                     entity_type="instructor",
                     day_preferences=day_prefs,
                     slot_preferences=slot_prefs,
-                    gap_minimization_desire=int(
-                        ip.preferences.get("gap_minimization", 0)
+                    gap_minimization_desire=max(
+                        0, min(10, int(ip.preferences.get("gap_minimization", 0)))
+                    ),
+                    dead_days_desire=max(
+                        0, min(10, int(ip.preferences.get("dead_days_minimization", 0)))
                     ),
                     day_weight=1.0,
                     slot_weight=1.0,
@@ -460,6 +463,7 @@ def build_schedule_request_from_db(
         slot_sums = defaultdict(float)
         slot_counts = defaultdict(int)
         gap_sum = 0.0
+        dead_days_sum = 0.0
 
         for sp in student_prefs_for_cohort:
             for item in sp.preferences.get("day_preferences", []):
@@ -469,6 +473,7 @@ def build_schedule_request_from_db(
                 slot_sums[int(item["slot_id"])] += float(item["score"])
                 slot_counts[int(item["slot_id"])] += 1
             gap_sum += float(sp.preferences.get("gap_minimization", 0))
+            dead_days_sum += float(sp.preferences.get("dead_days_minimization", 0))
 
         day_prefs = {}
         for d in active_days:
@@ -484,7 +489,12 @@ def build_schedule_request_from_db(
             else:
                 slot_prefs[s] = 10
 
-        gap_minimization = int(round(gap_sum / len(student_prefs_for_cohort)))
+        gap_minimization = max(
+            0, min(10, int(round(gap_sum / len(student_prefs_for_cohort))))
+        )
+        dead_days_minimization = max(
+            0, min(10, int(round(dead_days_sum / len(student_prefs_for_cohort))))
+        )
 
         cohort_preferences.append(
             SchedulePreferencesSchema(
@@ -493,6 +503,7 @@ def build_schedule_request_from_db(
                 day_preferences=day_prefs,
                 slot_preferences=slot_prefs,
                 gap_minimization_desire=gap_minimization,
+                dead_days_desire=dead_days_minimization,
                 day_weight=1.0,
                 slot_weight=1.0,
                 gap_weight=1.0,

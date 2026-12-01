@@ -370,3 +370,160 @@ class TestDBOrchestatedSolving:
         assert assigned_ts is not None
         assert 1 <= assigned_ts.day_of_week <= 5
         client.delete(f"/api/solvers/{solver_id}")
+
+    def test_db_solve_honors_instructor_dead_hours_dead_days_and_student_prefs(
+        self, client, db_session
+    ):
+        """
+        Verify solver eliminates intra-day dead hours and inter-day dead days
+        while honoring instructor + student preferences on a 3-slot Tue-Sat grid.
+        """
+        from kairos.models import CohortAssignment, Student, TimetablePreference
+
+        mod = Modality(label="Lecture-Compact")
+        db_session.add(mod)
+        db_session.flush()
+
+        term = Term(
+            name="2026-Compact",
+            start_date=date(2026, 9, 1),
+            end_date=date(2026, 12, 15),
+        )
+        db_session.add(term)
+        db_session.flush()
+
+        for day in range(1, 6):
+            db_session.add_all(
+                [
+                    Timeslot(
+                        day_of_week=day,
+                        slot_index=0,
+                        start_time="07:30 AM",
+                        end_time="11:00 AM",
+                    ),
+                    Timeslot(
+                        day_of_week=day,
+                        slot_index=1,
+                        start_time="11:30 AM",
+                        end_time="02:30 PM",
+                    ),
+                    Timeslot(
+                        day_of_week=day,
+                        slot_index=2,
+                        start_time="03:00 PM",
+                        end_time="06:00 PM",
+                    ),
+                ]
+            )
+        db_session.flush()
+
+        room = Room(code="R-COMP1", modality_id=mod.id)
+        db_session.add(room)
+        inst = Instructor(
+            first_name="Compact",
+            last_name="Faculty",
+            employment_type=EmploymentType.FULL_TIME,
+            max_units=18,
+            email="compact.faculty@test.edu",
+        )
+        coh = Cohort(code="BSCS-CMP1")
+        stud = Student(
+            id="2026-9901",
+            first_name="Compact",
+            last_name="Student",
+            email="compact.student@test.edu",
+        )
+        subjects = [
+            Subject(code=f"CMP{i}", description=f"Compact {i}", units=3, modality_id=mod.id)
+            for i in range(3)
+        ]
+        db_session.add_all([inst, coh, stud, *subjects])
+        db_session.flush()
+
+        db_session.add(
+            CohortAssignment(student_id=stud.id, cohort_id=coh.id, term_id=term.id)
+        )
+        for s in subjects:
+            db_session.add_all(
+                [
+                    InstructorSubjectAssignment(instructor_id=inst.id, subject_id=s.id),
+                    CohortSubjectEnrollment(
+                        cohort_id=coh.id, subject_id=s.id, term_id=term.id
+                    ),
+                ]
+            )
+
+        # Both instructor and student want Tue (day 1) with zero intra-day gaps & zero dead days
+        pref_payload = {
+            "day_preferences": [
+                {"day": 1, "score": 10},
+                {"day": 2, "score": 2},
+                {"day": 3, "score": 2},
+                {"day": 4, "score": 2},
+                {"day": 5, "score": 2},
+            ],
+            "slot_preferences": [
+                {"slot_id": 0, "score": 10},
+                {"slot_id": 1, "score": 10},
+                {"slot_id": 2, "score": 10},
+            ],
+            "gap_minimization": 10,
+            "dead_days_minimization": 10,
+        }
+        db_session.add_all(
+            [
+                TimetablePreference(
+                    entity_type="instructor",
+                    entity_id=str(inst.id),
+                    term_id=term.id,
+                    preferences=pref_payload,
+                ),
+                TimetablePreference(
+                    entity_type="student",
+                    entity_id=stud.id,
+                    term_id=term.id,
+                    preferences=pref_payload,
+                ),
+            ]
+        )
+        db_session.commit()
+
+        res = client.post(
+            "/api/solvers",
+            json={
+                "term_id": str(term.id),
+                "config": {
+                    "population_size": 25,
+                    "max_generations": 200,
+                    "instructor_preference_weight": 3.0,
+                    "cohort_preference_weight": 3.0,
+                    "cohort_gap_weight": 3.0,
+                },
+            },
+        )
+        assert res.status_code == 201
+        solver_id = res.json()["solver_id"]
+        client.post(f"/api/solvers/{solver_id}/start")
+        for _ in range(100):
+            prog = client.get(f"/api/solvers/{solver_id}/progress").json()
+            if prog["status"] in ["completed", "failed"]:
+                break
+            time.sleep(0.05)
+
+        assert prog["status"] == "completed"
+        assert prog["hard_violations"] == 0
+
+        db_session.expire_all()
+        tt = db_session.query(Timetable).filter_by(term_id=term.id).first()
+        assert tt is not None
+        asgs = db_session.query(TimetableAssignment).filter_by(timetable_id=tt.id).all()
+        assert len(asgs) == 3
+
+        by_day = {}
+        for a in asgs:
+            ts = db_session.get(Timeslot, a.timeslot_id)
+            by_day.setdefault(ts.day_of_week, set()).add(ts.slot_index)
+
+        # Should pack cleanly onto Tuesday (all 3 slots, 0 intra-day gaps, 0 dead days)
+        assert by_day == {1: {0, 1, 2}}
+        client.delete(f"/api/solvers/{solver_id}")

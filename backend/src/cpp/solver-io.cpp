@@ -113,11 +113,18 @@ void SolverInput::validate() const {
         throw exceptions::PreferenceRatingOutOfBoundsError(ss.str());
       }
     }
-    if (pref.gap_minimization_desire > 10) {
+    if (pref.gap_minimization_desire < 0 || pref.gap_minimization_desire > 10) {
       std::stringstream ss;
       ss << "Bounds violation: Gap minimization desire "
          << pref.gap_minimization_desire << " for " << type << " ID " << id
-         << " exceeds maximum value of 10.";
+         << " is out of range (0-10).";
+      throw exceptions::PreferenceRatingOutOfBoundsError(ss.str());
+    }
+    if (pref.dead_days_desire < 0 || pref.dead_days_desire > 10) {
+      std::stringstream ss;
+      ss << "Bounds violation: Dead days minimization desire "
+         << pref.dead_days_desire << " for " << type << " ID " << id
+         << " is out of range (0-10).";
       throw exceptions::PreferenceRatingOutOfBoundsError(ss.str());
     }
   };

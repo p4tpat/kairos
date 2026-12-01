@@ -686,3 +686,130 @@ class TestSyncTimeslots:
         )
         assert len(remaining) == 1
         assert remaining[0].timeslot_id == tue_ts_id
+
+
+class TestSelfServicePreferencesAndRBAC:
+    def test_instructor_and_student_save_preferences_with_dead_days(
+        self, unauth_client, db_session, seeded_db
+    ):
+        """
+        Instructors and students can persist preferences (including dead_days_desire)
+        via savePreferences under real JWT RBAC, while updateInstructor stays admin-only.
+        """
+        seed = seeded_db
+        from kairos.models import TimetablePreference
+
+        inst_login = unauth_client.post(
+            "/api/auth/login",
+            json={
+                "email": "jane.smith@kairos.edu",
+                "password": "12345678",
+                "role": "instructor",
+            },
+        )
+        assert inst_login.status_code == 200
+        inst_token = inst_login.json()["access_token"]
+
+        pref_mutation = """
+        mutation(
+            $termId: ID!,
+            $entityId: ID!,
+            $entityType: String!,
+            $dayRatings: JSON!,
+            $slotRatings: JSON!,
+            $gapDesire: Int!,
+            $deadDaysDesire: Int
+        ) {
+            savePreferences(
+                termId: $termId,
+                entityId: $entityId,
+                entityType: $entityType,
+                dayRatings: $dayRatings,
+                slotRatings: $slotRatings,
+                gapDesire: $gapDesire,
+                deadDaysDesire: $deadDaysDesire
+            ) {
+                id
+                entityType
+                preferences
+            }
+        }
+        """
+        res_inst = unauth_client.post(
+            "/api/graphql",
+            headers={"Authorization": f"Bearer {inst_token}"},
+            json={
+                "query": pref_mutation,
+                "variables": {
+                    "termId": str(seed.term_id),
+                    "entityId": str(seed.instructor_ids[0]),
+                    "entityType": "instructor",
+                    "dayRatings": [
+                        {"day": 1, "score": 10},
+                        {"day": 2, "score": 0},
+                    ],
+                    "slotRatings": [
+                        {"slot_id": 0, "score": 9},
+                        {"slot_id": 1, "score": 0},
+                    ],
+                    "gapDesire": 8,
+                    "deadDaysDesire": 9,
+                },
+            },
+        )
+        assert res_inst.status_code == 200
+        saved = res_inst.json()["data"]["savePreferences"]["preferences"]
+        assert saved["gap_minimization"] == 8
+        assert saved["dead_days_minimization"] == 9
+
+        # Admin-only profile update must remain guarded against non-admin tokens
+        blocked_res = unauth_client.post(
+            "/api/graphql",
+            headers={"Authorization": f"Bearer {inst_token}"},
+            json={
+                "query": f'mutation {{ updateInstructor(id: "{seed.instructor_ids[0]}") {{ id }} }}'
+            },
+        )
+        assert "errors" in blocked_res.json()
+        assert "Administrator privileges required" in blocked_res.json()["errors"][0]["message"]
+
+        # Student login + preference save
+        stud_login = unauth_client.post(
+            "/api/auth/login",
+            json={
+                "email": "student0@student.kairos.edu",
+                "password": "secret-pass",
+                "role": "student",
+            },
+        )
+        assert stud_login.status_code == 200
+        stud_token = stud_login.json()["access_token"]
+        res_stud = unauth_client.post(
+            "/api/graphql",
+            headers={"Authorization": f"Bearer {stud_token}"},
+            json={
+                "query": pref_mutation,
+                "variables": {
+                    "termId": str(seed.term_id),
+                    "entityId": str(seed.student_ids[0]),
+                    "entityType": "student",
+                    "dayRatings": [{"day": 1, "score": 10}],
+                    "slotRatings": [{"slot_id": 0, "score": 8}],
+                    "gapDesire": 10,
+                    "deadDaysDesire": 7,
+                },
+            },
+        )
+        assert res_stud.status_code == 200
+        db_session.expire_all()
+        row = (
+            db_session.query(TimetablePreference)
+            .filter_by(
+                entity_type="student",
+                entity_id=str(seed.student_ids[0]),
+                term_id=seed.term_id,
+            )
+            .first()
+        )
+        assert row is not None
+        assert row.preferences["dead_days_minimization"] == 7

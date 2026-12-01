@@ -169,6 +169,8 @@ PYBIND11_MODULE(scheduler_core, m) {
       .def_readwrite("slot_preferences", &SchedulePreferences::slot_preferences)
       .def_readwrite("gap_minimization_desire",
                      &SchedulePreferences::gap_minimization_desire)
+      .def_readwrite("dead_days_desire",
+                     &SchedulePreferences::dead_days_desire)
       .def_readwrite("day_weight", &SchedulePreferences::day_weight)
       .def_readwrite("slot_weight", &SchedulePreferences::slot_weight)
       .def_readwrite("gap_weight", &SchedulePreferences::gap_weight)

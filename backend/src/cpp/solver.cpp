@@ -209,11 +209,89 @@ static double calculate_soft_preference_penalty(
          (slot_penalty * preferences.slot_weight);
 }
 
+namespace {
+
+struct DaySlotGrid {
+  bool slots[7][12] = {};
+  uint32_t active_count[7] = {};
+  uint32_t min_active[7] = {99, 99, 99, 99, 99, 99, 99};
+  uint32_t max_active[7] = {0, 0, 0, 0, 0, 0, 0};
+  uint32_t min_active_day = 99;
+  uint32_t max_active_day = 0;
+  bool has_any_day = false;
+  std::vector<std::pair<uint32_t, uint32_t>> day_room_slots[7];
+
+  void record(uint32_t day, uint32_t slot, uint32_t room_id, bool track_rooms) {
+    if (day >= 7 || slot >= 12) {
+      return;
+    }
+    if (!has_any_day) {
+      min_active_day = day;
+      max_active_day = day;
+      has_any_day = true;
+    } else {
+      min_active_day = std::min(min_active_day, day);
+      max_active_day = std::max(max_active_day, day);
+    }
+    if (!slots[day][slot]) {
+      slots[day][slot] = true;
+      active_count[day]++;
+      min_active[day] = std::min(min_active[day], slot);
+      max_active[day] = std::max(max_active[day], slot);
+    }
+    if (track_rooms) {
+      day_room_slots[day].emplace_back(slot, room_id);
+    }
+  }
+};
+
+struct GridCompactnessStats {
+  double intra_day_gaps = 0.0;
+  uint32_t dead_days = 0;
+  uint32_t room_switches = 0;
+};
+
+static GridCompactnessStats evaluate_grid_compactness(
+    DaySlotGrid &grid, const bool active_operating_days[7],
+    const bool check_room_switches) {
+  GridCompactnessStats stats;
+
+  for (int day = 0; day < 7; ++day) {
+    if (grid.active_count[day] > 1) {
+      stats.intra_day_gaps +=
+          (grid.max_active[day] - grid.min_active[day] + 1) -
+          grid.active_count[day];
+    }
+    if (check_room_switches && grid.day_room_slots[day].size() > 1) {
+      auto &vec = grid.day_room_slots[day];
+      std::sort(vec.begin(), vec.end(),
+                [](const auto &a, const auto &b) { return a.first < b.first; });
+      for (size_t idx = 1; idx < vec.size(); ++idx) {
+        if (vec[idx].second != vec[idx - 1].second) {
+          stats.room_switches++;
+        }
+      }
+    }
+  }
+
+  if (grid.has_any_day && grid.min_active_day < grid.max_active_day) {
+    for (uint32_t d = grid.min_active_day + 1; d < grid.max_active_day; ++d) {
+      if (active_operating_days[d] && grid.active_count[d] == 0) {
+        stats.dead_days++;
+      }
+    }
+  }
+
+  return stats;
+}
+
+} // namespace
+
 /**
  * @brief Computes unified energy U(w, g) = lambda(g)*H(w) + Sum(k_n * S_n(w))
  *
- * SOLVE_006: Gap penalties are computed inline via a single-pass section grid
- * rather than scanning the full chromosome per section.
+ * SOLVE_006: Gap, dead-day, and room-switch penalties are computed inline via
+ * single-pass cohort and instructor 7x12 occupancy grids.
  */
 static void calculate_unified_energy(
     Timetable &timetable, const double lambda_coefficient,
@@ -227,48 +305,31 @@ static void calculate_unified_energy(
   // 2. Reset soft totals
   timetable.soft_total = 0.0;
 
-  // 3. Build cohort grids AND compute soft penalties in a single pass
-  // Each cohort maps to a 7×12 boolean grid (days × slots)
-  struct CohortGrid {
-    bool slots[7][12] = {};
-    uint32_t active_count[7] = {};
-    uint32_t min_active[7] = {99, 99, 99, 99, 99, 99, 99};
-    uint32_t max_active[7] = {0, 0, 0, 0, 0, 0, 0};
-    std::vector<std::pair<uint32_t, uint32_t>> day_room_slots[7];
-  };
-  std::unordered_map<uint32_t, CohortGrid> cohort_grids;
+  // 3. Build cohort & instructor grids AND compute per-gene soft penalties in a
+  // single pass
+  std::unordered_map<uint32_t, DaySlotGrid> cohort_grids;
+  std::unordered_map<uint32_t, DaySlotGrid> inst_grids;
   std::unordered_map<uint32_t, uint32_t> inst_loads;
 
   for (auto &gene : timetable.assignments) {
     gene.soft_penalty = 0.0;
 
-    // Populate cohort grid for gap & room stability calculation
     uint32_t coh_val = gene.event.cohort_id;
+    uint32_t ins_val = gene.state.instructor_id;
     uint32_t timeslot = gene.state.timeslot_id;
 
     const auto &ts = state.timeslots_map.at(TimeslotId(timeslot));
-    uint32_t day = ts.day_of_week;
-    uint32_t slot = ts.slot_index;
-    if (day < 7 && slot < 12) {
-      if (!cohort_grids[coh_val].slots[day][slot]) {
-        cohort_grids[coh_val].slots[day][slot] = true;
-        cohort_grids[coh_val].active_count[day]++;
-        if (slot < cohort_grids[coh_val].min_active[day]) {
-          cohort_grids[coh_val].min_active[day] = slot;
-        }
-        if (slot > cohort_grids[coh_val].max_active[day]) {
-          cohort_grids[coh_val].max_active[day] = slot;
-        }
-      }
-      if (config.room_stability_weight > 0.0) {
-        cohort_grids[coh_val].day_room_slots[day].emplace_back(
-            slot, static_cast<uint32_t>(gene.state.room_id));
-      }
+    cohort_grids[coh_val].record(ts.day_of_week, ts.slot_index,
+                                 static_cast<uint32_t>(gene.state.room_id),
+                                 config.room_stability_weight > 0.0);
+
+    if (!instructor_preferences.empty()) {
+      inst_grids[ins_val].record(ts.day_of_week, ts.slot_index, 0, false);
     }
 
     if (config.instructor_workload_balance_weight > 0.0) {
       uint32_t ev_units = (gene.event.units > 0) ? gene.event.units : 3;
-      inst_loads[gene.state.instructor_id] += ev_units;
+      inst_loads[ins_val] += ev_units;
     }
 
     // Instructor soft preferences
@@ -301,48 +362,63 @@ static void calculate_unified_energy(
     timetable.soft_total += gene.soft_penalty;
   }
 
-  // 4. Evaluate cohort idle gaps and same-day room stability
+  // 4. Evaluate cohort idle gaps, dead days, and same-day room stability
   for (auto &[coh_id, grid] : cohort_grids) {
-    double gap_counter = 0.0;
-    uint32_t room_switches = 0;
+    auto stats = evaluate_grid_compactness(
+        grid, state.active_operating_days, config.room_stability_weight > 0.0);
 
-    for (int day = 0; day < 7; ++day) {
-      if (grid.active_count[day] > 1) {
-        gap_counter += (grid.max_active[day] - grid.min_active[day] + 1) -
-                       grid.active_count[day];
-      }
-      if (config.room_stability_weight > 0.0 &&
-          grid.day_room_slots[day].size() > 1) {
-        auto &vec = grid.day_room_slots[day];
-        std::sort(vec.begin(), vec.end(),
-                  [](const auto &a, const auto &b) {
-                    return a.first < b.first;
-                  });
-        for (size_t idx = 1; idx < vec.size(); ++idx) {
-          if (vec[idx].second != vec[idx - 1].second) {
-            room_switches++;
-          }
-        }
-      }
-    }
-
-    // Scale gap penalty by cohort's preference coefficients * global weight
     double gap_scale = 1.0;
+    double dead_days_scale = 0.0;
     auto coh_it = cohort_preferences.find(CohortId(coh_id));
     if (coh_it != cohort_preferences.end()) {
       gap_scale =
           coh_it->second.gap_weight * coh_it->second.gap_minimization_desire;
+      dead_days_scale =
+          coh_it->second.gap_weight * coh_it->second.dead_days_desire;
     }
 
     timetable.soft_total +=
-        gap_counter * gap_scale * config.cohort_gap_weight;
-    if (room_switches > 0) {
+        stats.intra_day_gaps * gap_scale * config.cohort_gap_weight;
+    if (stats.dead_days > 0 && dead_days_scale > 0.0) {
+      timetable.soft_total += static_cast<double>(stats.dead_days) *
+                              dead_days_scale * config.cohort_gap_weight;
+    }
+    if (stats.room_switches > 0) {
       timetable.soft_total +=
-          static_cast<double>(room_switches) * config.room_stability_weight;
+          static_cast<double>(stats.room_switches) * config.room_stability_weight;
     }
   }
 
-  // 5. Evaluate instructor workload balance (std deviation of unit loads)
+  // 5. Evaluate instructor intra-day idle gaps & dead days when configured
+  if (!instructor_preferences.empty() &&
+      config.instructor_preference_weight > 0.0) {
+    for (auto &[iid, grid] : inst_grids) {
+      auto ins_it = instructor_preferences.find(InstructorId(iid));
+      if (ins_it == instructor_preferences.end()) {
+        continue;
+      }
+      const auto &pref = ins_it->second;
+      if (pref.gap_minimization_desire <= 0.0 && pref.dead_days_desire <= 0.0) {
+        continue;
+      }
+      auto stats = evaluate_grid_compactness(
+          grid, state.active_operating_days, false);
+      if (stats.intra_day_gaps > 0.0 && pref.gap_minimization_desire > 0.0) {
+        timetable.soft_total +=
+            stats.intra_day_gaps *
+            (pref.gap_weight * pref.gap_minimization_desire) *
+            config.instructor_preference_weight;
+      }
+      if (stats.dead_days > 0 && pref.dead_days_desire > 0.0) {
+        timetable.soft_total +=
+            static_cast<double>(stats.dead_days) *
+            (pref.gap_weight * pref.dead_days_desire) *
+            config.instructor_preference_weight;
+      }
+    }
+  }
+
+  // 6. Evaluate instructor workload balance (std deviation of unit loads)
   if (config.instructor_workload_balance_weight > 0.0 &&
       state.instructor_max_units.size() > 1) {
     double total_units = 0.0;
@@ -406,17 +482,26 @@ static void mutate_problematic_genes(
 
   // SA single-gene neighborhood mode when base_mutation_rate <= 0.0
   if (base_mutation_rate <= 0.0) {
-    size_t eligible_count = 0;
-    while (eligible_count < indices.size() &&
-           timetable.assignments[indices[eligible_count]].aggregate_penalty >=
+    size_t hotspot_count = 0;
+    while (hotspot_count < indices.size() &&
+           timetable.assignments[indices[hotspot_count]].aggregate_penalty >
+               0.0 &&
+           timetable.assignments[indices[hotspot_count]].aggregate_penalty >=
                mutation_threshold) {
-      eligible_count++;
+      hotspot_count++;
     }
-    if (eligible_count == 0) {
-      return;
+
+    // Blend hotspot targeting with full-chromosome exploration so room switches,
+    // gaps, dead days, and workload balance continue optimizing even when
+    // per-gene preference penalties are 0 or tied across events.
+    std::uniform_real_distribution<double> coin(0.0, 1.0);
+    size_t pool_limit = indices.size();
+    if (hotspot_count > 0 && coin(rng) < 0.5) {
+      size_t quarter = std::max<size_t>(4, indices.size() / 4);
+      pool_limit = std::min(quarter, hotspot_count);
     }
-    size_t top_pool = std::min<size_t>(4, eligible_count);
-    std::uniform_int_distribution<size_t> pick_dist(0, top_pool - 1);
+
+    std::uniform_int_distribution<size_t> pick_dist(0, pool_limit - 1);
     size_t idx = indices[pick_dist(rng)];
     const auto &gene = timetable.assignments[idx];
     auto domain_it = global_viable_domains.find(gene.event.event_id);
@@ -718,10 +803,16 @@ void SolverState::fail(const std::string &msg) {
 }
 
 void SolverState::init(const SolverInput &input) {
-  // 1. Populate timeslots_map and instructor unit limits
+  // 1. Populate timeslots_map, operating days, and instructor unit limits
   timeslots_map.clear();
+  for (int d = 0; d < 7; ++d) {
+    active_operating_days[d] = false;
+  }
   for (const auto &t : input.timeslots) {
     timeslots_map[t.id] = t;
+    if (t.day_of_week < 7) {
+      active_operating_days[t.day_of_week] = true;
+    }
   }
   instructor_max_units.clear();
   for (const auto &[iid, inst] : input.instructors) {

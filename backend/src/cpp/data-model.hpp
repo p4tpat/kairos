@@ -228,7 +228,8 @@ struct SchedulePreferences {
   // Slot rating mapping: slot_index (0-2) -> weight rating (0.0-1.0)
   std::unordered_map<uint32_t, double> slot_preferences;
 
-  double gap_minimization_desire; // Rating (0.0-1.0)
+  double gap_minimization_desire = 0.0; // Intra-day slot gaps rating (0.0-1.0)
+  double dead_days_desire = 0.0;        // Inter-day dead days rating (0.0-1.0)
 
   // Coefficients for soft calculations
   double day_weight = 0.0;

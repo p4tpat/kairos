@@ -115,6 +115,7 @@ export interface ApiTimetablePreference {
     day_preferences?: Array<{ day: number; score: number }>;
     slot_preferences?: Array<{ slot_id: number; score: number }>;
     gap_minimization?: number;
+    dead_days_minimization?: number;
   };
   submittedAt?: string;
 }
@@ -158,6 +159,7 @@ export interface SolverConfigInput {
   crossover_probability?: number;
   mutation_rate?: number;
   instructor_preference_weight?: number;
+  cohort_preference_weight?: number;
   cohort_gap_weight?: number;
   room_stability_weight?: number;
   instructor_workload_balance_weight?: number;
@@ -628,6 +630,7 @@ export const api = {
           mutation_rate: config?.mutation_rate ?? 0.05,
           instructor_preference_weight:
             config?.instructor_preference_weight ?? 1.0,
+          cohort_preference_weight: config?.cohort_preference_weight ?? 1.0,
           cohort_gap_weight: config?.cohort_gap_weight ?? 2.0,
           room_stability_weight: config?.room_stability_weight ?? 0.5,
           instructor_workload_balance_weight:
@@ -1639,6 +1642,7 @@ export const api = {
     dayRatings: Array<{ day: number; score: number }>,
     slotRatings: Array<{ slot_id: number; score: number }>,
     gapDesire: number,
+    deadDaysDesire?: number,
   ) {
     const data = await fetchGraphQL<{ savePreferences: any }>(
       `
@@ -1648,7 +1652,8 @@ export const api = {
         $entityType: String!,
         $dayRatings: JSON!,
         $slotRatings: JSON!,
-        $gapDesire: Int!
+        $gapDesire: Int!,
+        $deadDaysDesire: Int
       ) {
         savePreferences(
           termId: $termId,
@@ -1656,7 +1661,8 @@ export const api = {
           entityType: $entityType,
           dayRatings: $dayRatings,
           slotRatings: $slotRatings,
-          gapDesire: $gapDesire
+          gapDesire: $gapDesire,
+          deadDaysDesire: $deadDaysDesire
         ) {
           id
           entityId
@@ -1664,7 +1670,15 @@ export const api = {
         }
       }
     `,
-      { termId, entityId, entityType, dayRatings, slotRatings, gapDesire },
+      {
+        termId,
+        entityId,
+        entityType,
+        dayRatings,
+        slotRatings,
+        gapDesire,
+        deadDaysDesire,
+      },
     );
     return data.savePreferences;
   },

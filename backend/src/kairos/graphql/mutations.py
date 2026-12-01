@@ -1331,6 +1331,7 @@ class Mutation:
         day_ratings: strawberry.scalars.JSON,
         slot_ratings: strawberry.scalars.JSON,
         gap_desire: int,
+        dead_days_desire: Optional[int] = None,
     ) -> TimetablePreferenceType:
         if entity_type not in ["instructor", "student"]:
             raise Exception("Invalid entity type")
@@ -1340,8 +1341,12 @@ class Mutation:
         preferences_json = {
             "day_preferences": day_ratings,
             "slot_preferences": slot_ratings,
-            "gap_minimization": gap_desire,
+            "gap_minimization": max(0, min(10, int(gap_desire))),
         }
+        if dead_days_desire is not None:
+            preferences_json["dead_days_minimization"] = max(
+                0, min(10, int(dead_days_desire))
+            )
 
         # Check for existing preference
         pref = (

@@ -49,6 +49,7 @@ struct SolverState {
   std::unordered_map<TimeslotId, std::vector<TimeslotId>> overlapping_timeslots;
   std::vector<std::vector<bool>> timeslot_overlap_matrix;
   std::unordered_map<uint32_t, uint32_t> instructor_max_units;
+  bool active_operating_days[7] = {};
 
   SolverStatus status = SolverStatus::Uninitialized;
   std::string error_message;

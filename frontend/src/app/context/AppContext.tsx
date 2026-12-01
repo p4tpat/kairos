@@ -158,8 +158,8 @@ function parsePreferenceRecord(
   for (const dp of pref.preferences.day_preferences || []) {
     const dayName = ALL_DAY_NAMES[dp.day];
     if (dayName) {
-      workDays[dayName] = dp.score >= 5;
-      workDayWeights[dayName] = dp.score;
+      workDays[dayName] = dp.score > 0;
+      workDayWeights[dayName] = dp.score > 0 ? dp.score : 1;
     }
   }
 
@@ -167,22 +167,25 @@ function parsePreferenceRecord(
   const timeOfDayWeights: Record<string, number> = {};
   for (const sp of pref.preferences.slot_preferences || []) {
     const slotName = SLOT_NAMES[sp.slot_id] || `Slot ${sp.slot_id + 1}`;
-    timeOfDay[slotName] = sp.score >= 5;
-    timeOfDayWeights[slotName] = sp.score;
+    timeOfDay[slotName] = sp.score > 0;
+    timeOfDayWeights[slotName] = sp.score > 0 ? sp.score : 1;
   }
 
-  const gapScore = pref.preferences.gap_minimization ?? 5;
+  const gapScore = pref.preferences.gap_minimization ?? 0;
+  const deadDaysScore = pref.preferences.dead_days_minimization ?? 0;
   return {
     workDays,
     timeOfDay,
     gapMinimization: {
-      "Minimize Dead Hours": gapScore >= 5,
+      "Minimize Dead Hours": gapScore > 0,
+      "Minimize Dead Days": deadDaysScore > 0,
     },
     weights: {
       workDays: workDayWeights,
       timeOfDay: timeOfDayWeights,
       gapMinimization: {
-        "Minimize Dead Hours": gapScore,
+        "Minimize Dead Hours": gapScore > 0 ? gapScore : 5,
+        "Minimize Dead Days": deadDaysScore > 0 ? deadDaysScore : 5,
       },
     },
   };
@@ -1221,11 +1224,16 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       }
       if (updates.maxUnits !== undefined) payload.maxUnits = updates.maxUnits;
 
-      await api.updateInstructor(payload);
+      const hasProfileUpdates = Object.keys(payload).length > 1;
+      if (hasProfileUpdates) {
+        await api.updateInstructor(payload);
+      }
       setInstructors((prev) =>
         prev.map((f) => (f.id === id ? { ...f, ...updates } : f)),
       );
-      toast.success("Instructor updated.");
+      if (hasProfileUpdates) {
+        toast.success("Instructor updated.");
+      }
     } catch (err: any) {
       toast.error(err?.message || "Failed to update instructor.");
       throw err;
@@ -1373,7 +1381,10 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         payload.lastName = lastName;
       }
       if (updates.email !== undefined) payload.email = updates.email;
-      await api.updateStudent(payload);
+      const hasProfileUpdates = Object.keys(payload).length > 1;
+      if (hasProfileUpdates) {
+        await api.updateStudent(payload);
+      }
 
       if (updates.sectionId !== undefined && activeTerm?.id) {
         await api.assignCohortStudent(activeTerm.id, id, updates.sectionId);
@@ -1382,7 +1393,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setStudents((prev) =>
         prev.map((s) => (s.id === id ? { ...s, ...updates } : s)),
       );
-      toast.success("Student updated.");
+      if (hasProfileUpdates || updates.sectionId !== undefined) {
+        toast.success("Student updated.");
+      }
     } catch (err: any) {
       toast.error(err?.message || "Failed to update student.");
       throw err;

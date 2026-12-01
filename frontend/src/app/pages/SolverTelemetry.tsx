@@ -78,6 +78,7 @@ export function SolverTelemetry() {
   // Soft Constraint Weight Sliders State
   const [weights, setWeights] = useState({
     instructorPreference: 1.0,
+    cohortPreference: 1.0,
     cohortGap: 2.0,
     roomStability: 0.5,
     instructorWorkloadBalance: 3.0,
@@ -208,6 +209,7 @@ export function SolverTelemetry() {
         max_generations: maxGenerations,
         ...(resolvedTargetId ? { target_timetable_id: resolvedTargetId } : {}),
         instructor_preference_weight: weights.instructorPreference,
+        cohort_preference_weight: weights.cohortPreference,
         cohort_gap_weight: weights.cohortGap,
         room_stability_weight: weights.roomStability,
         instructor_workload_balance_weight: weights.instructorWorkloadBalance,
@@ -308,6 +310,7 @@ export function SolverTelemetry() {
       label: "Balanced",
       values: {
         instructorPreference: 1.0,
+        cohortPreference: 1.0,
         cohortGap: 2.0,
         roomStability: 0.5,
         instructorWorkloadBalance: 3.0,
@@ -317,6 +320,7 @@ export function SolverTelemetry() {
       label: "Faculty Comfort",
       values: {
         instructorPreference: 4.0,
+        cohortPreference: 1.0,
         cohortGap: 1.5,
         roomStability: 0.5,
         instructorWorkloadBalance: 4.0,
@@ -326,6 +330,7 @@ export function SolverTelemetry() {
       label: "Compact Student",
       values: {
         instructorPreference: 1.0,
+        cohortPreference: 3.5,
         cohortGap: 4.5,
         roomStability: 2.0,
         instructorWorkloadBalance: 2.0,
@@ -335,6 +340,7 @@ export function SolverTelemetry() {
       label: "Room Stability",
       values: {
         instructorPreference: 1.0,
+        cohortPreference: 1.0,
         cohortGap: 1.5,
         roomStability: 4.0,
         instructorWorkloadBalance: 2.0,
@@ -555,7 +561,36 @@ export function SolverTelemetry() {
                 className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-[#155DFC]"
               />
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Penalizes assigning instructors to non-preferred timeslots.
+                Penalizes assigning instructors to non-preferred days/timeslots or idle gaps.
+              </p>
+            </div>
+
+            {/* Slider 2: Student Cohort Preference */}
+            <div className="space-y-2">
+              <div className="flex justify-between items-center text-xs">
+                <Label className="font-semibold text-slate-800 dark:text-slate-200">
+                  Student Preference Weight
+                </Label>
+                <span className="font-bold text-[#155DFC] dark:text-[#38BDF8]">
+                  {weights.cohortPreference.toFixed(1)}
+                </span>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="5"
+                step="0.1"
+                value={weights.cohortPreference}
+                onChange={(e) =>
+                  setWeights({
+                    ...weights,
+                    cohortPreference: parseFloat(e.target.value),
+                  })
+                }
+                className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-[#155DFC]"
+              />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Honors section-averaged student day and time-of-day ratings.
               </p>
             </div>
 

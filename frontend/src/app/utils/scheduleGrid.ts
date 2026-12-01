@@ -91,6 +91,28 @@ export function parseClockMinutes(value: string): number | null {
   return hour * 60 + minute;
 }
 
+export function getPreferencePriorityMeta(value: number): {
+  text: string;
+  color: string;
+} {
+  if (value <= 4) {
+    return {
+      text: "Low Priority",
+      color: "text-amber-600 dark:text-amber-400",
+    };
+  }
+  if (value <= 7) {
+    return {
+      text: "Medium Priority",
+      color: "text-blue-600 dark:text-blue-400",
+    };
+  }
+  return {
+    text: "High Priority",
+    color: "text-emerald-600 dark:text-emerald-400",
+  };
+}
+
 export function getDayName(dayOfWeek: number): string {
   return ALL_DAY_NAMES[dayOfWeek] || `Day ${dayOfWeek}`;
 }

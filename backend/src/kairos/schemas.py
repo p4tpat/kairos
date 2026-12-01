@@ -50,6 +50,7 @@ class SchedulePreferencesSchema(BaseModel):
         default_factory=dict, description="Slot index (0-2) -> rating (0-10)"
     )
     gap_minimization_desire: int = Field(0, ge=0, le=10)
+    dead_days_desire: int = Field(0, ge=0, le=10)
     day_weight: float = 0.0
     slot_weight: float = 0.0
     gap_weight: float = 0.0

@@ -27,6 +27,7 @@ import { api } from "../services/api";
 import {
   getActiveDaysFromTimeslots,
   getActiveSlotsFromTimeslots,
+  getPreferencePriorityMeta,
 } from "../utils/scheduleGrid";
 
 export function StudentDashboard() {
@@ -111,15 +112,7 @@ export function StudentDashboard() {
     currentStudent?.preferences?.workDays || {},
   );
   const renderSlider = (value: number, onChange: (val: number) => void) => {
-    const priority =
-      value <= 4
-        ? { text: "Low Priority", color: "text-green-600 dark:text-green-400" }
-        : value <= 7
-          ? {
-              text: "Medium Priority",
-              color: "text-yellow-600 dark:text-yellow-400",
-            }
-          : { text: "High Priority", color: "text-red-600 dark:text-red-400" };
+    const priority = getPreferencePriorityMeta(value);
     return (
       <div className="flex-1 flex flex-col gap-2 pt-2 animate-in fade-in duration-300">
         <div className="flex items-center gap-4">
@@ -202,6 +195,22 @@ export function StudentDashboard() {
           ],
         );
       }
+      setMinGapDays(
+        Boolean(
+          currentStudent.preferences.gapMinimization?.["Minimize Dead Days"],
+        ),
+      );
+      if (
+        currentStudent.preferences.weights?.gapMinimization?.[
+          "Minimize Dead Days"
+        ] !== undefined
+      ) {
+        setGapDaysWeight(
+          currentStudent.preferences.weights.gapMinimization[
+            "Minimize Dead Days"
+          ],
+        );
+      }
     }
   }, [currentStudent]);
 
@@ -211,14 +220,13 @@ export function StudentDashboard() {
       if (activeTerm) {
         const dayRatings = ACTIVE_DAYS.map((dayObj) => ({
           day: dayObj.dayOfWeek,
-          score:
-            enabledDays[dayObj.name] === false
-              ? 1
-              : (dayPrefs[dayObj.name] ?? 5),
+          score: !enabledDays[dayObj.name]
+            ? 0
+            : (dayPrefs[dayObj.name] ?? 5),
         }));
         const slotRatings = SLOTS.map((slot) => ({
           slot_id: slot.slotIndex,
-          score: enabledTimes[slot.id] === false ? 1 : (timePrefs[slot.id] ?? 5),
+          score: !enabledTimes[slot.id] ? 0 : (timePrefs[slot.id] ?? 5),
         }));
         await api.savePreferences(
           activeTerm.id,
@@ -226,7 +234,8 @@ export function StudentDashboard() {
           "student",
           dayRatings,
           slotRatings,
-          minGapHours ? gapHoursWeight : 1,
+          minGapHours ? gapHoursWeight : 0,
+          minGapDays ? gapDaysWeight : 0,
         );
       }
 

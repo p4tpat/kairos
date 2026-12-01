@@ -51,6 +51,21 @@ def serialize_timetable(chrom) -> dict:
     }
 
 
+def _to_cpp_preferences(p) -> SchedulePreferences:
+    """Convert a Pydantic SchedulePreferencesSchema into a normalized C++ SchedulePreferences."""
+    pref = SchedulePreferences()
+    pref.entity_id = p.entity_id
+    pref.entity_type = p.entity_type
+    pref.day_preferences = {k: v / 10.0 for k, v in p.day_preferences.items()}
+    pref.slot_preferences = {k: v / 10.0 for k, v in p.slot_preferences.items()}
+    pref.day_weight = p.day_weight
+    pref.slot_weight = p.slot_weight
+    pref.gap_weight = p.gap_weight
+    pref.gap_minimization_desire = p.gap_minimization_desire / 10.0
+    pref.dead_days_desire = p.dead_days_desire / 10.0
+    return pref
+
+
 def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
     cpp_input = SolverInput()
 
@@ -139,32 +154,14 @@ def to_cpp_input(req: ScheduleRequestSchema) -> SolverInput:
     cpp_ins_pref = {}
     if req.instructor_preferences:
         for p in req.instructor_preferences:
-            pref = SchedulePreferences()
-            pref.entity_id = p.entity_id
-            pref.entity_type = p.entity_type
-            pref.day_preferences = {k: v / 10.0 for k, v in p.day_preferences.items()}
-            pref.slot_preferences = {k: v / 10.0 for k, v in p.slot_preferences.items()}
-            pref.day_weight = p.day_weight
-            pref.slot_weight = p.slot_weight
-            pref.gap_weight = p.gap_weight
-            pref.gap_minimization_desire = p.gap_minimization_desire / 10.0
-            cpp_ins_pref[InstructorId(p.entity_id)] = pref
+            cpp_ins_pref[InstructorId(p.entity_id)] = _to_cpp_preferences(p)
     cpp_input.instructor_preferences = cpp_ins_pref
 
     # 7. Cohort Preferences
     cpp_coh_pref = {}
     if req.cohort_preferences:
         for p in req.cohort_preferences:
-            pref = SchedulePreferences()
-            pref.entity_id = p.entity_id
-            pref.entity_type = p.entity_type
-            pref.day_preferences = {k: v / 10.0 for k, v in p.day_preferences.items()}
-            pref.slot_preferences = {k: v / 10.0 for k, v in p.slot_preferences.items()}
-            pref.day_weight = p.day_weight
-            pref.slot_weight = p.slot_weight
-            pref.gap_weight = p.gap_weight
-            pref.gap_minimization_desire = p.gap_minimization_desire / 10.0
-            cpp_coh_pref[CohortId(p.entity_id)] = pref
+            cpp_coh_pref[CohortId(p.entity_id)] = _to_cpp_preferences(p)
     cpp_input.cohort_preferences = cpp_coh_pref
 
     return cpp_input
