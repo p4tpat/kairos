@@ -33,6 +33,22 @@ const PAGE_LINK_RULES: PageLinkRule[] = [
     tab: "sections",
     adminOnly: true,
   },
+  {
+    labelPattern: /Classrooms\s*(?:\/|&|and)\s*Sections/i,
+    tab: "sections",
+    adminOnly: true,
+  },
+  {
+    labelPattern: /Irregular\s+Students/i,
+    tab: "sections",
+    adminOnly: true,
+  },
+  {
+    labelPattern: /Enroll\s+Subjects/i,
+    tab: "sections",
+    adminOnly: false,
+    forUserTab: "terms",
+  },
   { labelPattern: /Room Blocked Slots/i, tab: "room-blocked", adminOnly: true },
   {
     labelPattern: /Instructor Availability/i,

@@ -8,7 +8,7 @@ from .mutations import Mutation
 class RBACExtension(SchemaExtension):
     """Enforce admin permissions for non-self-service GraphQL mutations."""
 
-    SELF_SERVICE_MUTATIONS = {"savePreferences"}
+    SELF_SERVICE_MUTATIONS = {"savePreferences", "enrollIrregularSubject"}
 
     def resolve(self, _next, root, info, *args, **kwargs):
         if (
@@ -24,6 +24,4 @@ class RBACExtension(SchemaExtension):
         return _next(root, info, *args, **kwargs)
 
 
-schema = strawberry.Schema(
-    query=Query, mutation=Mutation, extensions=[RBACExtension]
-)
+schema = strawberry.Schema(query=Query, mutation=Mutation, extensions=[RBACExtension])

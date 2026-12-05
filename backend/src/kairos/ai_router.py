@@ -26,12 +26,14 @@ from .models import (
     Room,
     RoomBlockedTimeslot,
     Student,
+    StudentSubjectAdjustment,
     Subject,
     Term,
     Timeslot,
     Timetable,
     TimetableAssignment,
     TimetablePreference,
+    TimetableSolverRun,
 )
 from .models.people.user import User, UserRole
 
@@ -115,8 +117,10 @@ KAIROS_KNOWLEDGE_CHUNKS: List[Dict[str, str]] = [
     {
         "title": "Per-Term Scope 2 — Cohorts & Students",
         "text": (
-            "On Cohorts & Students, admins manage student sections (cohorts), add or edit students inside each section, filter by year level or course, "
-            "and check whether each student's preference form is Submitted or Pending."
+            "On Cohorts & Students, admins manage students across two tabs: Classrooms / Sections (regular block sections, "
+            "filtering by year level or course, adding/editing students, and checking preference status) and Irregular Students "
+            "(all irregular students listed individually; clicking an irregular student's name shows their enrolled subjects and lets admins "
+            "add or remove subjects up to a maximum of 8 subjects per term, or add new irregular students)."
         ),
     },
     {
@@ -156,6 +160,16 @@ KAIROS_KNOWLEDGE_CHUNKS: List[Dict[str, str]] = [
             "adjust 5 priority sliders or presets (Balanced, Faculty Comfort, Compact Student, Room Stability), and click Start Solver. "
             "The live chart tracks progress until Hard Conflicts reach 0 and saves the schedule automatically. Admins can also click Diagnose with AI or Review with AI "
             "for plain-English suggestions."
+        ),
+    },
+    {
+        "title": "Irregular Student Self-Enrollment (Max 8 Subjects)",
+        "text": (
+            "When an irregular student logs into the Student Portal, Kairos detects their irregular status automatically and shows the "
+            "Enroll Subjects tab alongside Preferences and My Schedule. On Enroll Subjects, irregular students can browse and search all subjects "
+            "and enroll or drop themselves up to a maximum of 8 subjects per term (before the official schedule is published). Admins can also "
+            "view and manage each irregular student's subjects (same 8-subject maximum) from Cohorts & Students under the Irregular Students tab. "
+            "Once the admin publishes the schedule, My Schedule displays the irregular student's conflict-free weekly schedule."
         ),
     },
     {
@@ -458,15 +472,96 @@ def _build_term_diagnostic_context(db: Session, term: Optional[Term]) -> str:
     )
     unqual_list = ", ".join(s.code for s in unqualified_subjects) or "None"
 
+    # Compute demanded teaching units vs active qualified instructor capacity
+    ce_rows = db.query(CohortSubjectEnrollment).filter_by(term_id=term.id).all()
+    adj_rows = (
+        db.query(StudentSubjectAdjustment)
+        .filter_by(term_id=term.id, is_addition=True)
+        .all()
+    )
+    subj_map = {s.id: s for s in db.query(Subject).all()}
+    coh_map = {c.id: c for c in db.query(Cohort).all()}
+
+    cohort_event_counts: Dict[str, int] = {}
+    demanded_pairs = {(r.cohort_id, r.subject_id) for r in ce_rows}
+    for adj in adj_rows:
+        # Irregular students map to their personal cohort if any
+        ca = (
+            db.query(CohortAssignment)
+            .filter_by(student_id=adj.student_id, term_id=term.id)
+            .first()
+        )
+        if ca:
+            demanded_pairs.add((ca.cohort_id, adj.subject_id))
+
+    total_demanded_units = 0
+    enrolled_subject_ids = set()
+    for cid, sid in demanded_pairs:
+        s_obj = subj_map.get(sid)
+        if s_obj:
+            total_demanded_units += s_obj.units
+            enrolled_subject_ids.add(sid)
+        cname = coh_map[cid].code if cid in coh_map else str(cid)
+        cohort_event_counts[cname] = cohort_event_counts.get(cname, 0) + 1
+
+    overloaded_cohorts = [
+        f"{cname} ({cnt} classes vs {timeslots_count} timeslots)"
+        for cname, cnt in cohort_event_counts.items()
+        if timeslots_count > 0 and cnt > timeslots_count
+    ]
+
+    all_insts = db.query(Instructor).all()
+    inst_qual_counts: Dict[Any, int] = {}
+    subj_qual_counts: Dict[Any, int] = {}
+    for isa in db.query(InstructorSubjectAssignment).all():
+        inst_qual_counts[isa.instructor_id] = (
+            inst_qual_counts.get(isa.instructor_id, 0) + 1
+        )
+        subj_qual_counts[isa.subject_id] = subj_qual_counts.get(isa.subject_id, 0) + 1
+
+    usable_inst_units = sum(
+        inst.max_units for inst in all_insts if inst_qual_counts.get(inst.id, 0) > 0
+    )
+    idle_instructors = [
+        f"{inst.first_name} {inst.last_name} ({inst.max_units} unused units)"
+        for inst in all_insts
+        if inst_qual_counts.get(inst.id, 0) == 0
+    ]
+    enrolled_unqualified = [
+        subj_map[sid].code
+        for sid in enrolled_subject_ids
+        if sid in subj_map and subj_qual_counts.get(sid, 0) == 0
+    ]
+
+    latest_run = (
+        db.query(TimetableSolverRun)
+        .order_by(TimetableSolverRun.started_at.desc())
+        .first()
+    )
+    run_conflict_notes = "None"
+    if latest_run and isinstance(latest_run.result, dict):
+        details = latest_run.result.get("hard_conflict_details") or []
+        if details:
+            run_conflict_notes = "; ".join(details)
+        elif latest_run.result.get("persistence_warning"):
+            run_conflict_notes = str(latest_run.result["persistence_warning"])
+        elif latest_run.result.get("error"):
+            run_conflict_notes = str(latest_run.result["error"])
+
     return (
         f"Active Term: {term.name} ({term.start_date} to {term.end_date})\n"
         f"Resources: {rooms_count} rooms across modalities ({', '.join(modalities)}), "
         f"{subjects_count} subjects, {instructors_count} instructors, {timeslots_count} weekly timeslots.\n"
-        f"Term Demand & Constraints: {cohorts_count} cohorts, {enrolled_count} enrolled classes, "
+        f"Term Demand & Constraints: {cohorts_count} cohorts, {len(demanded_pairs)} scheduled classes ({total_demanded_units} total demanded units), "
+        f"Usable Instructor Capacity: {usable_inst_units} max units across qualified instructors, "
         f"{room_blocks} blocked room slots, {inst_blocks} blocked instructor slots.\n"
+        f"Instructors with 0 Qualified Subjects: {', '.join(idle_instructors) or 'None'}.\n"
+        f"Enrolled Subjects Missing a Qualified Instructor: {', '.join(enrolled_unqualified) or 'None'}.\n"
+        f"Cohorts Exceeding Available Timeslots: {', '.join(overloaded_cohorts) or 'None'}.\n"
+        f"Latest Run Specific Conflicts: {run_conflict_notes}.\n"
         f"Preferences Submitted: {inst_prefs} instructors, {stud_prefs} students.\n"
         f"Timetable Instances: {len(timetables)} total ({len(published)} published).\n"
-        f"Sample Subjects Without Any Qualified Instructor: {unqual_list}."
+        f"Sample Catalog Subjects Without Qualified Instructor: {unqual_list}."
     )
 
 
@@ -509,7 +604,33 @@ def _build_user_chat_context(
                 )
                 .first()
             )
-            lines.append(f"Student Section: {cohort.code if cohort else 'Unassigned'}")
+            lines.append(
+                f"Student Type: {'Irregular (self-enrollment allowed, max 8 subjects)' if stud.is_irregular else 'Regular'}"
+            )
+            if stud.is_irregular:
+                enrolled_subjs = (
+                    db.query(Subject)
+                    .join(
+                        StudentSubjectAdjustment,
+                        StudentSubjectAdjustment.subject_id == Subject.id,
+                    )
+                    .filter(
+                        StudentSubjectAdjustment.student_id == stud.id,
+                        StudentSubjectAdjustment.term_id == term.id,
+                        StudentSubjectAdjustment.is_addition.is_(True),
+                    )
+                    .all()
+                )
+                enrolled_labels = (
+                    ", ".join(s.code for s in enrolled_subjs) or "None yet"
+                )
+                lines.append(
+                    f"Irregular Enrolled Subjects ({len(enrolled_subjs)} / 8): {enrolled_labels}"
+                )
+            else:
+                lines.append(
+                    f"Student Section: {cohort.code if cohort else 'Unassigned'}"
+                )
             lines.append(f"Preferences Submitted: {'Yes' if pref else 'Not yet'}")
             if published_tt and cohort:
                 asgs = (
@@ -616,7 +737,8 @@ def diagnose_solver(
     user_prompt = (
         f"Current Term Overview:\n{db_context}\n\n"
         f"{telemetry_details}\n\n"
-        "Explain simply what happened in this schedule run and give clear next steps inside the app."
+        "Pinpoint the exact cause of any hard conflicts (name the specific overloaded instructor, missing qualification, unit capacity shortage, "
+        "blocked slot, or double-booking shown above) and give clear next steps inside the app."
     )
 
     analysis = _call_gemini(user_prompt, system_prompt, temperature=0.3)

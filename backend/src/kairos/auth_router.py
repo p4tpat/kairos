@@ -57,7 +57,7 @@ from .onboarding import (
 router = APIRouter()
 
 
-def _to_user_response(user: User) -> UserResponse:
+def _to_user_response(user: User, db: Optional[Session] = None) -> UserResponse:
     return UserResponse(
         id=str(user.id),
         email=user.email,
@@ -65,6 +65,7 @@ def _to_user_response(user: User) -> UserResponse:
         role=user.role.value,
         is_verified=user.is_verified,
         must_change_password=user.must_change_password,
+        is_irregular=_resolve_student_is_irregular(db, user) if db is not None else False,
     )
 
 
@@ -124,6 +125,13 @@ def require_admin_user(
     return current_user
 
 
+def _resolve_student_is_irregular(db: Session, user: User) -> bool:
+    if user.role != UserRole.STUDENT:
+        return False
+    matched_stud = db.query(Student).filter(Student.email == user.email).first()
+    return bool(matched_stud and matched_stud.is_irregular)
+
+
 @router.get("/me", response_model=UserResponse)
 def get_current_user(
     authorization: Optional[str] = Header(None), db: Session = Depends(get_db)
@@ -132,7 +140,7 @@ def get_current_user(
     Validate bearer token and return verified user identity directly from DB.
     """
     user = _resolve_user_from_header(authorization, db)
-    return _to_user_response(user)
+    return _to_user_response(user, db)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -196,7 +204,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     return TokenResponse(
         access_token=token,
         token_type="bearer",
-        user=_to_user_response(user),
+        user=_to_user_response(user, db),
     )
 
 
@@ -267,7 +275,7 @@ def activate_or_reset_account(
     return TokenResponse(
         access_token=jwt_token,
         token_type="bearer",
-        user=_to_user_response(user),
+        user=_to_user_response(user, db),
     )
 
 
@@ -518,12 +526,19 @@ def list_test_accounts(db: Session = Depends(get_db)):
             id=str(stud.id),
             name=f"{stud.first_name} {stud.last_name}".strip(),
             email=stud.email or "",
-            cohort=cohort_by_student.get(str(stud.id), "Unassigned"),
+            cohort=(
+                "Irregular"
+                if stud.is_irregular
+                else cohort_by_student.get(str(stud.id), "Unassigned")
+            ),
+            is_irregular=bool(stud.is_irregular),
         )
         for stud in students
         if stud.email
     ]
-    stud_items.sort(key=lambda item: (item.cohort or "", item.name))
+    stud_items.sort(
+        key=lambda item: (0 if item.is_irregular else 1, item.cohort or "", item.name)
+    )
 
     return TestAccountsResponse(
         enabled=True,

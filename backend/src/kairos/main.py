@@ -55,6 +55,7 @@ from .models import (
     RoomBlockedTimeslot,
     TimetablePreference,
     InstructorSubjectAssignment,
+    Student,
     StudentSubjectAdjustment,
 )
 
@@ -81,6 +82,17 @@ async def lifespan(app: FastAPI):
     # Initialize the database and create tables if they do not exist
     Base.metadata.create_all(bind=engine)
     ensure_schema_up_to_date(engine)
+
+    # Lightweight idempotent migration for pre-existing kairos.db files
+    with engine.begin() as conn:
+        cols = {
+            row[1]
+            for row in conn.exec_driver_sql("PRAGMA table_info(students)").fetchall()
+        }
+        if "is_irregular" not in cols:
+            conn.exec_driver_sql(
+                "ALTER TABLE students ADD COLUMN is_irregular BOOLEAN NOT NULL DEFAULT 0"
+            )
 
     # Ensure default admin user exists
     db = SessionLocal()
@@ -307,12 +319,18 @@ def build_schedule_request_from_db(
         if cohort_students and len(dropped_students) >= len(cohort_students):
             effective_pairs.discard(pair)
 
+    irregular_student_ids = {
+        s.id for s in db.query(Student).filter(Student.is_irregular.is_(True)).all()
+    }
     offered_subjects = {sub_id for (_, sub_id) in effective_pairs}
     for adj in adjustments:
         if not adj.is_addition or adj.subject_id not in subject_uuid_to_int:
             continue
         cid = student_to_cohort.get(adj.student_id)
-        if cid in cohort_uuid_to_int and adj.subject_id not in offered_subjects:
+        if cid in cohort_uuid_to_int and (
+            adj.student_id in irregular_student_ids
+            or adj.subject_id not in offered_subjects
+        ):
             effective_pairs.add((cid, adj.subject_id))
             offered_subjects.add(adj.subject_id)
 
@@ -678,6 +696,179 @@ def format_solvability_conflicts(conflicts: list[dict], limit: int = 12) -> str:
     return "\n".join(lines)
 
 
+def explain_schedule_hard_violations(
+    db: Session,
+    best_schedule,
+    req_schema: Optional[ScheduleRequestSchema],
+    mappings: dict,
+    limit: int = 8,
+) -> list[str]:
+    """Inspect a completed schedule with hard violations and return plain-English causes."""
+    if not best_schedule or not getattr(best_schedule, "assignments", None):
+        return []
+
+    day_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    subjects_by_id = {s.id: s for s in db.query(Subject).all()}
+    instructors_by_id = {i.id: i for i in db.query(Instructor).all()}
+    rooms_by_id = {r.id: r for r in db.query(Room).all()}
+    cohorts_by_id = {c.id: c for c in db.query(Cohort).all()}
+    timeslots_by_id = {t.id: t for t in db.query(Timeslot).all()}
+
+    subj_u = mappings.get("subject_int_to_uuid", {})
+    inst_u = mappings.get("instructor_int_to_uuid", {})
+    room_u = mappings.get("room_int_to_uuid", {})
+    coh_u = mappings.get("cohort_int_to_uuid", {})
+    ts_u = mappings.get("timeslot_int_to_uuid", {})
+
+    def ts_label(tid_int: int) -> str:
+        t = timeslots_by_id.get(ts_u.get(tid_int))
+        if not t:
+            return f"Slot #{tid_int}"
+        d = (
+            day_names[t.day_of_week]
+            if 0 <= t.day_of_week < len(day_names)
+            else f"Day {t.day_of_week}"
+        )
+        if t.start_time and t.end_time:
+            return f"{d} {t.start_time}-{t.end_time}"
+        return f"{d} Slot {t.slot_index + 1}"
+
+    inst_schema = {i.id: i for i in req_schema.instructors} if req_schema else {}
+    room_schema = {r.id: r for r in req_schema.rooms} if req_schema else {}
+
+    inst_units: dict[int, int] = defaultdict(int)
+    inst_slots: dict[tuple[int, int], list[str]] = defaultdict(list)
+    room_slots: dict[tuple[int, int], list[str]] = defaultdict(list)
+    coh_slots: dict[tuple[int, int], list[str]] = defaultdict(list)
+    details: list[str] = []
+
+    # Check global capacity bottleneck if req_schema is available
+    if req_schema:
+        total_demanded_units = sum(
+            subjects_by_id[subj_u[ev.subject_id]].units
+            for ev in req_schema.events
+            if ev.subject_id in subj_u and subj_u[ev.subject_id] in subjects_by_id
+        )
+        usable_inst_units = sum(
+            i.max_units for i in req_schema.instructors if i.subjects
+        )
+        idle_insts = [
+            f"{instructors_by_id[inst_u[i.id]].first_name} {instructors_by_id[inst_u[i.id]].last_name}"
+            for i in req_schema.instructors
+            if not i.subjects and i.id in inst_u and inst_u[i.id] in instructors_by_id
+        ]
+        if total_demanded_units > usable_inst_units:
+            msg = (
+                f"Teaching capacity shortage: {total_demanded_units} enrolled units exceed "
+                f"{usable_inst_units} usable instructor max units"
+            )
+            if idle_insts:
+                msg += (
+                    f" ({', '.join(idle_insts[:3])} have 0 qualified subjects assigned)"
+                )
+            details.append(msg)
+
+    for g in best_schedule.assignments:
+        iid = int(g.state.instructor_id)
+        rid = int(g.state.room_id)
+        tid = int(g.state.timeslot_id)
+        sid = int(g.event.subject_id)
+        cid = int(g.event.cohort_id)
+
+        subj_obj = subjects_by_id.get(subj_u.get(sid))
+        inst_obj = instructors_by_id.get(inst_u.get(iid))
+        room_obj = rooms_by_id.get(room_u.get(rid))
+        coh_obj = cohorts_by_id.get(coh_u.get(cid))
+
+        subj_code = subj_obj.code if subj_obj else f"Subject {sid}"
+        coh_code = coh_obj.code if coh_obj else f"Section {cid}"
+        inst_name = (
+            f"{inst_obj.first_name} {inst_obj.last_name}"
+            if inst_obj
+            else f"Instructor {iid}"
+        )
+        room_code = room_obj.code if room_obj else f"Room {rid}"
+
+        if subj_obj:
+            inst_units[iid] += subj_obj.units
+        inst_slots[(iid, tid)].append(f"{coh_code} {subj_code}")
+        room_slots[(rid, tid)].append(f"{coh_code} {subj_code}")
+        coh_slots[(cid, tid)].append(subj_code)
+
+        isc = inst_schema.get(iid)
+        if isc and sid not in set(isc.subjects):
+            details.append(
+                f"{inst_name} was assigned {subj_code} without qualification"
+            )
+        if isc and tid not in set(isc.availabilities):
+            details.append(
+                f"{inst_name} is unavailable during {ts_label(tid)} ({subj_code})"
+            )
+        rsc = room_schema.get(rid)
+        if rsc and tid not in set(rsc.availabilities):
+            details.append(
+                f"Room {room_code} is blocked during {ts_label(tid)} ({subj_code})"
+            )
+
+    for iid, assigned_u in inst_units.items():
+        max_u = (
+            inst_schema[iid].max_units
+            if iid in inst_schema
+            else (
+                instructors_by_id[inst_u[iid]].max_units
+                if inst_u.get(iid) in instructors_by_id
+                else 18
+            )
+        )
+        if assigned_u > max_u:
+            inst_obj = instructors_by_id.get(inst_u.get(iid))
+            inst_name = (
+                f"{inst_obj.first_name} {inst_obj.last_name}"
+                if inst_obj
+                else f"Instructor {iid}"
+            )
+            details.append(
+                f"Instructor overload: {inst_name} assigned {assigned_u} units (max {max_u} units)"
+            )
+
+    for (iid, tid), classes in inst_slots.items():
+        if len(classes) > 1:
+            inst_obj = instructors_by_id.get(inst_u.get(iid))
+            inst_name = (
+                f"{inst_obj.first_name} {inst_obj.last_name}"
+                if inst_obj
+                else f"Instructor {iid}"
+            )
+            details.append(
+                f"Instructor double-booking: {inst_name} has {len(classes)} classes at {ts_label(tid)} ({', '.join(classes[:3])})"
+            )
+
+    for (rid, tid), classes in room_slots.items():
+        if len(classes) > 1:
+            room_obj = rooms_by_id.get(room_u.get(rid))
+            room_code = room_obj.code if room_obj else f"Room {rid}"
+            details.append(
+                f"Room conflict: {room_code} double-booked at {ts_label(tid)} ({', '.join(classes[:3])})"
+            )
+
+    for (cid, tid), classes in coh_slots.items():
+        if len(classes) > 1:
+            coh_obj = cohorts_by_id.get(coh_u.get(cid))
+            coh_code = coh_obj.code if coh_obj else f"Section {cid}"
+            details.append(
+                f"Section clash: {coh_code} has {len(classes)} classes at {ts_label(tid)} ({', '.join(classes[:3])})"
+            )
+
+    # Deduplicate preserving order
+    seen = set()
+    unique = []
+    for item in details:
+        if item not in seen:
+            seen.add(item)
+            unique.append(item)
+    return unique[:limit]
+
+
 def persist_solver_results(db: Session, solver_id: str, best_schedule, meta: dict):
     term_uuid = uuid.UUID(meta["term_id"])
     run_uuid = uuid.UUID(meta["solver_run_id"])
@@ -696,13 +887,24 @@ def persist_solver_results(db: Session, solver_id: str, best_schedule, meta: dic
         }
 
     if best_schedule.hard_total > 0:
+        conflict_details = explain_schedule_hard_violations(
+            db, best_schedule, meta.get("req_schema"), mappings
+        )
         warning = (
             f"Solver stopped with {best_schedule.hard_total} hard constraint violation(s). "
-            "Assignments were not persisted to the conflict-free schedule table; review pins, room capacity, or instructor qualifications."
+            "Assignments were not saved to the conflict-free schedule."
         )
+        if conflict_details:
+            warning += "\n• " + "\n• ".join(conflict_details)
+        else:
+            warning += " Click Diagnose with AI for detailed guidance."
         meta["persistence_warning"] = warning
         if run_record and isinstance(run_record.result, dict):
-            run_record.result = {**run_record.result, "persistence_warning": warning}
+            run_record.result = {
+                **run_record.result,
+                "persistence_warning": warning,
+                "hard_conflict_details": conflict_details,
+            }
         db.commit()
         return
 
@@ -890,6 +1092,7 @@ def create_solver(
                     or payload.starting_timetable_id,
                     "starting_timetable_id": payload.starting_timetable_id,
                     "mappings": mappings,
+                    "req_schema": req_schema,
                     "persisted": False,
                 },
             )

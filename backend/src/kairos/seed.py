@@ -27,6 +27,7 @@ from kairos.models import (
     CohortSubjectEnrollment,
     InstructorSubjectAssignment,
     CohortAssignment,
+    StudentSubjectAdjustment,
 )
 from kairos.models.triggers import register_triggers
 
@@ -60,8 +61,9 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
 
     if recreate_tables:
         print("Recreating database tables...")
-        Base.metadata.drop_all(bind=engine)
-        Base.metadata.create_all(bind=engine)
+        target_bind = db.get_bind() if db is not None else engine
+        Base.metadata.drop_all(bind=target_bind)
+        Base.metadata.create_all(bind=target_bind)
 
     should_close_db = False
     if db is None:
@@ -163,7 +165,8 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
             all_names = [line.strip() for line in f if line.strip()]
 
         instructor_names = all_names[:10]
-        student_names = all_names[10:310]
+        regular_student_names = all_names[10:304]
+        irregular_student_names = all_names[304:309]
 
         # 8. Instructors & Instructor Users
         instructors = []
@@ -175,7 +178,7 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
                 last_name=last_name,
                 email=email,
                 employment_type=EmploymentType.FULL_TIME,
-                max_units=18,
+                max_units=24,
             )
             db.add(inst)
             instructors.append(inst)
@@ -192,26 +195,6 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
 
         db.flush()
         print(f"Created {len(instructors)} instructors and user accounts.")
-
-        # 9. Instructor Subject Qualifications
-        assignments = []
-        num_instructors = len(instructors)
-        quals_per_subject = min(3, num_instructors)
-        for i, subj in enumerate(subjects):
-            seen_inst = set()
-            for offset in range(quals_per_subject):
-                inst = instructors[(i * 3 + offset) % num_instructors]
-                if inst.id in seen_inst:
-                    continue
-                seen_inst.add(inst.id)
-                assign = InstructorSubjectAssignment(
-                    instructor_id=inst.id,
-                    subject_id=subj.id,
-                )
-                db.add(assign)
-                assignments.append(assign)
-        db.flush()
-        print(f"Created {len(assignments)} instructor subject assignments.")
 
         # 10. Cohorts & Students
         cohort_codes = [
@@ -234,7 +217,8 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
         db.flush()
 
         students = []
-        for i, name in enumerate(student_names):
+        # 10a. Regular Students (assigned to regular classroom cohorts)
+        for i, name in enumerate(regular_student_names):
             stud_id = f"2026-{1000 + i}"
             first_name, last_name = split_name(name)
             email = clean_email(name, "student.kairos.edu")
@@ -243,6 +227,7 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
                 first_name=first_name,
                 last_name=last_name,
                 email=email,
+                is_irregular=False,
             )
             db.add(student)
             students.append(student)
@@ -257,7 +242,7 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
             )
             db.add(stud_user)
 
-            # Assign student to cohort for the active term
+            # Assign regular student to cohort for the active term
             cohort = cohorts[i % len(cohorts)]
             ca = CohortAssignment(
                 student_id=student.id,
@@ -266,9 +251,49 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
             )
             db.add(ca)
 
+        # 10b. Irregular Students (separate demo seed with personal irregular solver cohorts)
+        irregular_cohorts = {}
+        irregular_students = []
+        for idx, name in enumerate(irregular_student_names):
+            stud_id = f"2026-{2000 + idx}"
+            first_name, last_name = split_name(name)
+            email = clean_email(name, "student.kairos.edu")
+            student = Student(
+                id=stud_id,
+                first_name=first_name,
+                last_name=last_name,
+                email=email,
+                is_irregular=True,
+            )
+            db.add(student)
+            students.append(student)
+            irregular_students.append(student)
+
+            stud_user = User(
+                email=email,
+                password_hash=default_pwd_hash,
+                full_name=name,
+                role=UserRole.STUDENT,
+                is_active=True,
+                is_verified=True,
+            )
+            db.add(stud_user)
+
+            irreg_cohort = Cohort(code=f"IRR-{stud_id}"[:16])
+            db.add(irreg_cohort)
+            db.flush()
+            irregular_cohorts[stud_id] = irreg_cohort
+            db.add(
+                CohortAssignment(
+                    student_id=student.id,
+                    cohort_id=irreg_cohort.id,
+                    term_id=term.id,
+                )
+            )
+
         db.flush()
         print(
-            f"Created {len(cohorts)} cohorts, {len(students)} students, user accounts, and cohort assignments."
+            f"Created {len(cohorts)} regular cohorts, {len(regular_student_names)} regular students, and {len(irregular_students)} irregular students."
         )
 
         # 11. Cohort Subject Enrollments
@@ -292,7 +317,72 @@ def seed_database(recreate_tables: bool = True, db: Optional[Session] = None):
                     db.add(enr)
                     enrollments.append(enr)
 
+        # Seed initial subjects for the first 3 irregular students (leaving the last 2 open for live self-enrollment demo)
+        demo_irreg_courses = [
+            ["PURPCOMM", "DATSTRUC", "OBJECPRG", "UNDESELF", "NSTPT001"],
+            ["ACCOUNT1", "ADVADBAS", "CONWORLD", "READHIST"],
+            ["2DEFECTS", "3DRENDER", "ARTAPPRE", "FILIPWKL", "PHYEDU03"],
+        ]
+        enrolled_subject_ids = {enr.subject_id for enr in enrollments}
+        for idx, student in enumerate(irregular_students[:3]):
+            irreg_cohort = irregular_cohorts[student.id]
+            for scode in demo_irreg_courses[idx]:
+                subj = subject_by_code.get(scode)
+                if subj is None:
+                    continue
+                enrolled_subject_ids.add(subj.id)
+                db.add(
+                    StudentSubjectAdjustment(
+                        student_id=student.id,
+                        subject_id=subj.id,
+                        term_id=term.id,
+                        is_addition=True,
+                        reason="Irregular self-enrollment",
+                    )
+                )
+                db.add(
+                    CohortSubjectEnrollment(
+                        cohort_id=irreg_cohort.id,
+                        subject_id=subj.id,
+                        term_id=term.id,
+                    )
+                )
+
+        # 12. Instructor Subject Qualifications (max 8 subjects per instructor, guaranteeing every enrolled subject has >= 2 qualified instructors)
+        MAX_INSTRUCTOR_SUBJECTS = 8
+        inst_subject_sets = {inst.id: set() for inst in instructors}
+        enrolled_subj_list = sorted(
+            [s for s in subjects if s.id in enrolled_subject_ids],
+            key=lambda s: s.code,
+        )
+        assignments = []
+        cursor = 0
+        for pass_round in range(2):
+            for subj in enrolled_subj_list:
+                placed = False
+                for attempt in range(len(instructors)):
+                    inst = instructors[(cursor + attempt) % len(instructors)]
+                    if (
+                        len(inst_subject_sets[inst.id]) < MAX_INSTRUCTOR_SUBJECTS
+                        and subj.id not in inst_subject_sets[inst.id]
+                    ):
+                        inst_subject_sets[inst.id].add(subj.id)
+                        assign = InstructorSubjectAssignment(
+                            instructor_id=inst.id,
+                            subject_id=subj.id,
+                        )
+                        db.add(assign)
+                        assignments.append(assign)
+                        cursor = (cursor + attempt + 1) % len(instructors)
+                        placed = True
+                        break
+                if not placed:
+                    break
+
         db.flush()
+        print(
+            f"Created {len(assignments)} instructor subject assignments (max {MAX_INSTRUCTOR_SUBJECTS} per instructor)."
+        )
         db.commit()
         print(
             f"Successfully seeded database with {len(enrollments)} cohort-subject enrollments!"

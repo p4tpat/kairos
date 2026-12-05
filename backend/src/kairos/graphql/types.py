@@ -47,7 +47,9 @@ def _resolve_email_account_status(info: strawberry.Info, email: Optional[str]) -
     return get_account_status_label(user)
 
 
-def _get_cached_modality_map(info: strawberry.Info) -> Optional[Dict[str, "ModalityType"]]:
+def _get_cached_modality_map(
+    info: strawberry.Info,
+) -> Optional[Dict[str, "ModalityType"]]:
     if not _is_query_operation(info):
         return None
     cached = getattr(info.context, "_cached_modality_map", None)
@@ -209,6 +211,7 @@ class StudentType:
     last_name: str
     suffix: Optional[str]
     email: Optional[str]
+    is_irregular: bool = False
 
     @strawberry.field
     def account_status(self, info: strawberry.Info) -> str:

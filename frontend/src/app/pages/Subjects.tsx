@@ -146,7 +146,9 @@ export function Subjects() {
   const handleSubjectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (subjectForm.name && subjectForm.code) {
-      const targetSection = isPerTermMode ? activeSection || sections[0] : undefined;
+      const targetSection = isPerTermMode
+        ? activeSection || sections[0]
+        : undefined;
       const mod = modalities.find((m) => m.id === subjectForm.modalityId);
       const nextModLabel =
         mod?.name ||
@@ -201,10 +203,17 @@ export function Subjects() {
     }
   };
 
+  const regularSections = useMemo(
+    () => sections.filter((s) => !s.name.startsWith("IRR-")),
+    [sections],
+  );
+
   const activeSection = useMemo(
     () =>
-      sections.find((s) => s.id === selectedSectionId) || sections[0] || null,
-    [sections, selectedSectionId],
+      regularSections.find((s) => s.id === selectedSectionId) ||
+      regularSections[0] ||
+      null,
+    [regularSections, selectedSectionId],
   );
 
   const enrolledCountBySection = useMemo(() => {
@@ -365,23 +374,25 @@ export function Subjects() {
         /* STAGE 2: PER-TERM COHORT SUBJECT ADJUSTMENTS VIEW */
         <>
           <DismissibleTip storageKey="stage2_subject_adjustments">
-            Select a student section on the left to enroll/unenroll term subjects, or record individual student add/drop overrides at the bottom.
+            Select a student section on the left to enroll/unenroll term
+            subjects, or record individual student add/drop overrides at the
+            bottom.
           </DismissibleTip>
 
           <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
             {/* Cohorts Selection List */}
             <div className="w-full lg:w-1/3 min-w-0 flex flex-col overflow-y-auto kairos-scroll pr-1 gap-2.5 max-h-[540px] lg:max-h-none">
               <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider px-1">
-                Student Cohorts ({sections.length})
+                Student Cohorts ({regularSections.length})
               </div>
-              {sections.length === 0 ? (
+              {regularSections.length === 0 ? (
                 <EmptyState
                   icon={<BookOpen size={20} />}
                   title="No Cohorts Yet"
                   description="Add student sections under Cohorts & Students to enroll term subjects."
                 />
               ) : (
-                sections.map((section) => {
+                regularSections.map((section) => {
                   const isSelected = activeSection?.id === section.id;
                   const enrolledCount =
                     enrolledCountBySection.get(section.id) ?? 0;
@@ -424,331 +435,341 @@ export function Subjects() {
 
             {/* Per-Term Subjects List for Selected Cohort */}
             <div className="w-full lg:w-2/3 min-w-0 flex flex-col">
-            {activeSection && (
-              <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
-                <CardHeader className="flex flex-col gap-4 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className="flex items-center gap-2 min-w-0"
-                        title={`${activeSection.name} Subjects`}
-                      >
-                        <CardTitle className="text-slate-900 dark:text-slate-100 text-lg truncate">
-                          {activeSection.name} Subjects
-                        </CardTitle>
-                        <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200/80 dark:border-blue-800/40">
-                          {termName}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        Active term subject offerings mapped to{" "}
-                        {activeSection.name}.
-                      </p>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={openAddSubject}
-                      className="text-xs gap-1.5 shrink-0 self-start sm:self-auto"
-                    >
-                      <Plus size={15} /> Add Subject Adjustment
-                    </Button>
-                  </div>
-
-                  {unenrolledSubjectsForCohort.length > 0 && (
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A]">
-                      <SearchableSelect
-                        options={enrollSubjectOptions}
-                        value={effectiveEnrollSubjectId}
-                        onValueChange={setEnrollSubjectId}
-                        placeholder="Select a catalog subject to enroll..."
-                        searchPlaceholder="Search by code, subject name, or modality..."
-                        emptyText="No matching unenrolled subjects."
-                        ariaLabel="Select subject to enroll"
-                        className="flex-1 min-w-0"
-                      />
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={isEnrolling || !effectiveEnrollSubjectId}
-                        onClick={async () => {
-                          if (!effectiveEnrollSubjectId || !activeSection) return;
-                          setIsEnrolling(true);
-                          try {
-                            await enrollCohortSubject(
-                              activeSection.id,
-                              effectiveEnrollSubjectId,
-                            );
-                            setEnrollSubjectId("");
-                          } finally {
-                            setIsEnrolling(false);
-                          }
-                        }}
-                        className="h-9 text-xs gap-1.5 shrink-0"
-                      >
-                        <Plus size={15} />
-                        {isEnrolling ? "Enrolling..." : "Enroll Subject"}
-                      </Button>
-                    </div>
-                  )}
-
-                  {/* Search and Filter */}
-                  <div className="flex flex-col sm:flex-row items-center gap-3">
-                    <div className="relative flex-1 w-full">
-                      <Search
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                        size={16}
-                      />
-                      <Input
-                        placeholder="Search cohort subjects..."
-                        className="pl-9 bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm text-slate-900 dark:text-slate-100"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                      />
-                    </div>
-                    <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                      <Filter className="text-slate-400 shrink-0" size={16} />
-                      <select
-                        className="h-10 w-full sm:w-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
-                        value={categoryFilter}
-                        onChange={(e) => setCategoryFilter(e.target.value)}
-                      >
-                        <option value="All">All Categories</option>
-                        <option value="General Education">
-                          General Education
-                        </option>
-                        <option value="Specialized Education">
-                          Specialized Education
-                        </option>
-                      </select>
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="flex-1 overflow-y-auto p-6 space-y-3">
-                  <div className="grid gap-3">
-                    {displaySubjects.map((subject, index) => (
-                      <div
-                        key={subject.id}
-                        className="kairos-offscreen-row flex items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
-                        onClick={() => openViewSubject(subject)}
-                      >
-                        <div className="flex items-center gap-4 min-w-0 flex-1">
-                          <div className="flex items-center justify-center w-8 h-8 shrink-0 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs">
-                            {index + 1}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2 min-w-0">
-                              <span className="font-bold text-slate-900 dark:text-slate-100 text-sm shrink-0 whitespace-nowrap">
-                                {subject.code}
-                              </span>
-                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap">
-                                {subject.category}
-                              </span>
-                              {subject.modalityLabel &&
-                                subject.modalityLabel.toLowerCase() !== "lecture" && (
-                                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 whitespace-nowrap">
-                                    {subject.modalityLabel}
-                                  </span>
-                                )}
-                            </div>
-                            <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 min-w-0">
-                              <span className="truncate min-w-0" title={subject.name}>
-                                {subject.name}
-                              </span>
-                              <span className="shrink-0 whitespace-nowrap">
-                                • {subject.units}{" "}
-                                {subject.units === 1 ? "Unit" : "Units"}
-                              </span>
-                            </p>
-                          </div>
+              {activeSection && (
+                <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
+                  <CardHeader className="flex flex-col gap-4 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className="flex items-center gap-2 min-w-0"
+                          title={`${activeSection.name} Subjects`}
+                        >
+                          <CardTitle className="text-slate-900 dark:text-slate-100 text-lg truncate">
+                            {activeSection.name} Subjects
+                          </CardTitle>
+                          <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200/80 dark:border-blue-800/40">
+                            {termName}
+                          </span>
                         </div>
-
-                        <DropdownMenu.Root>
-                          <DropdownMenu.Trigger asChild>
-                            <button
-                              className="p-2 shrink-0 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-[#1E2E4A] transition-colors"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <MoreVertical size={16} />
-                            </button>
-                          </DropdownMenu.Trigger>
-
-                          <DropdownMenu.Portal>
-                            <DropdownMenu.Content
-                              className="z-50 min-w-[8rem] overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-slate-950 shadow-xl dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-50"
-                              sideOffset={5}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <DropdownMenu.Item
-                                className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-700 outline-none hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-[#0B1220]"
-                                onClick={(e) => openEditSubject(subject, e)}
-                              >
-                                <Edit2 size={14} /> Edit
-                              </DropdownMenu.Item>
-                              <DropdownMenu.Item
-                                className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-600 outline-none hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (activeSection) {
-                                    unenrollCohortSubject(
-                                      activeSection.id,
-                                      subject.id,
-                                    );
-                                  }
-                                }}
-                              >
-                                <Trash2 size={14} /> Unenroll from{" "}
-                                {activeSection?.name}
-                              </DropdownMenu.Item>
-                            </DropdownMenu.Content>
-                          </DropdownMenu.Portal>
-                        </DropdownMenu.Root>
-                      </div>
-                    ))}
-                    {displaySubjects.length === 0 && (
-                      <div className="text-center py-8 text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#1E2E4A] rounded-xl">
-                        No subjects enrolled for {activeSection.name} in{" "}
-                        {termName} yet. Use &ldquo;Enroll Subject&rdquo; above
-                        to link subjects from your catalog.
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Individual Student Add/Drop Adjustments */}
-                  <div className="mt-6 pt-5 border-t border-slate-200 dark:border-[#1E2E4A] space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                          Individual Student Add / Drop Overrides ({termName})
-                        </h4>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Record irregular student subject additions or drops
-                          factored into solver enrollment demand.
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                          Active term subject offerings mapped to{" "}
+                          {activeSection.name}.
                         </p>
                       </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={openAddSubject}
+                        className="text-xs gap-1.5 shrink-0 self-start sm:self-auto"
+                      >
+                        <Plus size={15} /> Add Subject Adjustment
+                      </Button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-2">
-                      <div className="xl:col-span-3 min-w-0">
+                    {unenrolledSubjectsForCohort.length > 0 && (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A]">
                         <SearchableSelect
-                          options={studentOptions}
-                          value={effectiveAdjStudentId}
-                          onValueChange={setAdjStudentId}
-                          placeholder="Select student..."
-                          searchPlaceholder="Search student name or ID..."
-                          emptyText="No matching students."
-                          ariaLabel="Select student for override"
-                        />
-                      </div>
-                      <div className="xl:col-span-4 min-w-0">
-                        <SearchableSelect
-                          options={catalogSubjectOptions}
-                          value={effectiveAdjSubjectId}
-                          onValueChange={setAdjSubjectId}
-                          placeholder="Select subject..."
-                          searchPlaceholder="Search code or subject name..."
-                          emptyText="No matching subjects."
-                          ariaLabel="Select subject for override"
-                        />
-                      </div>
-                      <select
-                        className="h-9 xl:col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200"
-                        value={adjIsAddition ? "add" : "drop"}
-                        onChange={(e) =>
-                          setAdjIsAddition(e.target.value === "add")
-                        }
-                      >
-                        <option value="add">+ Add Subject</option>
-                        <option value="drop">- Drop Subject</option>
-                      </select>
-                      <div className="flex gap-1.5 xl:col-span-3 min-w-0">
-                        <Input
-                          placeholder="Reason (optional)"
-                          className="h-9 text-xs min-w-0 flex-1"
-                          value={adjReason}
-                          onChange={(e) => setAdjReason(e.target.value)}
+                          options={enrollSubjectOptions}
+                          value={effectiveEnrollSubjectId}
+                          onValueChange={setEnrollSubjectId}
+                          placeholder="Select a catalog subject to enroll..."
+                          searchPlaceholder="Search by code, subject name, or modality..."
+                          emptyText="No matching unenrolled subjects."
+                          ariaLabel="Select subject to enroll"
+                          className="flex-1 min-w-0"
                         />
                         <Button
-                          size="sm"
                           variant="primary"
-                          className="h-9 text-xs shrink-0 bg-[#155DFC] text-white"
-                          onClick={() => {
-                            if (!effectiveAdjStudentId || !effectiveAdjSubjectId)
+                          size="sm"
+                          disabled={isEnrolling || !effectiveEnrollSubjectId}
+                          onClick={async () => {
+                            if (!effectiveEnrollSubjectId || !activeSection)
                               return;
-                            adjustStudentEnrollment(
-                              effectiveAdjStudentId,
-                              effectiveAdjSubjectId,
-                              adjIsAddition,
-                              adjReason || undefined,
-                            );
-                            setAdjReason("");
+                            setIsEnrolling(true);
+                            try {
+                              await enrollCohortSubject(
+                                activeSection.id,
+                                effectiveEnrollSubjectId,
+                              );
+                              setEnrollSubjectId("");
+                            } finally {
+                              setIsEnrolling(false);
+                            }
                           }}
+                          className="h-9 text-xs gap-1.5 shrink-0"
                         >
-                          Save
+                          <Plus size={15} />
+                          {isEnrolling ? "Enrolling..." : "Enroll Subject"}
                         </Button>
                       </div>
+                    )}
+
+                    {/* Search and Filter */}
+                    <div className="flex flex-col sm:flex-row items-center gap-3">
+                      <div className="relative flex-1 w-full">
+                        <Search
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                          size={16}
+                        />
+                        <Input
+                          placeholder="Search cohort subjects..."
+                          className="pl-9 bg-slate-50 dark:bg-[#0B1220] border-slate-200 dark:border-[#1E2E4A] text-sm text-slate-900 dark:text-slate-100"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                      </div>
+                      <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                        <Filter className="text-slate-400 shrink-0" size={16} />
+                        <select
+                          className="h-10 w-full sm:w-auto rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                          value={categoryFilter}
+                          onChange={(e) => setCategoryFilter(e.target.value)}
+                        >
+                          <option value="All">All Categories</option>
+                          <option value="General Education">
+                            General Education
+                          </option>
+                          <option value="Specialized Education">
+                            Specialized Education
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+                  </CardHeader>
+
+                  <CardContent className="flex-1 overflow-y-auto p-6 space-y-3">
+                    <div className="grid gap-3">
+                      {displaySubjects.map((subject, index) => (
+                        <div
+                          key={subject.id}
+                          className="kairos-offscreen-row flex items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
+                          onClick={() => openViewSubject(subject)}
+                        >
+                          <div className="flex items-center gap-4 min-w-0 flex-1">
+                            <div className="flex items-center justify-center w-8 h-8 shrink-0 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs">
+                              {index + 1}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                <span className="font-bold text-slate-900 dark:text-slate-100 text-sm shrink-0 whitespace-nowrap">
+                                  {subject.code}
+                                </span>
+                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap">
+                                  {subject.category}
+                                </span>
+                                {subject.modalityLabel &&
+                                  subject.modalityLabel.toLowerCase() !==
+                                    "lecture" && (
+                                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 whitespace-nowrap">
+                                      {subject.modalityLabel}
+                                    </span>
+                                  )}
+                              </div>
+                              <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 min-w-0">
+                                <span
+                                  className="truncate min-w-0"
+                                  title={subject.name}
+                                >
+                                  {subject.name}
+                                </span>
+                                <span className="shrink-0 whitespace-nowrap">
+                                  • {subject.units}{" "}
+                                  {subject.units === 1 ? "Unit" : "Units"}
+                                </span>
+                              </p>
+                            </div>
+                          </div>
+
+                          <DropdownMenu.Root>
+                            <DropdownMenu.Trigger asChild>
+                              <button
+                                className="p-2 shrink-0 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-[#1E2E4A] transition-colors"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <MoreVertical size={16} />
+                              </button>
+                            </DropdownMenu.Trigger>
+
+                            <DropdownMenu.Portal>
+                              <DropdownMenu.Content
+                                className="z-50 min-w-[8rem] overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-slate-950 shadow-xl dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-50"
+                                sideOffset={5}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <DropdownMenu.Item
+                                  className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-700 outline-none hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-[#0B1220]"
+                                  onClick={(e) => openEditSubject(subject, e)}
+                                >
+                                  <Edit2 size={14} /> Edit
+                                </DropdownMenu.Item>
+                                <DropdownMenu.Item
+                                  className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-600 outline-none hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (activeSection) {
+                                      unenrollCohortSubject(
+                                        activeSection.id,
+                                        subject.id,
+                                      );
+                                    }
+                                  }}
+                                >
+                                  <Trash2 size={14} /> Unenroll from{" "}
+                                  {activeSection?.name}
+                                </DropdownMenu.Item>
+                              </DropdownMenu.Content>
+                            </DropdownMenu.Portal>
+                          </DropdownMenu.Root>
+                        </div>
+                      ))}
+                      {displaySubjects.length === 0 && (
+                        <div className="text-center py-8 text-xs text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 dark:border-[#1E2E4A] rounded-xl">
+                          No subjects enrolled for {activeSection.name} in{" "}
+                          {termName} yet. Use &ldquo;Enroll Subject&rdquo; above
+                          to link subjects from your catalog.
+                        </div>
+                      )}
                     </div>
 
-                    {studentAdjustments.length > 0 && (
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1">
-                        {studentAdjustments.map((adj) => {
-                          const st = students.find(
-                            (x) => x.id === adj.studentId,
-                          );
-                          const sb = subjects.find(
-                            (x) => x.id === adj.subjectId,
-                          );
-                          return (
-                            <div
-                              key={`${adj.studentId}-${adj.subjectId}`}
-                              className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] text-xs"
-                            >
-                              <div className="flex items-center gap-2 min-w-0 flex-1">
-                                <span
-                                  className={`px-1.5 py-0.5 rounded font-bold text-[10px] shrink-0 whitespace-nowrap ${
-                                    adj.isAddition
-                                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                                      : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                                  }`}
-                                >
-                                  {adj.isAddition ? "ADD" : "DROP"}
-                                </span>
-                                <span className="font-semibold text-slate-800 dark:text-slate-100 truncate min-w-0">
-                                  {st?.name || adj.studentId}
-                                </span>
-                                <span className="text-slate-500 shrink-0">•</span>
-                                <span className="text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap font-mono">
-                                  {sb?.code || adj.subjectId}
-                                </span>
-                                {adj.reason && (
-                                  <span className="text-slate-400 truncate min-w-0 hidden sm:inline">
-                                    ({adj.reason})
-                                  </span>
-                                )}
-                              </div>
-                              <button
-                                onClick={() =>
-                                  deleteStudentSubjectAdjustment(
-                                    adj.studentId,
-                                    adj.subjectId,
-                                  )
-                                }
-                                className="text-slate-400 hover:text-rose-500 p-1 shrink-0"
-                                title="Remove override"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </div>
-                          );
-                        })}
+                    {/* Individual Student Add/Drop Adjustments */}
+                    <div className="mt-6 pt-5 border-t border-slate-200 dark:border-[#1E2E4A] space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                            Individual Student Add / Drop Overrides ({termName})
+                          </h4>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Record irregular student subject additions or drops
+                            factored into solver enrollment demand.
+                          </p>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-2">
+                        <div className="xl:col-span-3 min-w-0">
+                          <SearchableSelect
+                            options={studentOptions}
+                            value={effectiveAdjStudentId}
+                            onValueChange={setAdjStudentId}
+                            placeholder="Select student..."
+                            searchPlaceholder="Search student name or ID..."
+                            emptyText="No matching students."
+                            ariaLabel="Select student for override"
+                          />
+                        </div>
+                        <div className="xl:col-span-4 min-w-0">
+                          <SearchableSelect
+                            options={catalogSubjectOptions}
+                            value={effectiveAdjSubjectId}
+                            onValueChange={setAdjSubjectId}
+                            placeholder="Select subject..."
+                            searchPlaceholder="Search code or subject name..."
+                            emptyText="No matching subjects."
+                            ariaLabel="Select subject for override"
+                          />
+                        </div>
+                        <select
+                          className="h-9 xl:col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200"
+                          value={adjIsAddition ? "add" : "drop"}
+                          onChange={(e) =>
+                            setAdjIsAddition(e.target.value === "add")
+                          }
+                        >
+                          <option value="add">+ Add Subject</option>
+                          <option value="drop">- Drop Subject</option>
+                        </select>
+                        <div className="flex gap-1.5 xl:col-span-3 min-w-0">
+                          <Input
+                            placeholder="Reason (optional)"
+                            className="h-9 text-xs min-w-0 flex-1"
+                            value={adjReason}
+                            onChange={(e) => setAdjReason(e.target.value)}
+                          />
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            className="h-9 text-xs shrink-0 bg-[#155DFC] text-white"
+                            onClick={() => {
+                              if (
+                                !effectiveAdjStudentId ||
+                                !effectiveAdjSubjectId
+                              )
+                                return;
+                              adjustStudentEnrollment(
+                                effectiveAdjStudentId,
+                                effectiveAdjSubjectId,
+                                adjIsAddition,
+                                adjReason || undefined,
+                              );
+                              setAdjReason("");
+                            }}
+                          >
+                            Save
+                          </Button>
+                        </div>
+                      </div>
+
+                      {studentAdjustments.length > 0 && (
+                        <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1">
+                          {studentAdjustments.map((adj) => {
+                            const st = students.find(
+                              (x) => x.id === adj.studentId,
+                            );
+                            const sb = subjects.find(
+                              (x) => x.id === adj.subjectId,
+                            );
+                            return (
+                              <div
+                                key={`${adj.studentId}-${adj.subjectId}`}
+                                className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] text-xs"
+                              >
+                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded font-bold text-[10px] shrink-0 whitespace-nowrap ${
+                                      adj.isAddition
+                                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                        : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                                    }`}
+                                  >
+                                    {adj.isAddition ? "ADD" : "DROP"}
+                                  </span>
+                                  <span className="font-semibold text-slate-800 dark:text-slate-100 truncate min-w-0">
+                                    {st?.name || adj.studentId}
+                                  </span>
+                                  <span className="text-slate-500 shrink-0">
+                                    •
+                                  </span>
+                                  <span className="text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap font-mono">
+                                    {sb?.code || adj.subjectId}
+                                  </span>
+                                  {adj.reason && (
+                                    <span className="text-slate-400 truncate min-w-0 hidden sm:inline">
+                                      ({adj.reason})
+                                    </span>
+                                  )}
+                                </div>
+                                <button
+                                  onClick={() =>
+                                    deleteStudentSubjectAdjustment(
+                                      adj.studentId,
+                                      adj.subjectId,
+                                    )
+                                  }
+                                  className="text-slate-400 hover:text-rose-500 p-1 shrink-0"
+                                  title="Remove override"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           </div>
         </>
       ) : (
@@ -821,71 +842,72 @@ export function Subjects() {
                 }
               />
             ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {displaySubjects.map((subject) => (
-                <div
-                  key={subject.id}
-                  className="kairos-offscreen-row flex items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
-                  onClick={() => openViewSubject(subject)}
-                >
-                  <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                    <div className="flex items-center justify-center min-w-[5.75rem] h-9 px-2.5 shrink-0 whitespace-nowrap rounded-xl bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs tracking-wide font-mono">
-                      {subject.code}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate min-w-0 flex-1"
-                          title={subject.name}
-                        >
-                          {subject.name}
-                        </span>
-                        {subject.modalityLabel &&
-                          subject.modalityLabel.toLowerCase() !== "lecture" && (
-                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 whitespace-nowrap">
-                              {subject.modalityLabel}
-                            </span>
-                          )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {displaySubjects.map((subject) => (
+                  <div
+                    key={subject.id}
+                    className="kairos-offscreen-row flex items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A] cursor-pointer hover:border-[#155DFC] dark:hover:border-[#38BDF8] transition-colors"
+                    onClick={() => openViewSubject(subject)}
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <div className="flex items-center justify-center min-w-[5.75rem] h-9 px-2.5 shrink-0 whitespace-nowrap rounded-xl bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] font-bold text-xs tracking-wide font-mono">
+                        {subject.code}
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        {subject.units} Unit Credits • {subject.category}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="font-bold text-slate-900 dark:text-slate-100 text-sm truncate min-w-0 flex-1"
+                            title={subject.name}
+                          >
+                            {subject.name}
+                          </span>
+                          {subject.modalityLabel &&
+                            subject.modalityLabel.toLowerCase() !==
+                              "lecture" && (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 shrink-0 whitespace-nowrap">
+                                {subject.modalityLabel}
+                              </span>
+                            )}
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                          {subject.units} Unit Credits • {subject.category}
+                        </p>
+                      </div>
                     </div>
+
+                    <DropdownMenu.Root>
+                      <DropdownMenu.Trigger asChild>
+                        <button
+                          className="p-2 shrink-0 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-[#1E2E4A] transition-colors"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <MoreVertical size={16} />
+                        </button>
+                      </DropdownMenu.Trigger>
+
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.Content
+                          className="z-50 min-w-[8rem] overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-slate-950 shadow-xl dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-50"
+                          sideOffset={5}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <DropdownMenu.Item
+                            className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-700 outline-none hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-[#0B1220]"
+                            onClick={(e) => openEditSubject(subject, e)}
+                          >
+                            <Edit2 size={14} /> Edit Master Course
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item
+                            className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-600 outline-none hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                            onClick={(e) => openDeleteSubject(subject, e)}
+                          >
+                            <Trash2 size={14} /> Remove Course
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu.Root>
                   </div>
-
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger asChild>
-                      <button
-                        className="p-2 shrink-0 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 dark:hover:bg-[#1E2E4A] transition-colors"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <MoreVertical size={16} />
-                      </button>
-                    </DropdownMenu.Trigger>
-
-                    <DropdownMenu.Portal>
-                      <DropdownMenu.Content
-                        className="z-50 min-w-[8rem] overflow-hidden rounded-xl border border-slate-200 bg-white p-1 text-slate-950 shadow-xl dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-50"
-                        sideOffset={5}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <DropdownMenu.Item
-                          className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-700 outline-none hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-[#0B1220]"
-                          onClick={(e) => openEditSubject(subject, e)}
-                        >
-                          <Edit2 size={14} /> Edit Master Course
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Item
-                          className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-600 outline-none hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-                          onClick={(e) => openDeleteSubject(subject, e)}
-                        >
-                          <Trash2 size={14} /> Remove Course
-                        </DropdownMenu.Item>
-                      </DropdownMenu.Content>
-                    </DropdownMenu.Portal>
-                  </DropdownMenu.Root>
-                </div>
-              ))}
+                ))}
               </div>
             )}
           </CardContent>

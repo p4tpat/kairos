@@ -104,19 +104,34 @@ class SolverConfigSchema(BaseModel):
         0.1, ge=0.0, le=1.0, description="Niche sharing similarity radius fraction"
     )
     instructor_preference_weight: float = Field(
-        1.0, ge=0.0, le=50.0, description="Global multiplier for instructor time preferences"
+        1.0,
+        ge=0.0,
+        le=50.0,
+        description="Global multiplier for instructor time preferences",
     )
     cohort_preference_weight: float = Field(
-        1.0, ge=0.0, le=50.0, description="Global multiplier for cohort time preferences"
+        1.0,
+        ge=0.0,
+        le=50.0,
+        description="Global multiplier for cohort time preferences",
     )
     cohort_gap_weight: float = Field(
-        1.0, ge=0.0, le=50.0, description="Global multiplier for student cohort idle gap minimization"
+        1.0,
+        ge=0.0,
+        le=50.0,
+        description="Global multiplier for student cohort idle gap minimization",
     )
     room_stability_weight: float = Field(
-        0.5, ge=0.0, le=50.0, description="Soft weight penalizing consecutive same-day room changes per cohort"
+        0.5,
+        ge=0.0,
+        le=50.0,
+        description="Soft weight penalizing consecutive same-day room changes per cohort",
     )
     instructor_workload_balance_weight: float = Field(
-        0.5, ge=0.0, le=50.0, description="Soft weight penalizing uneven unit distribution across instructors"
+        0.5,
+        ge=0.0,
+        le=50.0,
+        description="Soft weight penalizing uneven unit distribution across instructors",
     )
 
 
@@ -216,6 +231,7 @@ class UserResponse(BaseModel):
     role: str
     is_verified: bool = False
     must_change_password: bool = False
+    is_irregular: bool = False
 
 
 class TokenResponse(BaseModel):
@@ -229,6 +245,7 @@ class TestAccountItem(BaseModel):
     name: str
     email: str
     cohort: Optional[str] = None
+    is_irregular: bool = False
 
 
 class TestAccountsResponse(BaseModel):

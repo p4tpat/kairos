@@ -25,6 +25,7 @@ from .types import (
     TimetableAssignmentType,
     TimetableType,
 )
+from kairos.models.people.user import UserRole
 from kairos.models import (
     Timeslot,
     Room,
@@ -72,6 +73,48 @@ def _dispatch_and_record_invite(
         statuses = {}
         setattr(info.context, "_invite_email_statuses", statuses)
     statuses[user.email.lower().strip()] = delivery.status
+
+MAX_IRREGULAR_SUBJECTS = 8
+
+
+def _ensure_irregular_cohort(db, student: Student, term_uuid: uuid.UUID) -> Cohort:
+    cohort_code = f"IRR-{student.id}"[:16]
+    cohort = db.query(Cohort).filter_by(code=cohort_code).first()
+    if cohort is None:
+        cohort = Cohort(code=cohort_code)
+        db.add(cohort)
+        db.flush()
+
+    existing_ca = (
+        db.query(CohortAssignment)
+        .filter_by(student_id=student.id, term_id=term_uuid)
+        .first()
+    )
+    if existing_ca is None:
+        db.add(
+            CohortAssignment(
+                student_id=student.id, cohort_id=cohort.id, term_id=term_uuid
+            )
+        )
+        db.flush()
+    elif existing_ca.cohort_id != cohort.id:
+        db.delete(existing_ca)
+        db.flush()
+        db.add(
+            CohortAssignment(
+                student_id=student.id, cohort_id=cohort.id, term_id=term_uuid
+            )
+        )
+        db.flush()
+    return cohort
+
+
+def _count_irregular_subjects(db, student_id: str, term_uuid: uuid.UUID) -> int:
+    return (
+        db.query(StudentSubjectAdjustment)
+        .filter_by(student_id=student_id, term_id=term_uuid, is_addition=True)
+        .count()
+    )
 
 
 def _find_assignment_by_id(db, id_str: str):
@@ -221,7 +264,9 @@ def _validate_sync_timeslots(slots: List[TimeslotSyncInput]) -> None:
             )
 
 
-def _cleanup_timeslot_references(db, target_ids: set[uuid.UUID], valid_ids: set[uuid.UUID]) -> tuple[int, int]:
+def _cleanup_timeslot_references(
+    db, target_ids: set[uuid.UUID], valid_ids: set[uuid.UUID]
+) -> tuple[int, int]:
     """Delete assignments and blocked slots referencing deleted or orphaned timeslots."""
     stale_assign_filter = (
         TimetableAssignment.timeslot_id.in_(target_ids)
@@ -243,9 +288,7 @@ def _cleanup_timeslot_references(db, target_ids: set[uuid.UUID], valid_ids: set[
             else True
         )
         removed_blocks += (
-            db.query(model)
-            .filter(stale_block_filter)
-            .delete(synchronize_session=False)
+            db.query(model).filter(stale_block_filter).delete(synchronize_session=False)
         )
 
     return int(removed_assignments or 0), int(removed_blocks or 0)
@@ -848,8 +891,8 @@ class Mutation:
         removed_ids = all_existing_ids - matched_ids
 
         try:
-            removed_assignments, removed_blocked_slots = (
-                _cleanup_timeslot_references(db, removed_ids, all_existing_ids)
+            removed_assignments, removed_blocked_slots = _cleanup_timeslot_references(
+                db, removed_ids, all_existing_ids
             )
             if removed_ids:
                 db.query(Timeslot).filter(Timeslot.id.in_(removed_ids)).delete(
@@ -1211,6 +1254,7 @@ class Mutation:
         term_id: Optional[strawberry.ID] = None,
         cohort_id: Optional[strawberry.ID] = None,
         provision_account: bool = True,
+        is_irregular: bool = False,
     ) -> StudentType:
         db = info.context.db
         student = Student(
@@ -1220,18 +1264,23 @@ class Mutation:
             email=email,
             middle_name=middle_name,
             suffix=suffix,
+            is_irregular=is_irregular,
         )
         db.add(student)
         try:
             db.flush()
-            if term_id is not None and cohort_id is not None:
-                db.add(
-                    CohortAssignment(
-                        student_id=student.id,
-                        cohort_id=uuid.UUID(str(cohort_id)),
-                        term_id=uuid.UUID(str(term_id)),
+            if term_id is not None:
+                term_uuid = uuid.UUID(str(term_id))
+                if is_irregular:
+                    _ensure_irregular_cohort(db, student, term_uuid)
+                elif cohort_id is not None:
+                    db.add(
+                        CohortAssignment(
+                            student_id=student.id,
+                            cohort_id=uuid.UUID(str(cohort_id)),
+                            term_id=term_uuid,
+                        )
                     )
-                )
             user, raw_token = (
                 provision_roster_user(
                     db,
@@ -1260,6 +1309,9 @@ class Mutation:
         email: Optional[str] = None,
         middle_name: Optional[str] = None,
         suffix: Optional[str] = None,
+        is_irregular: Optional[bool] = None,
+        term_id: Optional[strawberry.ID] = None,
+        cohort_id: Optional[strawberry.ID] = None,
     ) -> StudentType:
         db = info.context.db
         student = db.get(Student, str(id))
@@ -1276,8 +1328,29 @@ class Mutation:
             student.middle_name = middle_name
         if suffix is not None:
             student.suffix = suffix
-
         try:
+            if is_irregular is not None:
+                student.is_irregular = is_irregular
+            if term_id is not None:
+                term_uuid = uuid.UUID(str(term_id))
+                if student.is_irregular:
+                    _ensure_irregular_cohort(db, student, term_uuid)
+                elif cohort_id is not None:
+                    existing_ca = (
+                        db.query(CohortAssignment)
+                        .filter_by(student_id=student.id, term_id=term_uuid)
+                        .first()
+                    )
+                    if existing_ca:
+                        db.delete(existing_ca)
+                        db.flush()
+                    db.add(
+                        CohortAssignment(
+                            student_id=student.id,
+                            cohort_id=uuid.UUID(str(cohort_id)),
+                            term_id=term_uuid,
+                        )
+                    )
             db.flush()
             user, raw_token = sync_roster_user_update(
                 db,
@@ -1480,6 +1553,7 @@ class Mutation:
         term_uuid = uuid.UUID(str(term_id))
         subject_uuid = uuid.UUID(str(subject_id))
         student_str = str(student_id)
+        student = db.get(Student, student_str)
 
         # Check for existing adjustment
         adj = (
@@ -1489,6 +1563,32 @@ class Mutation:
             )
             .first()
         )
+
+        if student and student.is_irregular and is_addition:
+            if not (adj and adj.is_addition):
+                current_count = _count_irregular_subjects(db, student_str, term_uuid)
+                if current_count >= MAX_IRREGULAR_SUBJECTS:
+                    raise Exception(
+                        f"Irregular students can enroll in at most {MAX_IRREGULAR_SUBJECTS} subjects per term."
+                    )
+            irreg_cohort = _ensure_irregular_cohort(db, student, term_uuid)
+            existing_ce = (
+                db.query(CohortSubjectEnrollment)
+                .filter_by(
+                    cohort_id=irreg_cohort.id,
+                    subject_id=subject_uuid,
+                    term_id=term_uuid,
+                )
+                .first()
+            )
+            if not existing_ce:
+                db.add(
+                    CohortSubjectEnrollment(
+                        cohort_id=irreg_cohort.id,
+                        subject_id=subject_uuid,
+                        term_id=term_uuid,
+                    )
+                )
 
         if adj:
             adj.is_addition = is_addition
@@ -1502,6 +1602,13 @@ class Mutation:
                 reason=reason,
             )
             db.add(adj)
+
+        if student and student.is_irregular and not is_addition:
+            irreg_cohort = _ensure_irregular_cohort(db, student, term_uuid)
+            db.query(CohortSubjectEnrollment).filter_by(
+                cohort_id=irreg_cohort.id, subject_id=subject_uuid, term_id=term_uuid
+            ).delete()
+
         db.commit()
         return adj
 
@@ -1514,17 +1621,127 @@ class Mutation:
         subject_id: strawberry.ID,
     ) -> bool:
         db = info.context.db
+        student_str = str(student_id)
+        subj_uuid = uuid.UUID(str(subject_id))
+        term_uuid = uuid.UUID(str(term_id))
         deleted = (
             db.query(StudentSubjectAdjustment)
             .filter_by(
-                student_id=str(student_id),
-                subject_id=uuid.UUID(str(subject_id)),
-                term_id=uuid.UUID(str(term_id)),
+                student_id=student_str,
+                subject_id=subj_uuid,
+                term_id=term_uuid,
             )
             .delete()
         )
+        student = db.get(Student, student_str)
+        if student and student.is_irregular:
+            ca = (
+                db.query(CohortAssignment)
+                .filter_by(student_id=student_str, term_id=term_uuid)
+                .first()
+            )
+            if ca:
+                db.query(CohortSubjectEnrollment).filter_by(
+                    cohort_id=ca.cohort_id, subject_id=subj_uuid, term_id=term_uuid
+                ).delete()
         db.commit()
         return deleted > 0
+
+    @strawberry.mutation
+    def enroll_irregular_subject(
+        self,
+        info: strawberry.Info,
+        term_id: strawberry.ID,
+        student_id: strawberry.ID,
+        subject_id: strawberry.ID,
+        enroll: bool = True,
+    ) -> bool:
+        db = info.context.db
+        current_user = getattr(info.context, "current_user", None)
+        if current_user is None:
+            raise PermissionError("Authentication required.")
+
+        term_uuid = uuid.UUID(str(term_id))
+        subj_uuid = uuid.UUID(str(subject_id))
+        student_str = str(student_id)
+
+        student = db.get(Student, student_str)
+        if student is None:
+            raise Exception("Student not found.")
+        if not student.is_irregular:
+            raise Exception("Self-enrollment is only available for irregular students.")
+
+        if current_user.role != UserRole.ADMIN:
+            if (student.email or "").lower() != (current_user.email or "").lower():
+                raise PermissionError(
+                    "You can only manage your own subject enrollment."
+                )
+            published = (
+                db.query(Timetable).filter_by(term_id=term_uuid, is_active=True).first()
+            )
+            if published is not None:
+                raise Exception(
+                    "Official schedule is already published. Contact an administrator to change subjects."
+                )
+
+        irreg_cohort = _ensure_irregular_cohort(db, student, term_uuid)
+
+        if enroll:
+            existing_adj = (
+                db.query(StudentSubjectAdjustment)
+                .filter_by(
+                    student_id=student_str, subject_id=subj_uuid, term_id=term_uuid
+                )
+                .first()
+            )
+            if not (existing_adj and existing_adj.is_addition):
+                if (
+                    _count_irregular_subjects(db, student_str, term_uuid)
+                    >= MAX_IRREGULAR_SUBJECTS
+                ):
+                    raise Exception(
+                        f"Maximum limit of {MAX_IRREGULAR_SUBJECTS} subjects per term reached."
+                    )
+            if existing_adj:
+                existing_adj.is_addition = True
+                existing_adj.reason = "Irregular self-enrollment"
+            else:
+                db.add(
+                    StudentSubjectAdjustment(
+                        student_id=student_str,
+                        subject_id=subj_uuid,
+                        term_id=term_uuid,
+                        is_addition=True,
+                        reason="Irregular self-enrollment",
+                    )
+                )
+            existing_ce = (
+                db.query(CohortSubjectEnrollment)
+                .filter_by(
+                    cohort_id=irreg_cohort.id,
+                    subject_id=subj_uuid,
+                    term_id=term_uuid,
+                )
+                .first()
+            )
+            if not existing_ce:
+                db.add(
+                    CohortSubjectEnrollment(
+                        cohort_id=irreg_cohort.id,
+                        subject_id=subj_uuid,
+                        term_id=term_uuid,
+                    )
+                )
+        else:
+            db.query(StudentSubjectAdjustment).filter_by(
+                student_id=student_str, subject_id=subj_uuid, term_id=term_uuid
+            ).delete()
+            db.query(CohortSubjectEnrollment).filter_by(
+                cohort_id=irreg_cohort.id, subject_id=subj_uuid, term_id=term_uuid
+            ).delete()
+
+        db.commit()
+        return True
 
     # --- Soft Preferences ---
     @strawberry.mutation

@@ -28,6 +28,7 @@ interface TestAccountOption {
   name: string;
   email: string;
   cohort?: string | null;
+  is_irregular?: boolean;
 }
 
 export function Login() {
@@ -70,7 +71,11 @@ export function Login() {
     const unique = Array.from(
       new Set(testStudents.map((s) => s.cohort || "Unassigned")),
     );
-    return unique.sort();
+    return unique.sort((a, b) => {
+      if (a === "Irregular") return -1;
+      if (b === "Irregular") return 1;
+      return a.localeCompare(b);
+    });
   }, [testStudents]);
 
   const filteredTestStudents = useMemo(() => {
@@ -122,6 +127,7 @@ export function Login() {
           email: data.user.email,
           full_name: data.user.full_name,
           role: userRole,
+          is_irregular: Boolean(data.user.is_irregular),
         });
         setUserRole(userRole);
       }
@@ -145,7 +151,10 @@ export function Login() {
           onClick={() => setIsGuideOpen(true)}
           className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-200 dark:hover:bg-[#1E2E4A] shadow-xs transition-colors"
         >
-          <HelpCircle size={15} className="text-[#155DFC] dark:text-[#38BDF8]" />
+          <HelpCircle
+            size={15}
+            className="text-[#155DFC] dark:text-[#38BDF8]"
+          />
           <span>How Kairos Works</span>
         </button>
         <button
@@ -283,7 +292,9 @@ export function Login() {
                   }}
                   className="w-full h-9 rounded-lg border border-blue-200 dark:border-blue-800/50 bg-white dark:bg-[#0B1220] px-2.5 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
                 >
-                  <option value="All">All Cohorts ({testStudents.length})</option>
+                  <option value="All">
+                    All Cohorts ({testStudents.length})
+                  </option>
                   {studentCohorts.map((cohort) => (
                     <option key={cohort} value={cohort}>
                       {cohort}
@@ -466,7 +477,10 @@ export function Login() {
                   Administrator Workspace (3-Stage Pipeline)
                 </p>
                 <p className="mt-0.5 leading-relaxed text-slate-500 dark:text-slate-400">
-                  Configure master terms, rooms, subjects, instructors, and timeslots (Stage 1), manage per-term cohorts and availability blocks (Stage 2), then run the C++23 AI Solver &amp; publish schedules (Stage 3).
+                  Configure master terms, rooms, subjects, instructors, and
+                  timeslots (Stage 1), manage per-term cohorts and availability
+                  blocks (Stage 2), then run the C++23 AI Solver &amp; publish
+                  schedules (Stage 3).
                 </p>
               </div>
             </div>
@@ -477,7 +491,9 @@ export function Login() {
                   Instructor Portal
                 </p>
                 <p className="mt-0.5 leading-relaxed text-slate-500 dark:text-slate-400">
-                  Review teaching loads, set workday and time-slot preferences before solver runs, and inspect assigned schedules once published.
+                  Review teaching loads, set workday and time-slot preferences
+                  before solver runs, and inspect assigned schedules once
+                  published.
                 </p>
               </div>
             </div>
@@ -488,7 +504,9 @@ export function Login() {
                   Student Portal
                 </p>
                 <p className="mt-0.5 leading-relaxed text-slate-500 dark:text-slate-400">
-                  View section enrollments &amp; add/drop overrides, submit gap/time preferences, and view the conflict-free published class schedule.
+                  View section enrollments &amp; add/drop overrides, submit
+                  gap/time preferences, and view the conflict-free published
+                  class schedule.
                 </p>
               </div>
             </div>

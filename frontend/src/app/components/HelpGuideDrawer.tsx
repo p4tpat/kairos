@@ -148,9 +148,9 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
       {
         title: "6. Cohorts & Student Rosters",
         description:
-          "Manage class sections and student memberships for the active term.",
+          "Manage regular class sections and individual irregular student enrollments (max 8 subjects).",
         tab: "sections",
-        countLabel: `${sections.length} section${sections.length === 1 ? "" : "s"} · ${students.length} students`,
+        countLabel: `${sections.filter((s) => !s.name.startsWith("IRR-")).length} section${sections.filter((s) => !s.name.startsWith("IRR-")).length === 1 ? "" : "s"} · ${students.length} students`,
         isReady: sections.length > 0,
         icon: GraduationCap,
       },
@@ -253,7 +253,8 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
                 Kairos System Guide
               </SheetTitle>
               <SheetDescription className="text-xs text-slate-500 dark:text-slate-400">
-                Interactive walkthrough for setup, AI scheduling, pinning, and role portals.
+                Interactive walkthrough for setup, AI scheduling, pinning, and
+                role portals.
               </SheetDescription>
             </div>
           </div>
@@ -289,9 +290,10 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
                   Recommended Setup Order
                 </p>
                 <p className="mt-1 leading-relaxed text-slate-600 dark:text-slate-400">
-                  Complete <strong>Stage 1 (Master)</strong> once for your institution, configure{" "}
-                  <strong>Stage 2 (Per-Term)</strong> constraints and student/faculty preferences, then generate and publish schedules in{" "}
-                  <strong>Stage 3 (Solver)</strong>.
+                  Complete <strong>Stage 1 (Master)</strong> once for your
+                  institution, configure <strong>Stage 2 (Per-Term)</strong>{" "}
+                  constraints and student/faculty preferences, then generate and
+                  publish schedules in <strong>Stage 3 (Solver)</strong>.
                 </p>
               </div>
 
@@ -320,7 +322,10 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
             <TabsContent value="canvas" className="mt-4 space-y-4">
               <div className="rounded-xl border border-slate-200 dark:border-[#1E2E4A] bg-slate-50/80 dark:bg-[#0B1220] p-4 space-y-3">
                 <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-slate-100">
-                  <Cpu size={15} className="text-[#155DFC] dark:text-[#38BDF8]" />
+                  <Cpu
+                    size={15}
+                    className="text-[#155DFC] dark:text-[#38BDF8]"
+                  />
                   Understanding Solver Metrics
                 </div>
                 <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -328,20 +333,30 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
                     <strong className="text-slate-900 dark:text-slate-200">
                       Hard Violations (must reach 0):
                     </strong>{" "}
-                    Represents double-booked rooms, instructors, student sections, missing qualifications, or exceeded faculty unit limits. Conflict-free schedules only persist to the active timetable table when violations are{" "}
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">0</span>.
+                    Represents double-booked rooms, instructors, student
+                    sections, missing qualifications, or exceeded faculty unit
+                    limits. Conflict-free schedules only persist to the active
+                    timetable table when violations are{" "}
+                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                      0
+                    </span>
+                    .
                   </li>
                   <li>
                     <strong className="text-slate-900 dark:text-slate-200">
                       Best Energy (lower is better):
                     </strong>{" "}
-                    Weighted soft-constraint penalty balancing instructor preferences, student gap minimization, room consistency, and workload balance.
+                    Weighted soft-constraint penalty balancing instructor
+                    preferences, student gap minimization, room consistency, and
+                    workload balance.
                   </li>
                   <li>
                     <strong className="text-slate-900 dark:text-slate-200">
                       What if Hard Violations &gt; 0?
                     </strong>{" "}
-                    Check that every enrolled subject has at least one qualified instructor, sufficient matching rooms, and enough unblocked timeslots.
+                    Check that every enrolled subject has at least one qualified
+                    instructor, sufficient matching rooms, and enough unblocked
+                    timeslots.
                   </li>
                 </ul>
               </div>
@@ -356,7 +371,10 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
                 </div>
                 <ul className="space-y-2.5 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   <li className="flex items-start gap-2">
-                    <Lock size={14} className="mt-0.5 shrink-0 text-amber-500" />
+                    <Lock
+                      size={14}
+                      className="mt-0.5 shrink-0 text-amber-500"
+                    />
                     <span>
                       <strong className="text-slate-900 dark:text-slate-200">
                         Pinning &amp; Guided Rerun:
@@ -366,27 +384,37 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
                         ⋯
                       </code>{" "}
                       menu) to pin classes in amber. Clicking{" "}
-                      <strong>Guided Rerun</strong> freezes pinned slots and re-solves everything else around them.
+                      <strong>Guided Rerun</strong> freezes pinned slots and
+                      re-solves everything else around them.
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <Grid size={14} className="mt-0.5 shrink-0 text-[#155DFC] dark:text-[#38BDF8]" />
+                    <Grid
+                      size={14}
+                      className="mt-0.5 shrink-0 text-[#155DFC] dark:text-[#38BDF8]"
+                    />
                     <span>
                       <strong className="text-slate-900 dark:text-slate-200">
                         Drag, Assign &amp; Inspect:
                       </strong>{" "}
-                      Drag cards across cells to move or swap timeslots cleanly. Click{" "}
-                      <strong>+ Empty Slot</strong> to place a class manually, or switch between Cohort, Room, and Instructor perspectives above the grid.
+                      Drag cards across cells to move or swap timeslots cleanly.
+                      Click <strong>+ Empty Slot</strong> to place a class
+                      manually, or switch between Cohort, Room, and Instructor
+                      perspectives above the grid.
                     </span>
                   </li>
                   <li className="flex items-start gap-2">
-                    <Sparkles size={14} className="mt-0.5 shrink-0 text-emerald-500" />
+                    <Sparkles
+                      size={14}
+                      className="mt-0.5 shrink-0 text-emerald-500"
+                    />
                     <span>
                       <strong className="text-slate-900 dark:text-slate-200">
                         Drafts vs. Publish:
                       </strong>{" "}
-                      Use <strong>Clone Draft</strong> to experiment safely, then click{" "}
-                      <strong>Publish Schedule</strong> to make the timetable visible to Instructors and Students.
+                      Use <strong>Clone Draft</strong> to experiment safely,
+                      then click <strong>Publish Schedule</strong> to make the
+                      timetable visible to Instructors and Students.
                     </span>
                   </li>
                 </ul>
@@ -401,21 +429,30 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
                 <ol className="list-decimal list-inside space-y-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   <li>
                     <strong className="text-slate-900 dark:text-slate-200">
-                      Review Courses / Teaching Load:
+                      Review Courses / Enroll Subjects:
                     </strong>{" "}
-                    The Dashboard tab lists your active term assignments, units, or enrolled section subjects.
+                    Regular students see their section&apos;s enrolled subjects
+                    on the Dashboard tab. Irregular students get an{" "}
+                    <strong>Enroll Subjects</strong> tab to pick up to{" "}
+                    <strong>8 subjects per term</strong> before the schedule is
+                    published.
                   </li>
                   <li>
                     <strong className="text-slate-900 dark:text-slate-200">
                       Submit Preferences Before Solving:
                     </strong>{" "}
-                    Open the <strong>Preferences</strong> tab, toggle preferred days/timeslots, adjust priority sliders, and click <strong>Save Preferences</strong> so the AI solver weighs your input.
+                    Open the <strong>Preferences</strong> tab, toggle preferred
+                    days/timeslots, adjust priority sliders, and click{" "}
+                    <strong>Save Preferences</strong> so the AI solver weighs
+                    your input.
                   </li>
                   <li>
                     <strong className="text-slate-900 dark:text-slate-200">
                       View Published Timetable:
                     </strong>{" "}
-                    Once the Administrator finishes optimization and publishes the active term schedule, your personalized timetable appears in <strong>My Schedule</strong>.
+                    Once the Administrator finishes optimization and publishes
+                    the active term schedule, your personalized timetable
+                    appears in <strong>My Schedule</strong>.
                   </li>
                 </ol>
                 {userRole !== "admin" && (
@@ -443,7 +480,8 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
                 <strong className="text-slate-800 dark:text-slate-200">
                   Tip:
                 </strong>{" "}
-                Switch between Dark and Light appearance anytime using the theme button in the top header bar, or manage your password under{" "}
+                Switch between Dark and Light appearance anytime using the theme
+                button in the top header bar, or manage your password under{" "}
                 <span
                   className={cn(
                     "font-semibold text-[#155DFC] dark:text-[#38BDF8]",

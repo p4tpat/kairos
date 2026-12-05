@@ -103,6 +103,7 @@ export interface ApiStudent {
   email?: string;
   accountStatus?: AccountStatus | undefined;
   inviteEmailStatus?: string | null | undefined;
+  isIrregular?: boolean;
 }
 
 export interface ApiBlockedTimeslot {
@@ -272,6 +273,7 @@ export const api = {
           suffix
           email
           accountStatus
+          isIrregular
         }
         cohorts {
           id
@@ -450,6 +452,7 @@ export const api = {
           suffix
           email
           accountStatus
+          isIrregular
         }
       }
     `,
@@ -652,8 +655,8 @@ export const api = {
       const errData = await response.json().catch(() => ({}));
       throw new Error(
         errData?.detail?.message ||
-          errData?.detail ||
-          `Solver initialization failed (${response.status})`,
+        errData?.detail ||
+        `Solver initialization failed (${response.status})`,
       );
     }
     return response.json();
@@ -679,8 +682,8 @@ export const api = {
       const errData = await response.json().catch(() => ({}));
       throw new Error(
         errData?.detail?.message ||
-          errData?.detail ||
-          `Failed to pause solver (${response.status})`,
+        errData?.detail ||
+        `Failed to pause solver (${response.status})`,
       );
     }
     return response.json();
@@ -695,8 +698,8 @@ export const api = {
       const errData = await response.json().catch(() => ({}));
       throw new Error(
         errData?.detail?.message ||
-          errData?.detail ||
-          `Failed to resume solver (${response.status})`,
+        errData?.detail ||
+        `Failed to resume solver (${response.status})`,
       );
     }
     return response.json();
@@ -1427,6 +1430,7 @@ export const api = {
     termId?: string;
     cohortId?: string;
     provisionAccount?: boolean;
+    isIrregular?: boolean;
   }): Promise<ApiStudent> {
     const data = await fetchGraphQL<{ createStudent: ApiStudent }>(
       `
@@ -1439,7 +1443,8 @@ export const api = {
         $suffix: String,
         $termId: ID,
         $cohortId: ID,
-        $provisionAccount: Boolean
+        $provisionAccount: Boolean,
+        $isIrregular: Boolean
       ) {
         createStudent(
           id: $id,
@@ -1450,7 +1455,8 @@ export const api = {
           suffix: $suffix,
           termId: $termId,
           cohortId: $cohortId,
-          provisionAccount: $provisionAccount
+          provisionAccount: $provisionAccount,
+          isIrregular: $isIrregular
         ) {
           id
           firstName
@@ -1460,6 +1466,7 @@ export const api = {
           email
           accountStatus
           inviteEmailStatus
+          isIrregular
         }
       }
     `,
@@ -1475,6 +1482,9 @@ export const api = {
     email?: string;
     middleName?: string;
     suffix?: string;
+    isIrregular?: boolean;
+    termId?: string;
+    cohortId?: string;
   }): Promise<ApiStudent> {
     const data = await fetchGraphQL<{ updateStudent: ApiStudent }>(
       `
@@ -1484,7 +1494,10 @@ export const api = {
         $lastName: String,
         $email: String,
         $middleName: String,
-        $suffix: String
+        $suffix: String,
+        $isIrregular: Boolean,
+        $termId: ID,
+        $cohortId: ID
       ) {
         updateStudent(
           id: $id,
@@ -1492,7 +1505,10 @@ export const api = {
           lastName: $lastName,
           email: $email,
           middleName: $middleName,
-          suffix: $suffix
+          suffix: $suffix,
+          isIrregular: $isIrregular,
+          termId: $termId,
+          cohortId: $cohortId
         ) {
           id
           firstName
@@ -1502,6 +1518,7 @@ export const api = {
           email
           accountStatus
           inviteEmailStatus
+          isIrregular
         }
       }
     `,
@@ -1646,6 +1663,35 @@ export const api = {
     return data.deleteStudentSubjectAdjustment;
   },
 
+  async enrollIrregularSubject(
+    termId: string,
+    studentId: string,
+    subjectId: string,
+    enroll: boolean = true,
+  ): Promise<boolean> {
+    const data = await fetchGraphQL<{
+      enrollIrregularSubject: boolean;
+    }>(
+      `
+      mutation(
+        $termId: ID!,
+        $studentId: ID!,
+        $subjectId: ID!,
+        $enroll: Boolean!
+      ) {
+        enrollIrregularSubject(
+          termId: $termId,
+          studentId: $studentId,
+          subjectId: $subjectId,
+          enroll: $enroll
+        )
+      }
+    `,
+      { termId, studentId, subjectId, enroll },
+    );
+    return data.enrollIrregularSubject;
+  },
+
   async createTerm(
     name: string,
     startDate: string,
@@ -1777,6 +1823,7 @@ export const api = {
       role: string;
       is_verified: boolean;
       must_change_password?: boolean;
+      is_irregular?: boolean;
     };
   }> {
     const response = await fetch("/api/auth/activate", {
@@ -1859,6 +1906,7 @@ export const api = {
     full_name: string;
     role: string;
     must_change_password?: boolean;
+    is_irregular?: boolean;
   }> {
     const response = await fetch("/api/auth/me", {
       headers: {

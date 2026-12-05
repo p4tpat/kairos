@@ -24,6 +24,7 @@ export type UserProfile = {
   email: string;
   full_name: string;
   role: "admin" | "instructor" | "student";
+  is_irregular?: boolean;
 };
 
 export type Modality = {
@@ -72,6 +73,7 @@ export type Student = {
   name: string;
   email: string;
   accountStatus?: AccountStatus | undefined;
+  isIrregular?: boolean;
   preferencesFilled: boolean;
   preferences?: PreferencesAnswers | undefined;
 };
@@ -289,7 +291,9 @@ function resolveModalityId(
   const match = modalities.find((m) => {
     const lower = m.name.toLowerCase();
     return isLab
-      ? lower.includes("lab") || lower.includes("comp") || lower.includes("studio")
+      ? lower.includes("lab") ||
+          lower.includes("comp") ||
+          lower.includes("studio")
       : lower.includes("lect") || lower.includes("class");
   });
   return match?.id || modalities[0]?.id || "";
@@ -376,6 +380,11 @@ interface AppState {
   deleteStudentSubjectAdjustment: (
     studentId: string,
     subjectId: string,
+  ) => Promise<void>;
+  enrollIrregularSubject: (
+    studentId: string,
+    subjectId: string,
+    enroll?: boolean,
   ) => Promise<void>;
 
   addCourse: (course: string) => void;
@@ -470,6 +479,7 @@ const defaultState: AppState = {
   sendAccountInvite: async () => {},
   adjustStudentEnrollment: async () => {},
   deleteStudentSubjectAdjustment: async () => {},
+  enrollIrregularSubject: async () => {},
   addCourse: () => {},
   assignSubjectToInstructor: async () => {},
   unassignSubjectFromInstructor: async () => {},
@@ -724,8 +734,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             id: f.id,
             name: `${f.firstName} ${f.lastName}`,
             email: f.email || "",
-            type:
-              normalizedEmp.includes("part") ? "Part-time" : "Full-time",
+            type: normalizedEmp.includes("part") ? "Part-time" : "Full-time",
             maxUnits: f.maxUnits,
             category: "Specialized Education",
             subjectIds: f.subjectIds || [],
@@ -740,11 +749,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       setStudents(
         fetchedStudents.map((s) => {
           const prefRecord = prefMap.get(`student:${s.id}`);
+          const irregular = Boolean(s.isIrregular);
           return {
             id: s.id,
             name: `${s.firstName} ${s.lastName}`,
             email: s.email || "",
-            sectionId: assignmentMap.get(s.id) || loadedSections[0]?.id || "",
+            isIrregular: irregular,
+            sectionId:
+              assignmentMap.get(s.id) ||
+              (irregular ? "" : loadedSections[0]?.id || ""),
             accountStatus: s.accountStatus || "none",
             preferencesFilled: Boolean(prefRecord),
             preferences: parsePreferenceRecord(prefRecord),
@@ -793,6 +806,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
               email: user.email,
               full_name: user.full_name,
               role: user.role as "admin" | "instructor" | "student",
+              is_irregular: Boolean(user.is_irregular),
             };
             setCurrentUser(profile);
             setUserRole(profile.role);
@@ -804,21 +818,15 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         }
 
         const masterBundle = await api.getMasterBundle().catch(async () => {
-          const [
-            modalities,
-            timeslots,
-            rooms,
-            subjects,
-            instructors,
-            terms,
-          ] = await Promise.all([
-            api.getModalities().catch(() => []),
-            api.getTimeslots().catch(() => []),
-            api.getRooms().catch(() => []),
-            api.getSubjects().catch(() => []),
-            api.getInstructors().catch(() => []),
-            api.getTerms().catch(() => []),
-          ]);
+          const [modalities, timeslots, rooms, subjects, instructors, terms] =
+            await Promise.all([
+              api.getModalities().catch(() => []),
+              api.getTimeslots().catch(() => []),
+              api.getRooms().catch(() => []),
+              api.getSubjects().catch(() => []),
+              api.getInstructors().catch(() => []),
+              api.getTerms().catch(() => []),
+            ]);
           return {
             modalities,
             timeslots,
@@ -846,9 +854,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         setTimeslots(fetchedTimeslots);
 
         const targetTermId =
-          termIdOverride ||
-          selectedTermIdRef.current ||
-          fetchedTerms[0]?.id;
+          termIdOverride || selectedTermIdRef.current || fetchedTerms[0]?.id;
 
         if (fetchedTerms.length > 0) {
           selectedTermIdRef.current = targetTermId;
@@ -1092,7 +1098,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     try {
       const existing = subjects.find((s) => s.id === id);
       const isLab =
-        updates.isLab !== undefined ? updates.isLab : existing?.isLab ?? false;
+        updates.isLab !== undefined
+          ? updates.isLab
+          : (existing?.isLab ?? false);
       const modId =
         updates.modalityId !== undefined
           ? updates.modalityId
@@ -1174,10 +1182,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const unenrollCohortSubject = async (
-    cohortId: string,
-    subjectId: string,
-  ) => {
+  const unenrollCohortSubject = async (cohortId: string, subjectId: string) => {
     if (!activeTerm?.id) return;
     try {
       await api.unenrollCohortSubject(activeTerm.id, cohortId, subjectId);
@@ -1240,10 +1245,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const updateInstructor = async (
-    id: string,
-    updates: Partial<Instructor>,
-  ) => {
+  const updateInstructor = async (id: string, updates: Partial<Instructor>) => {
     try {
       const payload: {
         id: string;
@@ -1402,24 +1404,33 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         student.id?.trim() ||
         `${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`;
       const { firstName, lastName } = splitFullName(student.name);
+      const isIrregular = Boolean(student.isIrregular);
       const created = await api.createStudent({
         id: generatedId,
         firstName,
         lastName,
         email: student.email,
+        isIrregular,
         ...(activeTerm?.id ? { termId: activeTerm.id } : {}),
-        ...(student.sectionId ? { cohortId: student.sectionId } : {}),
+        ...(!isIrregular && student.sectionId
+          ? { cohortId: student.sectionId }
+          : {}),
         provisionAccount: student.provisionAccount ?? true,
       });
-      setStudents((prev) => [
-        ...prev,
-        {
-          ...student,
-          id: created.id,
-          email: created.email || student.email,
-          accountStatus: created.accountStatus || "none",
-        },
-      ]);
+      if (isIrregular) {
+        await refreshBackendData();
+      } else {
+        setStudents((prev) => [
+          ...prev,
+          {
+            ...student,
+            id: created.id,
+            email: created.email || student.email,
+            accountStatus: created.accountStatus || "none",
+            isIrregular: false,
+          },
+        ]);
+      }
       notifyOnboardingFeedback(
         "Student",
         student.name,
@@ -1440,6 +1451,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         firstName?: string;
         lastName?: string;
         email?: string;
+        isIrregular?: boolean;
+        termId?: string;
+        cohortId?: string;
       } = { id };
       if (updates.name !== undefined) {
         const { firstName, lastName } = splitFullName(updates.name);
@@ -1447,6 +1461,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         payload.lastName = lastName;
       }
       if (updates.email !== undefined) payload.email = updates.email;
+      if (updates.isIrregular !== undefined) {
+        payload.isIrregular = updates.isIrregular;
+        if (activeTerm?.id) payload.termId = activeTerm.id;
+        if (!updates.isIrregular && updates.sectionId) {
+          payload.cohortId = updates.sectionId;
+        }
+      }
       const hasProfileUpdates = Object.keys(payload).length > 1;
       let nextAccountStatus: AccountStatus | undefined;
       if (hasProfileUpdates) {
@@ -1457,23 +1478,31 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         }
       }
 
-      if (updates.sectionId !== undefined && activeTerm?.id) {
+      if (
+        updates.sectionId !== undefined &&
+        updates.isIrregular !== true &&
+        activeTerm?.id
+      ) {
         await api.assignCohortStudent(activeTerm.id, id, updates.sectionId);
       }
 
-      setStudents((prev) =>
-        prev.map((s) =>
-          s.id === id
-            ? {
-                ...s,
-                ...updates,
-                ...(nextAccountStatus !== undefined
-                  ? { accountStatus: nextAccountStatus }
-                  : {}),
-              }
-            : s,
-        ),
-      );
+      if (updates.isIrregular !== undefined) {
+        await refreshBackendData();
+      } else {
+        setStudents((prev) =>
+          prev.map((s) =>
+            s.id === id
+              ? {
+                  ...s,
+                  ...updates,
+                  ...(nextAccountStatus !== undefined
+                    ? { accountStatus: nextAccountStatus }
+                    : {}),
+                }
+              : s,
+          ),
+        );
+      }
       if (hasProfileUpdates || updates.sectionId !== undefined) {
         toast.success("Student updated.");
       }
@@ -1586,6 +1615,32 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       toast.success("Adjustment removed.");
     } catch (err: any) {
       toast.error(err?.message || "Failed to remove adjustment.");
+      throw err;
+    }
+  };
+
+  const enrollIrregularSubject = async (
+    studentId: string,
+    subjectId: string,
+    enroll: boolean = true,
+  ) => {
+    if (!activeTerm?.id) {
+      toast.error("No active academic term selected.");
+      return;
+    }
+    try {
+      await api.enrollIrregularSubject(
+        activeTerm.id,
+        studentId,
+        subjectId,
+        enroll,
+      );
+      await refreshBackendData();
+      toast.success(
+        enroll ? "Subject enrolled." : "Subject dropped from your load.",
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update subject enrollment.");
       throw err;
     }
   };
@@ -1871,6 +1926,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       sendAccountInvite,
       adjustStudentEnrollment,
       deleteStudentSubjectAdjustment,
+      enrollIrregularSubject,
       addCourse,
       assignSubjectToInstructor,
       unassignSubjectFromInstructor,

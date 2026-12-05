@@ -62,7 +62,8 @@ export function SchedulePreview({
       : ttList.find((t) => t.isActive) || ttList[0];
 
   const [assignments, setAssignments] = useState<ApiTimetableAssignment[]>(
-    () => pickTargetTimetable(contextTimetables, timetableId)?.assignments || [],
+    () =>
+      pickTargetTimetable(contextTimetables, timetableId)?.assignments || [],
   );
   const [timeslots, setTimeslots] = useState<ApiTimeslot[]>(
     () => contextTimeslots,
@@ -300,7 +301,8 @@ export function SchedulePreview({
               Official Schedule Preview
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Active Term: {activeTerm?.name || "Current Term"} · Stage {stage} Published Output
+              Active Term: {activeTerm?.name || "Current Term"} · Stage {stage}{" "}
+              Published Output
             </p>
           </div>
           <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-[#0B1220] p-1 border border-slate-200 dark:border-[#1E2E4A] w-fit">
@@ -378,14 +380,20 @@ export function SchedulePreview({
           >
             <div className="bg-slate-50 dark:bg-[#0B1220] px-5 py-3.5 border-b border-slate-200 dark:border-[#1E2E4A] flex flex-wrap items-center justify-between gap-2">
               <div className="font-bold text-sm sm:text-base text-slate-900 dark:text-slate-100">
-                {section.name}{" "}
+                {section.name.startsWith("IRR-")
+                  ? "Personal Irregular Schedule"
+                  : section.name}{" "}
                 <span className="font-normal text-slate-500 dark:text-slate-400 text-xs">
-                  · {section.yearLevel}
+                  ·{" "}
+                  {section.name.startsWith("IRR-")
+                    ? "Custom Enrolled Load"
+                    : section.yearLevel}
                 </span>
               </div>
               <div className="flex items-center gap-2 text-[11px] font-semibold">
                 <span className="px-2 py-0.5 rounded-full bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] text-slate-600 dark:text-slate-300">
-                  {secSubjects.length} course{secSubjects.length === 1 ? "" : "s"}
+                  {secSubjects.length} course
+                  {secSubjects.length === 1 ? "" : "s"}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-800/40 text-[#155DFC] dark:text-[#38BDF8]">
                   {totalSectionUnits} Units
@@ -464,7 +472,9 @@ export function SchedulePreview({
                               </p>
                             </div>
                             <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-[#1E2E4A] flex items-center justify-between gap-1 text-[10px] text-slate-500 dark:text-slate-400">
-                              <span className="min-w-0 truncate">{instName}</span>
+                              <span className="min-w-0 truncate">
+                                {instName}
+                              </span>
                               <span
                                 title={roomName}
                                 className="max-w-[55%] truncate font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#111A2E] text-slate-700 dark:text-slate-300 shrink-0"

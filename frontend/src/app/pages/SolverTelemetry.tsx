@@ -314,7 +314,7 @@ export function SolverTelemetry() {
       const termId = searchParams.get("termId") || activeTerm?.id || undefined;
       const res = await api.aiDiagnose({
         term_id: termId,
-        error_message: errorMessage || undefined,
+        error_message: errorMessage || persistenceWarning || undefined,
         generation,
         best_energy: bestEnergy ?? undefined,
         hard_violations: hardViolations,
@@ -542,9 +542,23 @@ export function SolverTelemetry() {
       )}
 
       {persistenceWarning && (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-medium flex items-start gap-2.5">
-          <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-500" />
-          <span>{persistenceWarning}</span>
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-medium flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 whitespace-pre-line leading-relaxed">
+            <AlertTriangle
+              size={16}
+              className="shrink-0 mt-0.5 text-amber-500"
+            />
+            <span>{persistenceWarning}</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleAiDiagnose}
+            disabled={isAiDiagnosing}
+            className="shrink-0 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#155DFC] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+          >
+            <Sparkles size={12} />
+            {isAiDiagnosing ? "Analyzing..." : "Diagnose with AI"}
+          </button>
         </div>
       )}
 

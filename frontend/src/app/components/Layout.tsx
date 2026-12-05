@@ -81,7 +81,9 @@ export function Layout() {
       ? "Admin User"
       : userRole === "instructor"
         ? "Instructor Staff"
-        : "Student Account";
+        : currentUser?.is_irregular
+          ? "Irregular Student"
+          : "Student Account";
   const userName = currentUser?.full_name || displayRoleName;
 
   const token =
@@ -232,12 +234,15 @@ export function Layout() {
     },
   ];
 
+  const isIrregularStudent =
+    userRole === "student" && Boolean(currentUser?.is_irregular);
+
   const userNavItems = [
     {
       tab: "terms",
       path: buildTabPath("terms"),
-      icon: LayoutDashboard,
-      label: "Dashboard",
+      icon: isIrregularStudent ? BookOpen : LayoutDashboard,
+      label: isIrregularStudent ? "Enroll Subjects" : "Dashboard",
     },
     {
       tab: "preferences",

@@ -7,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
   Button,
+  Input,
   Switch,
   Label,
   Slider,
@@ -20,6 +21,10 @@ import {
   CheckCircle,
   Calendar,
   BookOpen,
+  Search,
+  Plus,
+  Trash2,
+  Lock,
 } from "lucide-react";
 import { SchedulePreview } from "./SchedulePreview";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -46,9 +51,15 @@ export function StudentDashboard() {
     timeslots,
     studentAdjustments,
     updateStudent,
+    enrollIrregularSubject,
     activeTerm,
     currentUser,
   } = useAppContext();
+
+  const MAX_IRREGULAR_SUBJECTS = 8;
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [catalogCategoryFilter, setCatalogCategoryFilter] = useState("All");
+  const [busySubjectId, setBusySubjectId] = useState<string | null>(null);
 
   const ACTIVE_DAYS = useMemo(
     () => getActiveDaysFromTimeslots(timeslots),
@@ -85,6 +96,9 @@ export function StudentDashboard() {
   const currentSection = sections.find(
     (s) => s.id === currentStudent?.sectionId,
   );
+  const isIrregular = Boolean(
+    currentStudent?.isIrregular || currentUser?.is_irregular,
+  );
   const myAdjustments = studentAdjustments.filter(
     (a) => a.studentId === currentStudent?.id,
   );
@@ -94,14 +108,61 @@ export function StudentDashboard() {
   const addedIds = new Set(
     myAdjustments.filter((a) => a.isAddition).map((a) => a.subjectId),
   );
-  const studentSubjects = subjects.filter((s) => {
-    if (droppedIds.has(s.id)) return false;
-    if (addedIds.has(s.id)) return true;
-    if (!currentSection) return false;
-    return s.cohortIds !== undefined
-      ? s.cohortIds.includes(currentSection.id)
-      : s.sectionId === currentSection.id;
-  });
+  const studentSubjects = isIrregular
+    ? subjects.filter((s) => addedIds.has(s.id))
+    : subjects.filter((s) => {
+        if (droppedIds.has(s.id)) return false;
+        if (addedIds.has(s.id)) return true;
+        if (!currentSection) return false;
+        return s.cohortIds !== undefined
+          ? s.cohortIds.includes(currentSection.id)
+          : s.sectionId === currentSection.id;
+      });
+  const enrolledSubjectIdSet = new Set(studentSubjects.map((s) => s.id));
+  const atIrregularLimit = studentSubjects.length >= MAX_IRREGULAR_SUBJECTS;
+
+  const catalogSubjects = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    return subjects.filter((s) => {
+      if (
+        catalogCategoryFilter !== "All" &&
+        s.category !== catalogCategoryFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
+      );
+    });
+  }, [subjects, catalogSearch, catalogCategoryFilter]);
+
+  const handleToggleIrregularSubject = async (
+    subjectId: string,
+    enroll: boolean,
+  ) => {
+    if (!currentStudent) return;
+    if (isSchedulePublished) {
+      toast.error(
+        "Schedule is already published. Contact an admin to adjust subjects.",
+      );
+      return;
+    }
+    if (enroll && atIrregularLimit) {
+      toast.error(
+        `Maximum of ${MAX_IRREGULAR_SUBJECTS} subjects per term reached.`,
+      );
+      return;
+    }
+    setBusySubjectId(subjectId);
+    try {
+      await enrollIrregularSubject(currentStudent.id, subjectId, enroll);
+    } catch {
+      // toast handled in context
+    } finally {
+      setBusySubjectId(null);
+    }
+  };
 
   const [preferencesFilled, setPreferencesFilled] = useState(
     currentStudent?.preferencesFilled || false,
@@ -220,9 +281,7 @@ export function StudentDashboard() {
       if (activeTerm) {
         const dayRatings = ACTIVE_DAYS.map((dayObj) => ({
           day: dayObj.dayOfWeek,
-          score: !enabledDays[dayObj.name]
-            ? 0
-            : (dayPrefs[dayObj.name] ?? 5),
+          score: !enabledDays[dayObj.name] ? 0 : (dayPrefs[dayObj.name] ?? 5),
         }));
         const slotRatings = SLOTS.map((slot) => ({
           slot_id: slot.slotIndex,
@@ -444,8 +503,18 @@ export function StudentDashboard() {
     <div className="space-y-6 h-full flex flex-col max-w-5xl mx-auto">
       <PageHeader
         title="Student Dashboard"
-        stageLabel={activeTerm ? `Term: ${activeTerm.name}` : "Student Portal"}
-        description={`Welcome back, ${currentStudent?.name || "Student"}. Review enrolled subjects, submit time preferences, and inspect your published schedule.`}
+        stageLabel={
+          isIrregular
+            ? `${activeTerm ? `Term: ${activeTerm.name} · ` : ""}Irregular Student`
+            : activeTerm
+              ? `Term: ${activeTerm.name}`
+              : "Student Portal"
+        }
+        description={
+          isIrregular
+            ? `Welcome back, ${currentStudent?.name || "Student"}. Self-enroll up to ${MAX_IRREGULAR_SUBJECTS} subjects for this term, set your time preferences, and inspect your published schedule.`
+            : `Welcome back, ${currentStudent?.name || "Student"}. Review enrolled subjects, submit time preferences, and inspect your published schedule.`
+        }
       />
 
       {/* Quick Overview Metrics */}
@@ -456,9 +525,18 @@ export function StudentDashboard() {
               Enrolled Load
             </p>
             <p className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-              {studentSubjects.length} Course
-              {studentSubjects.length === 1 ? "" : "s"} · {totalEnrolledUnits}{" "}
-              Units
+              {isIrregular ? (
+                <>
+                  {studentSubjects.length} / {MAX_IRREGULAR_SUBJECTS} Subjects ·{" "}
+                  {totalEnrolledUnits} Units
+                </>
+              ) : (
+                <>
+                  {studentSubjects.length} Course
+                  {studentSubjects.length === 1 ? "" : "s"} ·{" "}
+                  {totalEnrolledUnits} Units
+                </>
+              )}
             </p>
           </div>
           <div className="h-9 w-9 rounded-xl bg-blue-50 dark:bg-[#0B1220] border border-blue-100 dark:border-[#1E2E4A] flex items-center justify-center text-[#155DFC] dark:text-[#38BDF8]">
@@ -523,7 +601,13 @@ export function StudentDashboard() {
             value="subjects"
             className="cursor-pointer flex items-center gap-2 px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent data-[state=active]:border-[#155DFC] data-[state=active]:text-[#155DFC] dark:data-[state=active]:border-[#38BDF8] dark:data-[state=active]:text-[#38BDF8] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition-colors"
           >
-            <BookOpen size={16} /> Enrolled Subjects
+            <BookOpen size={16} />{" "}
+            {isIrregular ? "Enroll Subjects" : "Enrolled Subjects"}
+            {isIrregular && (
+              <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-[#155DFC] dark:bg-[#1E2E4A] dark:text-[#38BDF8]">
+                {studentSubjects.length}/{MAX_IRREGULAR_SUBJECTS}
+              </span>
+            )}
           </Tabs.Trigger>
           <Tabs.Trigger
             value="preferences"
@@ -545,53 +629,254 @@ export function StudentDashboard() {
 
         <Tabs.Content
           value="subjects"
-          className="flex-1 animate-in fade-in duration-300"
+          className="flex-1 animate-in fade-in duration-300 space-y-6"
         >
-          <Card className="rounded-2xl shadow-sm">
-            <CardHeader>
-              <CardTitle>Section {currentSection?.name || "Roster"}</CardTitle>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                {currentSection?.course} · {currentSection?.yearLevel}
-              </p>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-3">
-                {studentSubjects.map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="flex items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="font-semibold flex items-center gap-2 min-w-0 text-slate-900 dark:text-slate-100">
-                        <span className="shrink-0 whitespace-nowrap">
-                          {sub.code}
-                        </span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap">
-                          {sub.category}
-                        </span>
-                      </div>
-                      <div
-                        className="text-sm text-slate-500 dark:text-slate-400 mt-1 truncate"
-                        title={sub.name}
-                      >
-                        {sub.name}
-                      </div>
-                    </div>
-                    <div className="text-xs font-bold bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] px-3 py-1 rounded-lg shadow-xs shrink-0 whitespace-nowrap">
-                      {sub.units} Units
-                    </div>
+          {isIrregular ? (
+            <>
+              {isSchedulePublished && (
+                <div className="bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-300 p-4 rounded-xl flex items-start gap-3 border border-amber-200 dark:border-amber-800/50">
+                  <Lock className="shrink-0 mt-0.5" size={18} />
+                  <div className="text-sm">
+                    <span className="font-semibold">
+                      Enrollment Locked (Schedule Published):
+                    </span>{" "}
+                    The official timetable is already live. Contact an
+                    administrator to add or remove subjects.
                   </div>
-                ))}
-                {studentSubjects.length === 0 && (
-                  <EmptyState
-                    icon={<BookOpen size={20} />}
-                    title="No Enrolled Subjects Found"
-                    description="Subjects enrolled for your cohort section will appear here once configured."
-                  />
-                )}
-              </div>
-            </CardContent>
-          </Card>
+                </div>
+              )}
+
+              <Card className="rounded-2xl shadow-sm">
+                <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      My Enrolled Subjects
+                      <span
+                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                          atIrregularLimit
+                            ? "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+                            : "bg-blue-100 text-[#155DFC] dark:bg-[#1E2E4A] dark:text-[#38BDF8]"
+                        }`}
+                      >
+                        {studentSubjects.length} / {MAX_IRREGULAR_SUBJECTS}
+                      </span>
+                    </CardTitle>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                      Irregular students can enroll up to{" "}
+                      {MAX_IRREGULAR_SUBJECTS} subjects per term. All selected
+                      subjects are automatically included in your personalized
+                      conflict-free schedule.
+                    </p>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-3">
+                    {studentSubjects.map((sub) => (
+                      <div
+                        key={sub.id}
+                        className="flex items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="font-semibold flex items-center gap-2 min-w-0 text-slate-900 dark:text-slate-100">
+                            <span className="shrink-0 whitespace-nowrap">
+                              {sub.code}
+                            </span>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap">
+                              {sub.category}
+                            </span>
+                          </div>
+                          <div
+                            className="text-sm text-slate-500 dark:text-slate-400 mt-1 truncate"
+                            title={sub.name}
+                          >
+                            {sub.name}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="text-xs font-bold bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] px-3 py-1 rounded-lg shadow-xs whitespace-nowrap">
+                            {sub.units} Units
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={
+                              isSchedulePublished || busySubjectId === sub.id
+                            }
+                            onClick={() =>
+                              handleToggleIrregularSubject(sub.id, false)
+                            }
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30 border-red-200 dark:border-red-900/40 gap-1"
+                          >
+                            <Trash2 size={14} /> Drop
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                    {studentSubjects.length === 0 && (
+                      <EmptyState
+                        icon={<BookOpen size={20} />}
+                        title="No Subjects Enrolled Yet"
+                        description={`Browse all available subjects below and enroll up to ${MAX_IRREGULAR_SUBJECTS} courses for this term.`}
+                      />
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="rounded-2xl shadow-sm">
+                <CardHeader className="space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                      <CardTitle>Available Subject Catalog</CardTitle>
+                      <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                        Browse all curriculum subjects and pick your courses for{" "}
+                        {activeTerm?.name || "this term"}.
+                      </p>
+                    </div>
+                    {atIrregularLimit && (
+                      <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 px-3 py-1.5 rounded-lg">
+                        Maximum {MAX_IRREGULAR_SUBJECTS} subjects reached
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="relative flex-1">
+                      <Search
+                        size={15}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                      />
+                      <Input
+                        placeholder="Search by subject code or title..."
+                        className="pl-9"
+                        value={catalogSearch}
+                        onChange={(e) => setCatalogSearch(e.target.value)}
+                      />
+                    </div>
+                    <select
+                      className="h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                      value={catalogCategoryFilter}
+                      onChange={(e) => setCatalogCategoryFilter(e.target.value)}
+                    >
+                      <option value="All">All Categories</option>
+                      <option value="General Education">
+                        General Education
+                      </option>
+                      <option value="Specialized Education">
+                        Specialized Education
+                      </option>
+                    </select>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-2.5 max-h-[420px] overflow-y-auto pr-1">
+                    {catalogSubjects.map((sub) => {
+                      const alreadyEnrolled = enrolledSubjectIdSet.has(sub.id);
+                      return (
+                        <div
+                          key={sub.id}
+                          className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
+                        >
+                          <div className="flex-1 min-w-0">
+                            <div className="font-semibold flex items-center gap-2 min-w-0 text-slate-900 dark:text-slate-100">
+                              <span className="shrink-0">{sub.code}</span>
+                              <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-[#1E2E4A] text-slate-600 dark:text-slate-300 shrink-0">
+                                {sub.category}
+                              </span>
+                              <span className="text-[11px] font-medium text-slate-400">
+                                · {sub.units} Units
+                              </span>
+                            </div>
+                            <div
+                              className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate"
+                              title={sub.name}
+                            >
+                              {sub.name}
+                            </div>
+                          </div>
+                          {alreadyEnrolled ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 px-3 py-1.5 rounded-lg shrink-0">
+                              <CheckCircle size={13} /> Enrolled
+                            </span>
+                          ) : (
+                            <Button
+                              size="sm"
+                              disabled={
+                                atIrregularLimit ||
+                                isSchedulePublished ||
+                                busySubjectId === sub.id
+                              }
+                              onClick={() =>
+                                handleToggleIrregularSubject(sub.id, true)
+                              }
+                              className="gap-1 shrink-0"
+                            >
+                              <Plus size={14} /> Enroll
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {catalogSubjects.length === 0 && (
+                      <EmptyState
+                        icon={<Search size={18} />}
+                        title="No Matching Subjects"
+                        description="Try clearing your search or category filter."
+                      />
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </>
+          ) : (
+            <Card className="rounded-2xl shadow-sm">
+              <CardHeader>
+                <CardTitle>
+                  Section {currentSection?.name || "Roster"}
+                </CardTitle>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  {currentSection?.course} · {currentSection?.yearLevel}
+                </p>
+              </CardHeader>
+              <CardContent>
+                <div className="grid gap-3">
+                  {studentSubjects.map((sub) => (
+                    <div
+                      key={sub.id}
+                      className="flex items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="font-semibold flex items-center gap-2 min-w-0 text-slate-900 dark:text-slate-100">
+                          <span className="shrink-0 whitespace-nowrap">
+                            {sub.code}
+                          </span>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-200 dark:bg-[#1E2E4A] text-slate-700 dark:text-slate-300 shrink-0 whitespace-nowrap">
+                            {sub.category}
+                          </span>
+                        </div>
+                        <div
+                          className="text-sm text-slate-500 dark:text-slate-400 mt-1 truncate"
+                          title={sub.name}
+                        >
+                          {sub.name}
+                        </div>
+                      </div>
+                      <div className="text-xs font-bold bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] px-3 py-1 rounded-lg shadow-xs shrink-0 whitespace-nowrap">
+                        {sub.units} Units
+                      </div>
+                    </div>
+                  ))}
+                  {studentSubjects.length === 0 && (
+                    <EmptyState
+                      icon={<BookOpen size={20} />}
+                      title="No Enrolled Subjects Found"
+                      description="Subjects enrolled for your cohort section will appear here once configured."
+                    />
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </Tabs.Content>
 
         <Tabs.Content value="preferences" className="flex-1">
