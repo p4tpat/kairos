@@ -160,12 +160,62 @@ class ChangePasswordRequest(BaseModel):
     new_password: str
 
 
+class ActivateAccountRequest(BaseModel):
+    token: str
+    new_password: str
+
+
+class ActionTokenStatusResponse(BaseModel):
+    valid: bool
+    purpose: Optional[str] = None
+    email: Optional[str] = None
+    full_name: Optional[str] = None
+    role: Optional[str] = None
+    detail: Optional[str] = None
+
+
+class AdminInviteRequest(BaseModel):
+    role: str
+    entity_id: str
+
+
+class AdminInviteResponse(BaseModel):
+    status: str
+    account_status: str
+    email_status: str
+    message: str
+
+
+class EmailStatusResponse(BaseModel):
+    mode: str
+    provider: str
+    smtp_host: Optional[str] = None
+    smtp_port: int = 587
+    use_tls: bool = True
+    use_ssl: bool = False
+    from_email: str
+    frontend_url: str
+    credentials_configured: bool
+
+
+class TestEmailRequest(BaseModel):
+    to_email: Optional[str] = None
+
+
+class TestEmailResponse(BaseModel):
+    status: str
+    mode: str
+    to_email: str
+    detail: str
+
+
 class UserResponse(BaseModel):
     id: str
     email: str
     full_name: str
     role: str
     is_verified: bool = False
+    must_change_password: bool = False
 
 
 class TokenResponse(BaseModel):

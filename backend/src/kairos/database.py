@@ -1,5 +1,5 @@
 import os
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, Session
 
 # Define SQLite Database URL with fixed absolute path to project root kairos.db.
@@ -15,6 +15,24 @@ if DATABASE_URL.startswith("sqlite"):
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def ensure_schema_up_to_date(bind_engine=engine) -> None:
+    """
+    Apply lightweight idempotent schema upgrades for existing SQLite databases
+    without requiring Alembic migrations.
+    """
+    inspector = inspect(bind_engine)
+    if "users" not in inspector.get_table_names():
+        return
+    user_cols = {col["name"] for col in inspector.get_columns("users")}
+    if "must_change_password" not in user_cols:
+        with bind_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )
 
 
 def get_db():

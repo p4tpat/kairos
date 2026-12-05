@@ -17,6 +17,7 @@ import {
   DismissibleTip,
 } from "../components/PagePatterns";
 import { useAppContext, Instructor } from "../context/AppContext";
+import { AccountStatusBadge } from "../components/AccountStatusBadge";
 import {
   Plus,
   Search,
@@ -29,6 +30,7 @@ import {
   Check,
   Users,
   Ban,
+  Mail,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { useSearchParams } from "react-router";
@@ -50,6 +52,7 @@ export function InstructorsList() {
     unassignSubjectFromInstructor,
     toggleInstructorAvailability,
     setInstructorBlockedSlots,
+    sendAccountInvite,
   } = useAppContext();
 
   const [searchParams] = useSearchParams();
@@ -102,7 +105,9 @@ export function InstructorsList() {
       | "Specialized Education",
     subjectIds: [] as string[],
     preferencesFilled: false,
+    provisionAccount: true,
   });
+  const [isSubmittingInstructor, setIsSubmittingInstructor] = useState(false);
 
   // Delete Confirmation Modal State
   const [isDeleteInstructorOpen, setIsDeleteInstructorOpen] = useState(false);
@@ -123,6 +128,7 @@ export function InstructorsList() {
       category: "Specialized Education",
       subjectIds: [],
       preferencesFilled: false,
+      provisionAccount: true,
     });
     setIsInstructorDialogOpen(true);
   };
@@ -133,6 +139,7 @@ export function InstructorsList() {
     setInstructorForm({
       ...fac,
       maxUnits: fac.maxUnits ?? (fac.type === "Part-time" ? 12 : 18),
+      provisionAccount: true,
     });
     setIsInstructorDialogOpen(true);
   };
@@ -143,11 +150,13 @@ export function InstructorsList() {
     setIsDeleteInstructorOpen(true);
   };
 
-  const handleInstructorSubmit = (e: React.FormEvent) => {
+  const handleInstructorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (instructorForm.name && instructorForm.email) {
+    if (!instructorForm.name || !instructorForm.email) return;
+    setIsSubmittingInstructor(true);
+    try {
       if (instructorModalMode === "add") {
-        addInstructor({
+        await addInstructor({
           name: instructorForm.name,
           email: instructorForm.email,
           type: instructorForm.type,
@@ -155,9 +164,10 @@ export function InstructorsList() {
           category: instructorForm.category,
           subjectIds: instructorForm.subjectIds,
           preferencesFilled: instructorForm.preferencesFilled,
+          provisionAccount: instructorForm.provisionAccount,
         });
       } else {
-        updateInstructor(instructorForm.id, {
+        await updateInstructor(instructorForm.id, {
           name: instructorForm.name,
           email: instructorForm.email,
           type: instructorForm.type,
@@ -166,6 +176,10 @@ export function InstructorsList() {
         });
       }
       setIsInstructorDialogOpen(false);
+    } catch {
+      // Toast feedback handled in AppContext
+    } finally {
+      setIsSubmittingInstructor(false);
     }
   };
 
@@ -381,6 +395,7 @@ export function InstructorsList() {
                           ? `${blockedCount} blocked`
                           : `${fac.subjectIds.length} subj`}
                       </span>
+                      <AccountStatusBadge status={fac.accountStatus} compact />
                     </div>
                   </div>
 
@@ -399,8 +414,22 @@ export function InstructorsList() {
                       <DropdownMenu.Portal>
                         <DropdownMenu.Content
                           align="end"
-                          className="min-w-[160px] bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] rounded-xl shadow-xl p-1.5 z-50 text-xs"
+                          className="min-w-[180px] bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] rounded-xl shadow-xl p-1.5 z-50 text-xs"
                         >
+                          {fac.email && fac.accountStatus !== "active" && (
+                            <DropdownMenu.Item
+                              className="flex items-center px-3 py-2 outline-none cursor-pointer rounded-lg text-[#155DFC] dark:text-[#38BDF8] hover:bg-blue-50 dark:hover:bg-blue-950/30"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sendAccountInvite("instructor", fac.id);
+                              }}
+                            >
+                              <Mail size={14} className="mr-2" />
+                              {fac.accountStatus === "pending"
+                                ? "Resend Activation Link"
+                                : "Send Activation Invite"}
+                            </DropdownMenu.Item>
+                          )}
                           <DropdownMenu.Item
                             className="flex items-center px-3 py-2 outline-none cursor-pointer rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#0B1220]"
                             onClick={(e) => openEditInstructor(fac, e as any)}
@@ -453,10 +482,28 @@ export function InstructorsList() {
                       <CardTitle className="text-slate-900 dark:text-slate-100 text-lg truncate">
                         {activeInstructor.name}'s Qualified Subjects
                       </CardTitle>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        {activeInstructor.email} • {activeInstructor.type} (
-                        {activeInstructor.category})
-                      </p>
+                      <div className="flex items-center gap-2 flex-wrap mt-1">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          {activeInstructor.email || "No email"} •{" "}
+                          {activeInstructor.type} ({activeInstructor.category})
+                        </p>
+                        <AccountStatusBadge status={activeInstructor.accountStatus} />
+                        {activeInstructor.email &&
+                          activeInstructor.accountStatus !== "active" && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                sendAccountInvite("instructor", activeInstructor.id)
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#155DFC] dark:text-[#38BDF8] hover:underline cursor-pointer"
+                            >
+                              <Mail size={12} />
+                              {activeInstructor.accountStatus === "pending"
+                                ? "Resend Invite"
+                                : "Send Invite"}
+                            </button>
+                          )}
+                      </div>
                     </div>
                     <Dialog
                       open={isSubjectDialogOpen}
@@ -839,6 +886,35 @@ export function InstructorsList() {
               </div>
             </div>
 
+            {instructorModalMode === "add" && (
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]">
+                <input
+                  id="instructor-provision-account"
+                  type="checkbox"
+                  checked={instructorForm.provisionAccount}
+                  onChange={(e) =>
+                    setInstructorForm({
+                      ...instructorForm,
+                      provisionAccount: e.target.checked,
+                    })
+                  }
+                  className="mt-0.5 h-4 w-4 accent-[#155DFC] rounded cursor-pointer"
+                />
+                <label
+                  htmlFor="instructor-provision-account"
+                  className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed cursor-pointer"
+                >
+                  <span className="font-semibold block text-slate-900 dark:text-slate-100">
+                    Provision portal account &amp; email activation link
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Sends a one-time link so this instructor must set their own
+                    password before using Kairos.
+                  </span>
+                </label>
+              </div>
+            )}
+
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
               <Button
                 type="button"
@@ -847,10 +923,12 @@ export function InstructorsList() {
               >
                 Cancel
               </Button>
-              <Button type="submit">
-                {instructorModalMode === "add"
-                  ? "Save Instructor"
-                  : "Update Instructor"}
+              <Button type="submit" disabled={isSubmittingInstructor}>
+                {isSubmittingInstructor
+                  ? "Saving..."
+                  : instructorModalMode === "add"
+                    ? "Save Instructor"
+                    : "Update Instructor"}
               </Button>
             </div>
           </form>

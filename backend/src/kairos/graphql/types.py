@@ -10,6 +10,43 @@ def _is_query_operation(info: strawberry.Info) -> bool:
     return getattr(op, "value", None) == "query"
 
 
+def _get_cached_user_status_map(info: strawberry.Info) -> Optional[Dict[str, str]]:
+    if not _is_query_operation(info):
+        return None
+    cached = getattr(info.context, "_cached_user_status_map", None)
+    if cached is not None:
+        return cached
+    from kairos.models.people.user import User
+    from kairos.onboarding import get_account_status_label
+
+    rows = info.context.db.query(User).all()
+    mapping = {
+        u.email.lower().strip(): get_account_status_label(u)
+        for u in rows
+        if u.email
+    }
+    try:
+        setattr(info.context, "_cached_user_status_map", mapping)
+    except Exception:
+        pass
+    return mapping
+
+
+def _resolve_email_account_status(info: strawberry.Info, email: Optional[str]) -> str:
+    if not email:
+        return "none"
+    normalized = email.lower().strip()
+    status_map = _get_cached_user_status_map(info)
+    if status_map is not None:
+        return status_map.get(normalized, "none")
+
+    from kairos.models.people.user import User
+    from kairos.onboarding import get_account_status_label
+
+    user = info.context.db.query(User).filter(User.email == normalized).first()
+    return get_account_status_label(user)
+
+
 def _get_cached_modality_map(info: strawberry.Info) -> Optional[Dict[str, "ModalityType"]]:
     if not _is_query_operation(info):
         return None
@@ -116,6 +153,17 @@ class InstructorType:
     max_units: int
 
     @strawberry.field
+    def account_status(self, info: strawberry.Info) -> str:
+        return _resolve_email_account_status(info, self.email)
+
+    @strawberry.field
+    def invite_email_status(self, info: strawberry.Info) -> Optional[str]:
+        statuses = getattr(info.context, "_invite_email_statuses", None)
+        if isinstance(statuses, dict) and self.email:
+            return statuses.get(self.email.lower().strip())
+        return getattr(self, "_invite_email_status", None)
+
+    @strawberry.field
     def subject_ids(self, info: strawberry.Info) -> List[strawberry.ID]:
         from kairos.models import InstructorSubjectAssignment
 
@@ -161,6 +209,17 @@ class StudentType:
     last_name: str
     suffix: Optional[str]
     email: Optional[str]
+
+    @strawberry.field
+    def account_status(self, info: strawberry.Info) -> str:
+        return _resolve_email_account_status(info, self.email)
+
+    @strawberry.field
+    def invite_email_status(self, info: strawberry.Info) -> Optional[str]:
+        statuses = getattr(info.context, "_invite_email_statuses", None)
+        if isinstance(statuses, dict) and self.email:
+            return statuses.get(self.email.lower().strip())
+        return getattr(self, "_invite_email_status", None)
 
 
 @strawberry.type

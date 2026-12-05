@@ -65,6 +65,8 @@ export interface ApiSubject {
   modalityId: string;
 }
 
+export type AccountStatus = "none" | "pending" | "active" | "inactive";
+
 export interface ApiInstructor {
   id: string;
   firstName: string;
@@ -75,6 +77,8 @@ export interface ApiInstructor {
   employmentType: string;
   maxUnits: number;
   subjectIds?: string[];
+  accountStatus?: AccountStatus | undefined;
+  inviteEmailStatus?: string | null | undefined;
 }
 
 export interface ApiTerm {
@@ -97,6 +101,8 @@ export interface ApiStudent {
   lastName: string;
   suffix?: string;
   email?: string;
+  accountStatus?: AccountStatus | undefined;
+  inviteEmailStatus?: string | null | undefined;
 }
 
 export interface ApiBlockedTimeslot {
@@ -242,6 +248,7 @@ export const api = {
           employmentType
           maxUnits
           subjectIds
+          accountStatus
         }
         terms {
           id
@@ -264,6 +271,7 @@ export const api = {
           lastName
           suffix
           email
+          accountStatus
         }
         cohorts {
           id
@@ -394,6 +402,7 @@ export const api = {
           employmentType
           maxUnits
           subjectIds
+          accountStatus
         }
       }
     `);
@@ -440,6 +449,7 @@ export const api = {
           lastName
           suffix
           email
+          accountStatus
         }
       }
     `,
@@ -1217,6 +1227,7 @@ export const api = {
     maxUnits: number;
     email?: string;
     middleName?: string;
+    provisionAccount?: boolean;
   }): Promise<ApiInstructor> {
     const data = await fetchGraphQL<{ createInstructor: ApiInstructor }>(
       `
@@ -1226,7 +1237,8 @@ export const api = {
         $employmentType: String!,
         $maxUnits: Int!,
         $email: String,
-        $middleName: String
+        $middleName: String,
+        $provisionAccount: Boolean
       ) {
         createInstructor(
           firstName: $firstName,
@@ -1234,7 +1246,8 @@ export const api = {
           employmentType: $employmentType,
           maxUnits: $maxUnits,
           email: $email,
-          middleName: $middleName
+          middleName: $middleName,
+          provisionAccount: $provisionAccount
         ) {
           id
           firstName
@@ -1242,6 +1255,8 @@ export const api = {
           email
           employmentType
           maxUnits
+          accountStatus
+          inviteEmailStatus
         }
       }
     `,
@@ -1288,6 +1303,8 @@ export const api = {
           email
           employmentType
           maxUnits
+          accountStatus
+          inviteEmailStatus
         }
       }
     `,
@@ -1409,6 +1426,7 @@ export const api = {
     suffix?: string;
     termId?: string;
     cohortId?: string;
+    provisionAccount?: boolean;
   }): Promise<ApiStudent> {
     const data = await fetchGraphQL<{ createStudent: ApiStudent }>(
       `
@@ -1420,7 +1438,8 @@ export const api = {
         $middleName: String,
         $suffix: String,
         $termId: ID,
-        $cohortId: ID
+        $cohortId: ID,
+        $provisionAccount: Boolean
       ) {
         createStudent(
           id: $id,
@@ -1430,7 +1449,8 @@ export const api = {
           middleName: $middleName,
           suffix: $suffix,
           termId: $termId,
-          cohortId: $cohortId
+          cohortId: $cohortId,
+          provisionAccount: $provisionAccount
         ) {
           id
           firstName
@@ -1438,6 +1458,8 @@ export const api = {
           lastName
           suffix
           email
+          accountStatus
+          inviteEmailStatus
         }
       }
     `,
@@ -1478,6 +1500,8 @@ export const api = {
           lastName
           suffix
           email
+          accountStatus
+          inviteEmailStatus
         }
       }
     `,
@@ -1723,9 +1747,119 @@ export const api = {
     return response.json();
   },
 
+  async validateActionToken(token: string): Promise<{
+    valid: boolean;
+    purpose?: string;
+    email?: string;
+    full_name?: string;
+    role?: string;
+    detail?: string;
+  }> {
+    const response = await fetch(
+      `/api/auth/action-token/validate?token=${encodeURIComponent(token)}`,
+    );
+    if (!response.ok) {
+      throw new Error("Unable to verify activation link");
+    }
+    return response.json();
+  },
+
+  async activateAccount(
+    token: string,
+    newPassword: string,
+  ): Promise<{
+    access_token: string;
+    token_type: string;
+    user: {
+      id: string;
+      email: string;
+      full_name: string;
+      role: string;
+      is_verified: boolean;
+      must_change_password?: boolean;
+    };
+  }> {
+    const response = await fetch("/api/auth/activate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, new_password: newPassword }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.detail || "Account activation failed");
+    }
+    return response.json();
+  },
+
+  async resendAccountInvite(
+    role: "instructor" | "student",
+    entityId: string,
+  ): Promise<{
+    status: string;
+    account_status: AccountStatus;
+    email_status: string;
+    message: string;
+  }> {
+    const response = await fetch("/api/auth/admin/resend-invite", {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ role, entity_id: entityId }),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.detail || "Failed to send activation email");
+    }
+    return response.json();
+  },
+
+  async getAdminEmailStatus(): Promise<{
+    mode: "smtp" | "console";
+    provider: string;
+    smtp_host: string | null;
+    smtp_port: number;
+    use_tls: boolean;
+    use_ssl: boolean;
+    from_email: string;
+    frontend_url: string;
+    credentials_configured: boolean;
+  }> {
+    const response = await fetch("/api/auth/admin/email-status", {
+      headers: getAuthHeaders(),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.detail || "Failed to load email settings");
+    }
+    return response.json();
+  },
+
+  async sendAdminTestEmail(toEmail?: string): Promise<{
+    status: "sent" | "logged" | "failed";
+    mode: string;
+    to_email: string;
+    detail: string;
+  }> {
+    const response = await fetch("/api/auth/admin/test-email", {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(toEmail ? { to_email: toEmail } : {}),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.detail || "Failed to send test email");
+    }
+    return response.json();
+  },
+
   async getMe(
     token: string,
-  ): Promise<{ id: string; email: string; full_name: string; role: string }> {
+  ): Promise<{
+    id: string;
+    email: string;
+    full_name: string;
+    role: string;
+    must_change_password?: boolean;
+  }> {
     const response = await fetch("/api/auth/me", {
       headers: {
         Authorization: `Bearer ${token}`,

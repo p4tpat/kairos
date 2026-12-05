@@ -7,6 +7,8 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .env_config import get_config_value
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -268,31 +270,10 @@ def _retrieve_relevant_chunks(query: str, top_k: int = 4) -> List[Dict[str, str]
     return [item[2] for item in scored[:top_k]]
 
 
-def _read_dotenv_fallback() -> Dict[str, str]:
-    env_map: Dict[str, str] = {}
-    env_file = REPO_ROOT / ".env"
-    if not env_file.exists():
-        return env_map
-    try:
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#") or "=" not in stripped:
-                continue
-            key, val = stripped.split("=", 1)
-            env_map[key.strip()] = val.strip().strip('"').strip("'")
-    except Exception:
-        pass
-    return env_map
-
-
 def _get_gemini_config() -> tuple[str, str]:
-    dotenv_vals = _read_dotenv_fallback()
-    api_key = (
-        os.environ.get("GEMINI_API_KEY") or dotenv_vals.get("GEMINI_API_KEY") or ""
-    ).strip()
+    api_key = (get_config_value("GEMINI_API_KEY", "") or "").strip()
     model = (
-        os.environ.get("GEMINI_MODEL")
-        or dotenv_vals.get("GEMINI_MODEL")
+        get_config_value("GEMINI_MODEL", "gemini-flash-lite-latest")
         or "gemini-flash-lite-latest"
     ).strip()
     if not api_key:

@@ -10,6 +10,8 @@ import React, {
 import { toast } from "sonner";
 import {
   api,
+  AccountStatus,
+  ApiInstructor,
   ApiTimeslot,
   ApiTimetable,
   ApiTimetablePreference,
@@ -69,6 +71,7 @@ export type Student = {
   sectionId: string;
   name: string;
   email: string;
+  accountStatus?: AccountStatus | undefined;
   preferencesFilled: boolean;
   preferences?: PreferencesAnswers | undefined;
 };
@@ -82,6 +85,7 @@ export type Instructor = {
   category: "General Education" | "Specialized Education";
   subjectIds: string[];
   availability?: Record<string, boolean> | undefined;
+  accountStatus?: AccountStatus | undefined;
   preferencesFilled: boolean;
   preferences?: PreferencesAnswers | undefined;
 };
@@ -104,6 +108,34 @@ export type AcademicTerm = {
   instancesCount: number;
   status: "Published" | "Draft" | "Archived";
 };
+
+function notifyOnboardingFeedback(
+  entityLabel: string,
+  name: string,
+  email: string | undefined,
+  accountStatus?: AccountStatus,
+  inviteEmailStatus?: string | null,
+) {
+  if (accountStatus === "pending") {
+    if (inviteEmailStatus === "sent") {
+      toast.success(
+        `${entityLabel} "${name}" added and activation email sent to ${email}.`,
+      );
+      return;
+    }
+    if (inviteEmailStatus === "failed") {
+      toast.warning(
+        `${entityLabel} "${name}" saved, but email delivery failed. Check SMTP settings and click Resend Invite.`,
+      );
+      return;
+    }
+    toast.success(
+      `${entityLabel} "${name}" added (pending activation). Inspect backend logs for the one-time setup link.`,
+    );
+    return;
+  }
+  toast.success(`${entityLabel} "${name}" added.`);
+}
 
 function parseCohortMeta(code: string): { yearLevel: string; course: string } {
   const upper = code.toUpperCase();
@@ -315,7 +347,9 @@ interface AppState {
   enrollCohortSubject: (cohortId: string, subjectId: string) => Promise<void>;
   unenrollCohortSubject: (cohortId: string, subjectId: string) => Promise<void>;
 
-  addInstructor: (instructor: Omit<Instructor, "id">) => Promise<void>;
+  addInstructor: (
+    instructor: Omit<Instructor, "id"> & { provisionAccount?: boolean },
+  ) => Promise<void>;
   updateInstructor: (id: string, updates: Partial<Instructor>) => Promise<void>;
   deleteInstructor: (id: string) => Promise<void>;
 
@@ -324,10 +358,14 @@ interface AppState {
   deleteRoom: (id: string) => Promise<void>;
 
   addStudent: (
-    student: Omit<Student, "id"> & { id?: string },
+    student: Omit<Student, "id"> & { id?: string; provisionAccount?: boolean },
   ) => Promise<void>;
   updateStudent: (id: string, updates: Partial<Student>) => Promise<void>;
   deleteStudent: (id: string) => Promise<void>;
+  sendAccountInvite: (
+    role: "instructor" | "student",
+    entityId: string,
+  ) => Promise<void>;
 
   adjustStudentEnrollment: (
     studentId: string,
@@ -429,6 +467,7 @@ const defaultState: AppState = {
   addStudent: async () => {},
   updateStudent: async () => {},
   deleteStudent: async () => {},
+  sendAccountInvite: async () => {},
   adjustStudentEnrollment: async () => {},
   deleteStudentSubjectAdjustment: async () => {},
   addCourse: () => {},
@@ -524,15 +563,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         units: number;
         modalityId: string;
       }>,
-      rawInstructors: Array<{
-        id: string;
-        firstName: string;
-        lastName: string;
-        email?: string;
-        employmentType: string;
-        maxUnits: number;
-        subjectIds?: string[];
-      }>,
+      rawInstructors: ApiInstructor[],
     ) => {
       const termBundle = await api.getTermBundle(termId).catch(async () => {
         const [
@@ -692,15 +723,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
           return {
             id: f.id,
             name: `${f.firstName} ${f.lastName}`,
-            email:
-              f.email ||
-              `${f.firstName.toLowerCase()}.${f.lastName.toLowerCase()}@iacademy.edu.ph`,
+            email: f.email || "",
             type:
               normalizedEmp.includes("part") ? "Part-time" : "Full-time",
             maxUnits: f.maxUnits,
             category: "Specialized Education",
             subjectIds: f.subjectIds || [],
             availability: instAvailByInst.get(f.id) || {},
+            accountStatus: f.accountStatus || "none",
             preferencesFilled: Boolean(prefRecord),
             preferences: parsePreferenceRecord(prefRecord),
           };
@@ -715,6 +745,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             name: `${s.firstName} ${s.lastName}`,
             email: s.email || "",
             sectionId: assignmentMap.get(s.id) || loadedSections[0]?.id || "",
+            accountStatus: s.accountStatus || "none",
             preferencesFilled: Boolean(prefRecord),
             preferences: parsePreferenceRecord(prefRecord),
           };
@@ -1168,7 +1199,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const addInstructor = async (fac: Omit<Instructor, "id">) => {
+  const addInstructor = async (
+    fac: Omit<Instructor, "id"> & { provisionAccount?: boolean },
+  ) => {
     try {
       const { firstName, lastName } = splitFullName(fac.name);
       const employmentType =
@@ -1179,6 +1212,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         email: fac.email,
         employmentType,
         maxUnits: fac.maxUnits ?? (fac.type === "Part-time" ? 12 : 18),
+        provisionAccount: fac.provisionAccount ?? true,
       });
 
       setInstructors((prev) => [
@@ -1186,12 +1220,20 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         {
           ...fac,
           id: created.id,
+          email: created.email || fac.email,
           maxUnits: created.maxUnits,
           subjectIds: fac.subjectIds || [],
           availability: fac.availability || {},
+          accountStatus: created.accountStatus || "none",
         },
       ]);
-      toast.success(`Instructor "${fac.name}" added.`);
+      notifyOnboardingFeedback(
+        "Instructor",
+        fac.name,
+        created.email || fac.email,
+        created.accountStatus,
+        created.inviteEmailStatus,
+      );
     } catch (err: any) {
       toast.error(err?.message || "Failed to add instructor.");
       throw err;
@@ -1225,11 +1267,26 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       if (updates.maxUnits !== undefined) payload.maxUnits = updates.maxUnits;
 
       const hasProfileUpdates = Object.keys(payload).length > 1;
+      let nextAccountStatus: AccountStatus | undefined;
       if (hasProfileUpdates) {
-        await api.updateInstructor(payload);
+        const updated = await api.updateInstructor(payload);
+        nextAccountStatus = updated.accountStatus;
+        if (updated.inviteEmailStatus === "sent") {
+          toast.info(`New activation email sent to ${updated.email}.`);
+        }
       }
       setInstructors((prev) =>
-        prev.map((f) => (f.id === id ? { ...f, ...updates } : f)),
+        prev.map((f) =>
+          f.id === id
+            ? {
+                ...f,
+                ...updates,
+                ...(nextAccountStatus !== undefined
+                  ? { accountStatus: nextAccountStatus }
+                  : {}),
+              }
+            : f,
+        ),
       );
       if (hasProfileUpdates) {
         toast.success("Instructor updated.");
@@ -1338,7 +1395,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const addStudent = async (
-    student: Omit<Student, "id"> & { id?: string },
+    student: Omit<Student, "id"> & { id?: string; provisionAccount?: boolean },
   ) => {
     try {
       const generatedId =
@@ -1352,15 +1409,24 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         email: student.email,
         ...(activeTerm?.id ? { termId: activeTerm.id } : {}),
         ...(student.sectionId ? { cohortId: student.sectionId } : {}),
+        provisionAccount: student.provisionAccount ?? true,
       });
       setStudents((prev) => [
         ...prev,
         {
           ...student,
           id: created.id,
+          email: created.email || student.email,
+          accountStatus: created.accountStatus || "none",
         },
       ]);
-      toast.success(`Student "${student.name}" added.`);
+      notifyOnboardingFeedback(
+        "Student",
+        student.name,
+        created.email || student.email,
+        created.accountStatus,
+        created.inviteEmailStatus,
+      );
     } catch (err: any) {
       toast.error(err?.message || "Failed to add student.");
       throw err;
@@ -1382,8 +1448,13 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       }
       if (updates.email !== undefined) payload.email = updates.email;
       const hasProfileUpdates = Object.keys(payload).length > 1;
+      let nextAccountStatus: AccountStatus | undefined;
       if (hasProfileUpdates) {
-        await api.updateStudent(payload);
+        const updated = await api.updateStudent(payload);
+        nextAccountStatus = updated.accountStatus;
+        if (updated.inviteEmailStatus === "sent") {
+          toast.info(`New activation email sent to ${updated.email}.`);
+        }
       }
 
       if (updates.sectionId !== undefined && activeTerm?.id) {
@@ -1391,13 +1462,53 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       }
 
       setStudents((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, ...updates } : s)),
+        prev.map((s) =>
+          s.id === id
+            ? {
+                ...s,
+                ...updates,
+                ...(nextAccountStatus !== undefined
+                  ? { accountStatus: nextAccountStatus }
+                  : {}),
+              }
+            : s,
+        ),
       );
       if (hasProfileUpdates || updates.sectionId !== undefined) {
         toast.success("Student updated.");
       }
     } catch (err: any) {
       toast.error(err?.message || "Failed to update student.");
+      throw err;
+    }
+  };
+
+  const sendAccountInvite = async (
+    role: "instructor" | "student",
+    entityId: string,
+  ) => {
+    try {
+      const res = await api.resendAccountInvite(role, entityId);
+      if (role === "instructor") {
+        setInstructors((prev) =>
+          prev.map((f) =>
+            f.id === entityId ? { ...f, accountStatus: res.account_status } : f,
+          ),
+        );
+      } else {
+        setStudents((prev) =>
+          prev.map((s) =>
+            s.id === entityId ? { ...s, accountStatus: res.account_status } : s,
+          ),
+        );
+      }
+      if (res.email_status === "failed") {
+        toast.warning(res.message);
+      } else {
+        toast.success(res.message);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to send activation link.");
       throw err;
     }
   };
@@ -1757,6 +1868,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addStudent,
       updateStudent,
       deleteStudent,
+      sendAccountInvite,
       adjustStudentEnrollment,
       deleteStudentSubjectAdjustment,
       addCourse,

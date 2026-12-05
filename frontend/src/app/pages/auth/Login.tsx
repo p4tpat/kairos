@@ -341,19 +341,43 @@ export function Login() {
 
           {/* Error Message Alert */}
           {errorMessage && (
-            <div className="flex items-center gap-2 p-3 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400 text-xs font-medium rounded-xl">
-              <AlertCircle size={16} className="shrink-0" />
-              <span>{errorMessage}</span>
+            <div
+              role="alert"
+              className="flex flex-col gap-1.5 p-3 bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-400 text-xs font-medium rounded-xl"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle size={16} className="shrink-0 mt-0.5" />
+                <span>{errorMessage}</span>
+              </div>
+              {errorMessage.toLowerCase().includes("not activated") && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/auth/forgot-password")}
+                  className="self-start ml-6 text-[11px] font-semibold underline text-[#155DFC] dark:text-[#38BDF8] cursor-pointer"
+                >
+                  Request a new activation email
+                </button>
+              )}
             </div>
           )}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <Label
+                htmlFor="login-email"
+                className="text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
                 Email Address
               </Label>
               <Input
+                id="login-email"
+                name="email"
                 type="email"
+                autoComplete="username"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
+                enterKeyHint="next"
                 required
                 placeholder={
                   role === "admin"
@@ -369,7 +393,10 @@ export function Login() {
             </div>
             <div className="space-y-1.5">
               <div className="flex justify-between items-center">
-                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                <Label
+                  htmlFor="login-password"
+                  className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
                   Password
                 </Label>
                 <button
@@ -382,7 +409,11 @@ export function Login() {
               </div>
               <div className="relative">
                 <Input
+                  id="login-password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  enterKeyHint="done"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -391,6 +422,7 @@ export function Login() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-pressed={showPassword}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   className="cursor-pointer absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
                 >
@@ -403,7 +435,7 @@ export function Login() {
               disabled={isLoading}
               className="w-full py-2.5 text-sm h-10 mt-1 font-semibold"
             >
-              {isLoading ? "Signing In..." : "Continue"}
+              {isLoading ? "Signing In..." : "Sign In"}
             </Button>
           </form>
 

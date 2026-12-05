@@ -1,7 +1,28 @@
+import re
 import uuid
 from datetime import datetime
 from sqlalchemy import Uuid, String, UniqueConstraint, DateTime, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+EMAIL_REGEX = re.compile(r"^[\w\.\-+]+@([\w\-]+\.)+[\w\-]{2,63}$")
+
+
+def normalize_and_validate_email(
+    value: str | None, *, allow_none: bool = True
+) -> str | None:
+    """Normalize email addresses to lowercase trimmed form and validate format."""
+    if value is None:
+        if allow_none:
+            return None
+        raise ValueError("Email address cannot be empty")
+    cleaned = value.lower().strip()
+    if not cleaned:
+        if allow_none:
+            return None
+        raise ValueError("Email address cannot be empty")
+    if not EMAIL_REGEX.match(cleaned):
+        raise ValueError(f"Invalid email address format: {value}")
+    return cleaned
 
 
 class Base(DeclarativeBase):

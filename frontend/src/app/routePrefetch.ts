@@ -9,6 +9,8 @@ export const loadDashboardWrapperModule = () =>
 export const loadLoginModule = () => import("./pages/auth/Login");
 export const loadForgotPasswordModule = () =>
   import("./pages/auth/ForgotPassword");
+export const loadActivateAccountModule = () =>
+  import("./pages/auth/ActivateAccount");
 export const loadHelpGuideDrawerModule = () =>
   import("./components/HelpGuideDrawer");
 

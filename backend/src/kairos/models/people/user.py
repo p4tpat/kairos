@@ -1,8 +1,12 @@
-import re
 from enum import StrEnum
 from sqlalchemy import String, Boolean, Enum
 from sqlalchemy.orm import Mapped, mapped_column, validates
-from ..base import Base, UUIDv7Mixin, TimestampMixin
+from ..base import (
+    Base,
+    UUIDv7Mixin,
+    TimestampMixin,
+    normalize_and_validate_email,
+)
 
 
 class UserRole(StrEnum):
@@ -39,15 +43,15 @@ class User(Base, UUIDv7Mixin, TimestampMixin):
     # Account status
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
 
     @validates("email")
     def validate_email(self, key: str, value: str) -> str:
-        if not value:
-            raise ValueError("Email address cannot be empty")
-        email_regex = r"^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,4}$"
-        if not re.match(email_regex, value):
-            raise ValueError(f"Invalid email address format: {value}")
-        return value.lower().strip()
+        normalized = normalize_and_validate_email(value, allow_none=False)
+        assert normalized is not None
+        return normalized
 
     def __repr__(self) -> str:
         return f"User(id='{self.id}', email='{self.email}', role='{self.role}')"

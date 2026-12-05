@@ -44,7 +44,28 @@ from kairos.models import (
     TimetablePreference,
     TimetableAssignment,
     Timetable,
+    UserRole,
 )
+from kairos.onboarding import (
+    deactivate_roster_user,
+    dispatch_onboarding_invite,
+    provision_roster_user,
+    sync_roster_user_update,
+)
+
+
+def _dispatch_and_record_invite(
+    info: strawberry.Info, user, raw_token: Optional[str]
+) -> None:
+    """Dispatch onboarding email after commit and store delivery status on context."""
+    if user is None or raw_token is None:
+        return
+    delivery = dispatch_onboarding_invite(user=user, raw_token=raw_token)
+    statuses = getattr(info.context, "_invite_email_statuses", None)
+    if not isinstance(statuses, dict):
+        statuses = {}
+        setattr(info.context, "_invite_email_statuses", statuses)
+    statuses[user.email.lower().strip()] = delivery.status
 
 
 def _find_assignment_by_id(db, id_str: str):
@@ -881,6 +902,7 @@ class Mutation:
         middle_name: Optional[str] = None,
         suffix: Optional[str] = None,
         email: Optional[str] = None,
+        provision_account: bool = True,
     ) -> InstructorType:
         db = info.context.db
         instructor = Instructor(
@@ -893,7 +915,24 @@ class Mutation:
             email=email,
         )
         db.add(instructor)
-        db.commit()
+        try:
+            db.flush()
+            user, raw_token = (
+                provision_roster_user(
+                    db,
+                    email=instructor.email,
+                    full_name=instructor.full_name,
+                    role=UserRole.INSTRUCTOR,
+                )
+                if provision_account and instructor.email
+                else (None, None)
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        _dispatch_and_record_invite(info, user, raw_token)
         return instructor
 
     @strawberry.mutation
@@ -913,6 +952,7 @@ class Mutation:
         instructor = db.get(Instructor, uuid.UUID(str(id)))
         if instructor is None:
             raise Exception("Instructor not found")
+        old_email = instructor.email
         if first_name is not None:
             instructor.first_name = first_name
         if last_name is not None:
@@ -927,7 +967,22 @@ class Mutation:
             instructor.employment_type = _parse_employment_type(employment_type)
         if max_units is not None:
             instructor.max_units = max_units
-        db.commit()
+
+        try:
+            db.flush()
+            user, raw_token = sync_roster_user_update(
+                db,
+                old_email=old_email,
+                new_email=instructor.email,
+                full_name=instructor.full_name,
+                role=UserRole.INSTRUCTOR,
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        _dispatch_and_record_invite(info, user, raw_token)
         return instructor
 
     @strawberry.mutation
@@ -938,11 +993,13 @@ class Mutation:
         if instructor is None:
             return False
         _ensure_no_timetable_refs(db, "instructor", instructor_id=inst_uuid)
+        inst_email = instructor.email
         db.query(InstructorSubjectAssignment).filter_by(
             instructor_id=inst_uuid
         ).delete()
         db.query(InstructorBlockedTimeslot).filter_by(instructor_id=inst_uuid).delete()
         db.delete(instructor)
+        deactivate_roster_user(db, email=inst_email, role=UserRole.INSTRUCTOR)
         db.commit()
         return True
 
@@ -1039,6 +1096,7 @@ class Mutation:
         suffix: Optional[str] = None,
         term_id: Optional[strawberry.ID] = None,
         cohort_id: Optional[strawberry.ID] = None,
+        provision_account: bool = True,
     ) -> StudentType:
         db = info.context.db
         student = Student(
@@ -1050,16 +1108,32 @@ class Mutation:
             suffix=suffix,
         )
         db.add(student)
-        db.flush()
-        if term_id is not None and cohort_id is not None:
-            db.add(
-                CohortAssignment(
-                    student_id=student.id,
-                    cohort_id=uuid.UUID(str(cohort_id)),
-                    term_id=uuid.UUID(str(term_id)),
+        try:
+            db.flush()
+            if term_id is not None and cohort_id is not None:
+                db.add(
+                    CohortAssignment(
+                        student_id=student.id,
+                        cohort_id=uuid.UUID(str(cohort_id)),
+                        term_id=uuid.UUID(str(term_id)),
+                    )
                 )
+            user, raw_token = (
+                provision_roster_user(
+                    db,
+                    email=student.email,
+                    full_name=student.full_name,
+                    role=UserRole.STUDENT,
+                )
+                if provision_account and student.email
+                else (None, None)
             )
-        db.commit()
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        _dispatch_and_record_invite(info, user, raw_token)
         return student
 
     @strawberry.mutation
@@ -1077,6 +1151,7 @@ class Mutation:
         student = db.get(Student, str(id))
         if student is None:
             raise Exception("Student not found")
+        old_email = student.email
         if first_name is not None:
             student.first_name = first_name
         if last_name is not None:
@@ -1087,7 +1162,22 @@ class Mutation:
             student.middle_name = middle_name
         if suffix is not None:
             student.suffix = suffix
-        db.commit()
+
+        try:
+            db.flush()
+            user, raw_token = sync_roster_user_update(
+                db,
+                old_email=old_email,
+                new_email=student.email,
+                full_name=student.full_name,
+                role=UserRole.STUDENT,
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+
+        _dispatch_and_record_invite(info, user, raw_token)
         return student
 
     @strawberry.mutation
@@ -1097,9 +1187,11 @@ class Mutation:
         student = db.get(Student, student_str)
         if student is None:
             return False
+        stud_email = student.email
         db.query(CohortAssignment).filter_by(student_id=student_str).delete()
         db.query(StudentSubjectAdjustment).filter_by(student_id=student_str).delete()
         db.delete(student)
+        deactivate_roster_user(db, email=stud_email, role=UserRole.STUDENT)
         db.commit()
         return True
 

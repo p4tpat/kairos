@@ -332,14 +332,26 @@ def _seed_database(session: Session) -> SeedData:
     # 10. Students (8 students, 2 per cohort)
     for i in range(8):
         sid = f"2026-{1000 + i}"
+        stud_email = f"student{i}@student.kairos.edu"
         student = Student(
             id=sid,
             first_name=f"Student{i}",
             last_name=f"Test{i}",
-            email=f"student{i}@student.kairos.edu",
+            email=stud_email,
         )
         session.add(student)
         data.student_ids.append(sid)
+
+        stud_user = User(
+            email=stud_email,
+            password_hash=pwd_hash,
+            full_name=f"Student{i} Test{i}",
+            role=UserRole.STUDENT,
+            is_active=True,
+            is_verified=True,
+            must_change_password=False,
+        )
+        session.add(stud_user)
 
         ca = CohortAssignment(
             student_id=sid,

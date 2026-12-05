@@ -37,7 +37,7 @@ from .schemas import (
 )
 from .utils import status_to_str, serialize_timetable, to_cpp_input, to_cpp_config
 from .manager import SolverManager, SolverNotFoundError
-from .database import engine, get_db
+from .database import engine, get_db, ensure_schema_up_to_date
 from .models import (
     Base,
     Timeslot,
@@ -80,6 +80,7 @@ async def lifespan(app: FastAPI):
 
     # Initialize the database and create tables if they do not exist
     Base.metadata.create_all(bind=engine)
+    ensure_schema_up_to_date(engine)
 
     # Ensure default admin user exists
     db = SessionLocal()

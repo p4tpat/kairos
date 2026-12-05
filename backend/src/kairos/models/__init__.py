@@ -6,6 +6,7 @@ from .people.instructor import Instructor, EmploymentType
 from .people.blocked_timeslot import InstructorBlockedTimeslot
 from .people.subject_assignment import InstructorSubjectAssignment
 from .people.user import User, UserRole
+from .people.account_token import AccountActionToken, TokenPurpose
 from .curriculum.subject import Subject
 from .curriculum.modality import Modality
 from .curriculum.cohort import Cohort
@@ -30,6 +31,8 @@ __all__ = [
     "InstructorSubjectAssignment",
     "User",
     "UserRole",
+    "AccountActionToken",
+    "TokenPurpose",
     "Subject",
     "Modality",
     "Cohort",

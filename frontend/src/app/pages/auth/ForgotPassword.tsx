@@ -73,11 +73,21 @@ export function ForgotPassword() {
                 </div>
               )}
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                <Label
+                  htmlFor="forgot-email"
+                  className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
                   Email Address
                 </Label>
                 <Input
+                  id="forgot-email"
+                  name="email"
                   type="email"
+                  autoComplete="username"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  enterKeyHint="done"
                   required
                   placeholder="user@kairos.edu"
                   value={email}
@@ -90,33 +100,34 @@ export function ForgotPassword() {
                 disabled={isLoading}
                 className="w-full py-2.5 text-sm h-10 mt-1 font-semibold"
               >
-                {isLoading ? "Submitting Request..." : "Request Password Reset"}
+                {isLoading ? "Sending Setup / Reset Link..." : "Send Password Link"}
               </Button>
             </form>
           )}
 
           {step === 2 && (
             <div className="space-y-4 text-xs">
-              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700/40 text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5">
+              <div
+                role="status"
+                aria-live="polite"
+                className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700/40 text-emerald-800 dark:text-emerald-200 flex items-start gap-2.5"
+              >
                 <CheckCircle2
                   size={18}
                   className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
                 />
                 <p className="leading-relaxed">
                   {serverMessage ||
-                    `Recovery request submitted for ${email}.`}
+                    `If an active account matches ${email}, a one-time link has been dispatched.`}
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] text-slate-600 dark:text-slate-300 flex items-start gap-2.5">
                 <Info size={16} className="text-[#155DFC] dark:text-[#38BDF8] shrink-0 mt-0.5" />
                 <p className="leading-relaxed text-slate-600 dark:text-slate-400">
-                  Self-hosted development mode does not include an outbound SMTP
-                  server. Ask your system administrator to reset credentials, or
-                  sign in and update your password inside{" "}
-                  <span className="text-slate-900 dark:text-slate-200 font-semibold">
-                    Settings
-                  </span>
-                  .
+                  Open the single-use hyperlink in your email to activate your
+                  account or set a new password. In local console mode (when
+                  SMTP is not configured), inspect the backend server logs for the
+                  URL.
                 </p>
               </div>
               <Button

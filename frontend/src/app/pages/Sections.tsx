@@ -12,6 +12,7 @@ import {
 } from "../components/ui";
 import { PageHeader, EmptyState } from "../components/PagePatterns";
 import { useAppContext, Section, Student } from "../context/AppContext";
+import { AccountStatusBadge } from "../components/AccountStatusBadge";
 import {
   Plus,
   Users,
@@ -23,6 +24,7 @@ import {
   MoreVertical,
   UserCheck,
   UserX,
+  Mail,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 
@@ -40,6 +42,7 @@ export function Sections() {
     addStudent,
     updateStudent,
     deleteStudent,
+    sendAccountInvite,
     addCourse,
   } = useAppContext();
 
@@ -81,7 +84,9 @@ export function Sections() {
     name: "",
     email: "",
     sectionId: "",
+    provisionAccount: true,
   });
+  const [isSubmittingStudent, setIsSubmittingStudent] = useState(false);
 
   // Delete Modals
   const [isDeleteSectionOpen, setIsDeleteSectionOpen] = useState(false);
@@ -162,6 +167,7 @@ export function Sections() {
       name: "",
       email: "",
       sectionId: activeSection?.id || "",
+      provisionAccount: true,
     });
     setIsStudentDialogOpen(true);
   };
@@ -173,6 +179,7 @@ export function Sections() {
       name: student.name,
       email: student.email,
       sectionId: student.sectionId,
+      provisionAccount: true,
     });
     setIsStudentDialogOpen(true);
   };
@@ -182,24 +189,31 @@ export function Sections() {
     setIsDeleteStudentOpen(true);
   };
 
-  const handleStudentSubmit = (e: React.FormEvent) => {
+  const handleStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (studentForm.name && studentForm.email && activeSection) {
+    if (!studentForm.name || !studentForm.email || !activeSection) return;
+    setIsSubmittingStudent(true);
+    try {
       if (studentModalMode === "add") {
-        addStudent({
+        await addStudent({
           name: studentForm.name,
           email: studentForm.email,
           sectionId: studentForm.sectionId || activeSection.id,
           preferencesFilled: false,
+          provisionAccount: studentForm.provisionAccount,
         });
       } else {
-        updateStudent(studentForm.id, {
+        await updateStudent(studentForm.id, {
           name: studentForm.name,
           email: studentForm.email,
           sectionId: studentForm.sectionId || activeSection.id,
         });
       }
       setIsStudentDialogOpen(false);
+    } catch {
+      // Toast feedback handled in AppContext
+    } finally {
+      setIsSubmittingStudent(false);
     }
   };
 
@@ -422,6 +436,7 @@ export function Sections() {
                       <tr>
                         <th className="px-4 py-3 rounded-l-lg">Student Name</th>
                         <th className="px-4 py-3">Email Address</th>
+                        <th className="px-4 py-3">Account</th>
                         <th className="px-4 py-3">Preferences</th>
                         <th className="px-4 py-3 text-right rounded-r-lg">
                           Actions
@@ -441,6 +456,9 @@ export function Sections() {
                             {student.email}
                           </td>
                           <td className="px-4 py-3">
+                            <AccountStatusBadge status={student.accountStatus} compact />
+                          </td>
+                          <td className="px-4 py-3">
                             {student.preferencesFilled ? (
                               <span className="inline-flex items-center whitespace-nowrap gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400">
                                 <UserCheck size={12} /> Submitted
@@ -453,7 +471,30 @@ export function Sections() {
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="flex justify-end gap-1">
+                              {student.email &&
+                                student.accountStatus !== "active" && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      sendAccountInvite("student", student.id)
+                                    }
+                                    className="cursor-pointer p-1.5 text-[#155DFC] dark:text-[#38BDF8] hover:bg-blue-50 dark:hover:bg-blue-950/30 rounded-lg"
+                                    title={
+                                      student.accountStatus === "pending"
+                                        ? "Resend Activation Link"
+                                        : "Send Activation Invite"
+                                    }
+                                    aria-label={
+                                      student.accountStatus === "pending"
+                                        ? `Resend activation link to ${student.name}`
+                                        : `Send activation invite to ${student.name}`
+                                    }
+                                  >
+                                    <Mail size={14} />
+                                  </button>
+                                )}
                               <button
+                                type="button"
                                 onClick={() => openEditStudent(student)}
                                 className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg"
                                 title="Edit Student"
@@ -684,6 +725,35 @@ export function Sections() {
                 </select>
               </div>
             )}
+            {studentModalMode === "add" && (
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]">
+                <input
+                  id="student-provision-account"
+                  type="checkbox"
+                  checked={studentForm.provisionAccount}
+                  onChange={(e) =>
+                    setStudentForm({
+                      ...studentForm,
+                      provisionAccount: e.target.checked,
+                    })
+                  }
+                  className="mt-0.5 h-4 w-4 accent-[#155DFC] rounded cursor-pointer"
+                />
+                <label
+                  htmlFor="student-provision-account"
+                  className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed cursor-pointer"
+                >
+                  <span className="font-semibold block text-slate-900 dark:text-slate-100">
+                    Provision portal account &amp; email activation link
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Sends a one-time link so this student must set their own
+                    password before accessing Kairos.
+                  </span>
+                </label>
+              </div>
+            )}
+
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
               <Button
                 type="button"
@@ -692,8 +762,12 @@ export function Sections() {
               >
                 Cancel
               </Button>
-              <Button type="submit">
-                {studentModalMode === "add" ? "Enroll Student" : "Save Changes"}
+              <Button type="submit" disabled={isSubmittingStudent}>
+                {isSubmittingStudent
+                  ? "Saving..."
+                  : studentModalMode === "add"
+                    ? "Enroll Student"
+                    : "Save Changes"}
               </Button>
             </div>
           </form>

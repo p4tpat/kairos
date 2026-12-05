@@ -1,8 +1,7 @@
-import re
 from enum import StrEnum
 from sqlalchemy import String, Integer, CheckConstraint, Enum
 from sqlalchemy.orm import Mapped, mapped_column, validates
-from ..base import Base, UUIDv7Mixin, NameMixin
+from ..base import Base, UUIDv7Mixin, NameMixin, normalize_and_validate_email
 
 
 class EmploymentType(StrEnum):
@@ -39,12 +38,7 @@ class Instructor(Base, UUIDv7Mixin, NameMixin):
 
     @validates("email")
     def validate_email(self, key: str, value: str | None) -> str | None:
-        if value is None:
-            return None
-        email_regex = r"^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,4}$"
-        if not re.match(email_regex, value):
-            raise ValueError(f"Invalid email address: {value}")
-        return value
+        return normalize_and_validate_email(value, allow_none=True)
 
     @validates("max_units")
     def validate_max_units(self, key: str, value: int) -> int:

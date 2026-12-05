@@ -778,7 +778,7 @@ class TestSelfServicePreferencesAndRBAC:
             "/api/auth/login",
             json={
                 "email": "student0@student.kairos.edu",
-                "password": "secret-pass",
+                "password": "12345678",
                 "role": "student",
             },
         )

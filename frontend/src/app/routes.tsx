@@ -5,6 +5,7 @@ import {
   loadDashboardWrapperModule,
   loadLoginModule,
   loadForgotPasswordModule,
+  loadActivateAccountModule,
 } from "./routePrefetch";
 
 const Layout = lazy(() =>
@@ -18,6 +19,9 @@ const Login = lazy(() =>
 );
 const ForgotPassword = lazy(() =>
   loadForgotPasswordModule().then((m) => ({ default: m.ForgotPassword })),
+);
+const ActivateAccount = lazy(() =>
+  loadActivateAccountModule().then((m) => ({ default: m.ActivateAccount })),
 );
 
 function RouteLoadingShell() {
@@ -69,6 +73,14 @@ export const router = createBrowserRouter([
     element: (
       <Suspense fallback={<RouteLoadingShell />}>
         <ForgotPassword />
+      </Suspense>
+    ),
+  },
+  {
+    path: "/auth/activate",
+    element: (
+      <Suspense fallback={<RouteLoadingShell />}>
+        <ActivateAccount />
       </Suspense>
     ),
   },

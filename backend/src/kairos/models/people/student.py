@@ -1,7 +1,6 @@
-import re
 from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column, validates
-from ..base import Base, NameMixin
+from ..base import Base, NameMixin, normalize_and_validate_email
 
 
 class Student(Base, NameMixin):
@@ -23,12 +22,7 @@ class Student(Base, NameMixin):
 
     @validates("email")
     def validate_email(self, key: str, value: str | None) -> str | None:
-        if value is None:
-            return None
-        email_regex = r"^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,4}$"
-        if not re.match(email_regex, value):
-            raise ValueError(f"Invalid email address: {value}")
-        return value
+        return normalize_and_validate_email(value, allow_none=True)
 
     def __repr__(self) -> str:
         return f"Student(id='{self.id}', name='{self.full_name}', email='{self.email}')"
