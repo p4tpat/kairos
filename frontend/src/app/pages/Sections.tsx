@@ -286,8 +286,8 @@ export function Sections() {
     () =>
       activeSection
         ? students.filter(
-          (s) => s.sectionId === activeSection.id && !s.isIrregular,
-        )
+            (s) => s.sectionId === activeSection.id && !s.isIrregular,
+          )
         : [],
     [students, activeSection],
   );
@@ -405,10 +405,11 @@ export function Sections() {
         <button
           type="button"
           onClick={() => setRosterTab("classrooms")}
-          className={`cursor-pointer px-4 py-2.5 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${rosterTab === "classrooms"
-            ? "border-[#155DFC] text-[#155DFC] dark:border-[#38BDF8] dark:text-[#38BDF8]"
-            : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
+          className={`cursor-pointer px-4 py-2.5 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            rosterTab === "classrooms"
+              ? "border-[#155DFC] text-[#155DFC] dark:border-[#38BDF8] dark:text-[#38BDF8]"
+              : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
         >
           Classrooms / Sections
           <span className="px-2 py-0.5 rounded-full text-[10px] bg-slate-100 dark:bg-[#0B1220] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#1E2E4A]">
@@ -418,10 +419,11 @@ export function Sections() {
         <button
           type="button"
           onClick={() => setRosterTab("irregular")}
-          className={`cursor-pointer px-4 py-2.5 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${rosterTab === "irregular"
-            ? "border-[#155DFC] text-[#155DFC] dark:border-[#38BDF8] dark:text-[#38BDF8]"
-            : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-            }`}
+          className={`cursor-pointer px-4 py-2.5 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
+            rosterTab === "irregular"
+              ? "border-[#155DFC] text-[#155DFC] dark:border-[#38BDF8] dark:text-[#38BDF8]"
+              : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
         >
           Irregular Students
           <span className="px-2 py-0.5 rounded-full text-[10px] bg-blue-100 dark:bg-[#1E2E4A] text-[#155DFC] dark:text-[#38BDF8]">
@@ -459,10 +461,11 @@ export function Sections() {
                   <div
                     key={stu.id}
                     onClick={() => setSelectedIrregularId(stu.id)}
-                    className={`group p-4 rounded-xl border cursor-pointer transition-colors ${isSelected
-                      ? "border-2 border-[#155DFC] bg-blue-50/70 dark:bg-[#0B1220] shadow-sm"
-                      : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
-                      }`}
+                    className={`group p-4 rounded-xl border cursor-pointer transition-colors ${
+                      isSelected
+                        ? "border-2 border-[#155DFC] bg-blue-50/70 dark:bg-[#0B1220] shadow-sm"
+                        : "border-slate-200 dark:border-[#1E2E4A] bg-white dark:bg-[#111A2E] hover:bg-slate-50 dark:hover:bg-[#0B1220]/70"
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0 flex-1">
@@ -825,62 +828,38 @@ export function Sections() {
                           size={18}
                         />
                       </div>
-          </div>
-        </div>
-        );
+                    </div>
+                  </div>
+                );
               })}
-        {filteredSections.length === 0 && (
-          <EmptyState
-            icon={<Users size={20} />}
-            title="No Matching Sections"
-            description="Clear search or filters above, or create a new cohort section for this term."
-          />
-        )}
-      </div>
+              {filteredSections.length === 0 && (
+                <EmptyState
+                  icon={<Users size={20} />}
+                  title="No Matching Sections"
+                  description="Clear search or filters above, or create a new cohort section for this term."
+                />
+              )}
+            </div>
 
             {/* Enrolled Students List */}
-    <div className="w-full lg:w-2/3 min-w-0 flex flex-col">
-      {activeSection ? (
-        <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
-          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-            <div className="min-w-0 flex-1">
-              <CardTitle className="text-slate-900 dark:text-slate-100 text-lg truncate">
-                {activeSection.name} Enrolled Students
-              </CardTitle>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                {sectionStudents.length} Students Enrolled in this
-                Cohort Section
-              </p>
-            </div>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => openAddStudent(false)}
-              className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5 shrink-0 self-start sm:self-auto"
-            >
-              <Plus size={15} /> Add Student
-            </Button>
-          </CardHeader>
-          <CardContent className="flex-1 overflow-y-auto p-6 space-y-3">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
-                <thead className="bg-slate-50 dark:bg-[#0B1220] text-slate-500 dark:text-slate-400 uppercase font-semibold">
-                  <tr>
-                    <th className="px-4 py-3 rounded-l-lg">
-                      Student Name
-                    </th>
-                    <th className="px-4 py-3">Email Address</th>
-                    <th className="px-4 py-3">Preferences</th>
-                    <th className="px-4 py-3 text-right rounded-r-lg">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-[#1E2E4A]">
-                  {sectionStudents.map((student) => (
-                    <tr
-                      key={student.id}
-                      className="kairos-offscreen-row hover:bg-slate-50 dark:hover:bg-[#0B1220]/50 transition-colors"
+            <div className="w-full lg:w-2/3 min-w-0 flex flex-col">
+              {activeSection ? (
+                <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
+                  <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="text-slate-900 dark:text-slate-100 text-lg truncate">
+                        {activeSection.name} Enrolled Students
+                      </CardTitle>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        {sectionStudents.length} Students Enrolled in this
+                        Cohort Section
+                      </p>
+                    </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => openAddStudent(false)}
+                      className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5 shrink-0 self-start sm:self-auto"
                     >
                       <Plus size={15} /> Add Student
                     </Button>
@@ -966,6 +945,7 @@ export function Sections() {
                                     <Edit2 size={14} />
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => openDeleteStudent(student)}
                                     className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg"
                                     title="Delete Student"
@@ -988,320 +968,304 @@ export function Sections() {
                             No students enrolled in this section.
                           </p>
                         </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {sectionStudents.length === 0 && (
-                <div className="text-center py-12 text-slate-400 dark:text-slate-500">
-                  <Users
-                    className="mx-auto mb-3 opacity-30"
-                    size={36}
-                  />
-                  <p className="text-sm font-medium">
-                    No students enrolled in this section.
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="flex-1 border-2 border-dashed border-slate-200 dark:border-[#1E2E4A] bg-white/40 dark:bg-[#111A2E]/40 rounded-2xl flex flex-col items-center justify-center p-8 text-center text-slate-400 dark:text-slate-500">
+                  <Users size={48} className="opacity-30 mb-3 text-[#155DFC]" />
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    Select a Cohort Section
+                  </p>
+                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-xs">
+                    Choose a section from the left registry to view and manage
+                    its enrolled students.
                   </p>
                 </div>
               )}
             </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="flex-1 border-2 border-dashed border-slate-200 dark:border-[#1E2E4A] bg-white/40 dark:bg-[#111A2E]/40 rounded-2xl flex flex-col items-center justify-center p-8 text-center text-slate-400 dark:text-slate-500">
-          <Users size={48} className="opacity-30 mb-3 text-[#155DFC]" />
-          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-            Select a Cohort Section
-          </p>
-          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-xs">
-            Choose a section from the left registry to view and manage
-            its enrolled students.
-          </p>
-        </div>
-      )}
-    </div>
-  </div>
+          </div>
         </>
-      )
-}
-
-{/* Section Add/Edit Modal */ }
-<Dialog open={isSectionDialogOpen} onOpenChange={setIsSectionDialogOpen}>
-  <DialogContent
-    title={
-      sectionModalMode === "add" ? "Add Cohort Section" : "Edit Section"
-    }
-    className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
-  >
-    <form onSubmit={handleSectionSubmit} className="space-y-4 pt-2">
-      <div className="space-y-1.5">
-        <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-          Section Name
-        </Label>
-        <Input
-          required
-          placeholder="e.g. BSCS 1A"
-          value={sectionForm.name}
-          onChange={(e) =>
-            setSectionForm({ ...sectionForm, name: e.target.value })
-          }
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-            Year Level
-          </Label>
-          <select
-            className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
-            value={sectionForm.yearLevel}
-            onChange={(e) =>
-              setSectionForm({
-                ...sectionForm,
-                yearLevel: e.target.value,
-              })
-            }
-          >
-            <option value="1st Year">1st Year</option>
-            <option value="2nd Year">2nd Year</option>
-            <option value="3rd Year">3rd Year</option>
-            <option value="4th Year">4th Year</option>
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-            Course / Degree
-          </Label>
-          <select
-            className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
-            value={isAddingNewCourse ? "NEW" : sectionForm.course}
-            onChange={(e) => {
-              if (e.target.value === "NEW") {
-                setIsAddingNewCourse(true);
-              } else {
-                setIsAddingNewCourse(false);
-                setSectionForm({
-                  ...sectionForm,
-                  course: e.target.value,
-                });
-              }
-            }}
-          >
-            {courses.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-            <option value="NEW">+ Add New Degree Program</option>
-          </select>
-        </div>
-      </div>
-
-      {isAddingNewCourse && (
-        <div className="space-y-1.5 animate-in fade-in">
-          <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-            New Degree Name
-          </Label>
-          <Input
-            required
-            placeholder="e.g. BS Data Science"
-            value={newCourseName}
-            onChange={(e) => setNewCourseName(e.target.value)}
-          />
-        </div>
       )}
 
-      <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setIsSectionDialogOpen(false)}
+      {/* Section Add/Edit Modal */}
+      <Dialog open={isSectionDialogOpen} onOpenChange={setIsSectionDialogOpen}>
+        <DialogContent
+          title={
+            sectionModalMode === "add" ? "Add Cohort Section" : "Edit Section"
+          }
+          className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
         >
-          Cancel
-        </Button>
-        <Button type="submit">
-          {sectionModalMode === "add" ? "Save Section" : "Update Section"}
-        </Button>
-      </div>
-    </form>
-  </DialogContent>
-</Dialog>
+          <form onSubmit={handleSectionSubmit} className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Section Name
+              </Label>
+              <Input
+                required
+                placeholder="e.g. BSCS 1A"
+                value={sectionForm.name}
+                onChange={(e) =>
+                  setSectionForm({ ...sectionForm, name: e.target.value })
+                }
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Year Level
+                </Label>
+                <select
+                  className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
+                  value={sectionForm.yearLevel}
+                  onChange={(e) =>
+                    setSectionForm({
+                      ...sectionForm,
+                      yearLevel: e.target.value,
+                    })
+                  }
+                >
+                  <option value="1st Year">1st Year</option>
+                  <option value="2nd Year">2nd Year</option>
+                  <option value="3rd Year">3rd Year</option>
+                  <option value="4th Year">4th Year</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Course / Degree
+                </Label>
+                <select
+                  className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
+                  value={isAddingNewCourse ? "NEW" : sectionForm.course}
+                  onChange={(e) => {
+                    if (e.target.value === "NEW") {
+                      setIsAddingNewCourse(true);
+                    } else {
+                      setIsAddingNewCourse(false);
+                      setSectionForm({
+                        ...sectionForm,
+                        course: e.target.value,
+                      });
+                    }
+                  }}
+                >
+                  {courses.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                  <option value="NEW">+ Add New Degree Program</option>
+                </select>
+              </div>
+            </div>
 
-{/* Delete Section Confirmation Modal */ }
-<Dialog open={isDeleteSectionOpen} onOpenChange={setIsDeleteSectionOpen}>
-  <DialogContent
-    title="Delete Section"
-    description={`Are you sure you want to delete ${sectionToDelete?.name}? All enrolled students in this section will also be unassigned.`}
-    className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
-  >
-    <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
-      <Button
-        variant="outline"
-        onClick={() => setIsDeleteSectionOpen(false)}
-      >
-        Cancel
-      </Button>
-      <Button
-        className="bg-red-600 hover:bg-red-700 text-white"
-        onClick={handleDeleteSectionConfirm}
-      >
-        Delete Section
-      </Button>
+            {isAddingNewCourse && (
+              <div className="space-y-1.5 animate-in fade-in">
+                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  New Degree Name
+                </Label>
+                <Input
+                  required
+                  placeholder="e.g. BS Data Science"
+                  value={newCourseName}
+                  onChange={(e) => setNewCourseName(e.target.value)}
+                />
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsSectionDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit">
+                {sectionModalMode === "add" ? "Save Section" : "Update Section"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Section Confirmation Modal */}
+      <Dialog open={isDeleteSectionOpen} onOpenChange={setIsDeleteSectionOpen}>
+        <DialogContent
+          title="Delete Section"
+          description={`Are you sure you want to delete ${sectionToDelete?.name}? All enrolled students in this section will also be unassigned.`}
+          className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
+        >
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
+            <Button
+              variant="outline"
+              onClick={() => setIsDeleteSectionOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-red-600 hover:bg-red-700 text-white"
+              onClick={handleDeleteSectionConfirm}
+            >
+              Delete Section
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add / Edit Student Modal */}
+      <Dialog open={isStudentDialogOpen} onOpenChange={setIsStudentDialogOpen}>
+        <DialogContent
+          title={
+            studentModalMode === "add" ? "Enroll Student" : "Edit Student Info"
+          }
+          className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
+        >
+          <form onSubmit={handleStudentSubmit} className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Full Name
+              </Label>
+              <Input
+                required
+                placeholder="e.g. John Doe"
+                value={studentForm.name}
+                onChange={(e) =>
+                  setStudentForm({ ...studentForm, name: e.target.value })
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Email Address
+              </Label>
+              <Input
+                type="email"
+                required
+                placeholder="student@iacademy.edu.ph"
+                value={studentForm.email}
+                onChange={(e) =>
+                  setStudentForm({ ...studentForm, email: e.target.value })
+                }
+              />
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                id="student-irregular-toggle"
+                type="checkbox"
+                checked={studentForm.isIrregular}
+                onChange={(e) =>
+                  setStudentForm({
+                    ...studentForm,
+                    isIrregular: e.target.checked,
+                  })
+                }
+                className="h-4 w-4 rounded border-slate-300 text-[#155DFC] focus:ring-[#155DFC]"
+              />
+              <Label
+                htmlFor="student-irregular-toggle"
+                className="text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                Irregular Student (self-enrolls up to 8 subjects per term)
+              </Label>
+            </div>
+            {!studentForm.isIrregular && classroomSections.length > 0 && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Assigned Cohort / Section
+                </Label>
+                <select
+                  className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
+                  value={studentForm.sectionId || activeSection?.id || ""}
+                  onChange={(e) =>
+                    setStudentForm({
+                      ...studentForm,
+                      sectionId: e.target.value,
+                    })
+                  }
+                >
+                  {classroomSections.map((sec) => (
+                    <option key={sec.id} value={sec.id}>
+                      {sec.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {studentModalMode === "add" && (
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]">
+                <input
+                  id="student-provision-account"
+                  type="checkbox"
+                  checked={studentForm.provisionAccount}
+                  onChange={(e) =>
+                    setStudentForm({
+                      ...studentForm,
+                      provisionAccount: e.target.checked,
+                    })
+                  }
+                  className="mt-0.5 h-4 w-4 accent-[#155DFC] rounded cursor-pointer"
+                />
+                <label
+                  htmlFor="student-provision-account"
+                  className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed cursor-pointer"
+                >
+                  <span className="font-semibold block text-slate-900 dark:text-slate-100">
+                    Provision portal account &amp; email activation link
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Sends a one-time link so this student must set their own
+                    password before accessing Kairos.
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsStudentDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmittingStudent}>
+                {isSubmittingStudent
+                  ? "Saving..."
+                  : studentModalMode === "add"
+                    ? "Enroll Student"
+                    : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Student Confirmation Modal */}
+      <Dialog open={isDeleteStudentOpen} onOpenChange={setIsDeleteStudentOpen}>
+        <DialogContent
+          title="Remove Student"
+          description={`Are you sure you want to remove ${studentToDelete?.name} from this section?`}
+          className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
+        >
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
+            <Button
+              variant="outline"
+              onClick={() => setIsDeleteStudentOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-red-600 hover:bg-red-700 text-white"
+              onClick={handleDeleteStudentConfirm}
+            >
+              Remove Student
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
-  </DialogContent>
-</Dialog>
-
-{/* Add / Edit Student Modal */ }
-<Dialog open={isStudentDialogOpen} onOpenChange={setIsStudentDialogOpen}>
-  <DialogContent
-    title={
-      studentModalMode === "add" ? "Enroll Student" : "Edit Student Info"
-    }
-    className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
-  >
-    <form onSubmit={handleStudentSubmit} className="space-y-4 pt-2">
-      <div className="space-y-1.5">
-        <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-          Full Name
-        </Label>
-        <Input
-          required
-          placeholder="e.g. John Doe"
-          value={studentForm.name}
-          onChange={(e) =>
-            setStudentForm({ ...studentForm, name: e.target.value })
-          }
-        />
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-          Email Address
-        </Label>
-        <Input
-          type="email"
-          required
-          placeholder="student@iacademy.edu.ph"
-          value={studentForm.email}
-          onChange={(e) =>
-            setStudentForm({ ...studentForm, email: e.target.value })
-          }
-        />
-      </div>
-      <div className="flex items-center gap-2 pt-1">
-        <input
-          id="student-irregular-toggle"
-          type="checkbox"
-          checked={studentForm.isIrregular}
-          onChange={(e) =>
-            setStudentForm({
-              ...studentForm,
-              isIrregular: e.target.checked,
-            })
-          }
-          className="h-4 w-4 rounded border-slate-300 text-[#155DFC] focus:ring-[#155DFC]"
-        />
-        <Label
-          htmlFor="student-irregular-toggle"
-          className="text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
-        >
-          Irregular Student (self-enrolls up to 8 subjects per term)
-        </Label>
-      </div>
-      {!studentForm.isIrregular && classroomSections.length > 0 && (
-        <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-            Assigned Cohort / Section
-          </Label>
-          <select
-            className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
-            value={studentForm.sectionId || activeSection?.id || ""}
-            onChange={(e) =>
-              setStudentForm({
-                ...studentForm,
-                sectionId: e.target.value,
-              })
-            }
-          >
-            {classroomSections.map((sec) => (
-              <option key={sec.id} value={sec.id}>
-                {sec.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-      {studentModalMode === "add" && (
-        <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]">
-          <input
-            id="student-provision-account"
-            type="checkbox"
-            checked={studentForm.provisionAccount}
-            onChange={(e) =>
-              setStudentForm({
-                ...studentForm,
-                provisionAccount: e.target.checked,
-              })
-            }
-            className="mt-0.5 h-4 w-4 accent-[#155DFC] rounded cursor-pointer"
-          />
-          <label
-            htmlFor="student-provision-account"
-            className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed cursor-pointer"
-          >
-            <span className="font-semibold block text-slate-900 dark:text-slate-100">
-              Provision portal account &amp; email activation link
-            </span>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Sends a one-time link so this student must set their own
-              password before accessing Kairos.
-            </span>
-          </label>
-        </div>
-      )}
-
-      <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setIsStudentDialogOpen(false)}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" disabled={isSubmittingStudent}>
-          {isSubmittingStudent
-            ? "Saving..."
-            : studentModalMode === "add"
-              ? "Enroll Student"
-              : "Save Changes"}
-        </Button>
-      </div>
-    </form>
-  </DialogContent>
-</Dialog>
-
-{/* Delete Student Confirmation Modal */ }
-<Dialog open={isDeleteStudentOpen} onOpenChange={setIsDeleteStudentOpen}>
-  <DialogContent
-    title="Remove Student"
-    description={`Are you sure you want to remove ${studentToDelete?.name} from this section?`}
-    className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
-  >
-    <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
-      <Button
-        variant="outline"
-        onClick={() => setIsDeleteStudentOpen(false)}
-      >
-        Cancel
-      </Button>
-      <Button
-        className="bg-red-600 hover:bg-red-700 text-white"
-        onClick={handleDeleteStudentConfirm}
-      >
-        Remove Student
-      </Button>
-    </div>
-  </DialogContent>
-</Dialog>
-    </div >
   );
 }
