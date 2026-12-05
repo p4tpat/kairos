@@ -57,9 +57,9 @@ KAIROS_KNOWLEDGE_CHUNKS: List[Dict[str, str]] = [
         "text": (
             "The Admin workspace follows three scopes from top to bottom: "
             "1. Institutional Scope (Master setup across all semesters): Academic Terms, Rooms & Spaces, Curriculum & Subjects, "
-            "Instructors, Modalities, and Timeslots & Schedule. "
+            "Instructors, Students, Modalities, and Timeslots & Schedule. "
             "2. Per-Term Scope (Rules for the selected term, opened via Proceed to Term Operations): Creation Instances, "
-            "Cohorts & Students, Room Blocked Slots, Instructor Availability, Subject Adjustments, and Preference Analytics. "
+            "Cohorts & Sections, Room Blocked Slots, Instructor Availability, Subject Adjustments, and Preference Analytics. "
             "3. Draft Timetable Scope (Generating, editing, and publishing a timetable): Timetable Canvas and Solver Telemetry."
         ),
     },
@@ -93,14 +93,22 @@ KAIROS_KNOWLEDGE_CHUNKS: List[Dict[str, str]] = [
         ),
     },
     {
-        "title": "Institutional Scope 5 — Modalities",
+        "title": "Institutional Scope 5 — Students (Master Directory & Accounts)",
+        "text": (
+            "On Students in Institutional Scope, admins create, search, filter, edit, or delete master student profiles across terms, "
+            "mark students as Regular or Irregular, provision student login accounts with one-time activation emails, "
+            "check account activation status, and resend activation invites."
+        ),
+    },
+    {
+        "title": "Institutional Scope 6 — Modalities",
         "text": (
             "On Modalities, admins define space/delivery types such as Lecture, Laboratory, Fashion Studio, PE Classroom, and Gym. "
             "Matching subjects and rooms by modality guarantees lab classes never end up in regular lecture rooms."
         ),
     },
     {
-        "title": "Institutional Scope 6 — Timeslots & Schedule",
+        "title": "Institutional Scope 7 — Timeslots & Schedule",
         "text": (
             "On Timeslots & Schedule, admins define which days of the week are active and set the daily time blocks (or load Quick Grid Presets). "
             "A built-in Schedule Consistency Check alerts admins if active days have uneven time slots, offering a one-click Sync All Active Days "
@@ -115,12 +123,12 @@ KAIROS_KNOWLEDGE_CHUNKS: List[Dict[str, str]] = [
         ),
     },
     {
-        "title": "Per-Term Scope 2 — Cohorts & Students",
+        "title": "Per-Term Scope 2 — Cohorts & Sections",
         "text": (
-            "On Cohorts & Students, admins manage students across two tabs: Classrooms / Sections (regular block sections, "
-            "filtering by year level or course, adding/editing students, and checking preference status) and Irregular Students "
-            "(all irregular students listed individually; clicking an irregular student's name shows their enrolled subjects and lets admins "
-            "add or remove subjects up to a maximum of 8 subjects per term, or add new irregular students)."
+            "On Cohorts & Sections, admins manage per-term section placement across two tabs: Classrooms / Sections (create or edit block sections, "
+            "use the searchable Enroll Student picker to assign existing master students from Students into a section, resend invites, "
+            "or unassign students from a section without deleting their portal account) and Irregular Students "
+            "(view all irregular students individually and add or drop up to 8 subjects per term)."
         ),
     },
     {
@@ -167,8 +175,9 @@ KAIROS_KNOWLEDGE_CHUNKS: List[Dict[str, str]] = [
         "text": (
             "When an irregular student logs into the Student Portal, Kairos detects their irregular status automatically and shows the "
             "Enroll Subjects tab alongside Preferences and My Schedule. On Enroll Subjects, irregular students can browse and search all subjects "
-            "and enroll or drop themselves up to a maximum of 8 subjects per term (before the official schedule is published). Admins can also "
-            "view and manage each irregular student's subjects (same 8-subject maximum) from Cohorts & Students under the Irregular Students tab. "
+            "and enroll or drop themselves up to a maximum of 8 subjects per term (before the official schedule is published). Admins create student "
+            "accounts under Students (marking them Regular or Irregular) and can manage each irregular student's subjects (same 8-subject maximum) "
+            "from Cohorts & Sections under the Irregular Students tab. "
             "Once the admin publishes the schedule, My Schedule displays the irregular student's conflict-free weekly schedule."
         ),
     },
@@ -718,8 +727,8 @@ def diagnose_solver(
         "Speak in simple, clear, everyday English like talking to a school coordinator—NEVER use technical or programming jargon "
         "(never mention C++, Python, pybind, FFI, GraphQL, API, SQLite, database tables, algorithms, GA, SA, or CP). "
         "Focus only on what the admin sees on the screen and name the exact sidebar pages when recommending where to go: "
-        "Academic Terms, Rooms & Spaces, Curriculum & Subjects, Instructors, Modalities, Timeslots & Schedule, "
-        "Creation Instances, Cohorts & Students, Room Blocked Slots, Instructor Availability, Subject Adjustments, "
+        "Academic Terms, Rooms & Spaces, Curriculum & Subjects, Instructors, Students, Modalities, Timeslots & Schedule, "
+        "Creation Instances, Cohorts & Sections, Room Blocked Slots, Instructor Availability, Subject Adjustments, "
         "Preference Analytics, Timetable Canvas, and Solver Telemetry. "
         "Format your reply into 3 short conversational sections with **bold** headings: "
         "**What Happened**, **What Your Current Setup Shows**, and **Suggested Next Steps**."
@@ -782,7 +791,7 @@ def chat_helper(
         else (
             f"The user is a {current_user.role.value.upper()}: "
             "If they ask how to use, edit, or view an Admin-only feature (like Academic Terms, Rooms & Spaces, Curriculum & Subjects, "
-            "Instructors, Modalities, Timeslots & Schedule, Creation Instances, Cohorts & Students, Room Blocked Slots, Instructor Availability, "
+            "Instructors, Students, Modalities, Timeslots & Schedule, Creation Instances, Cohorts & Sections, Room Blocked Slots, Instructor Availability, "
             "Subject Adjustments, Preference Analytics, Timetable Canvas, or Solver Telemetry), politely tell them that feature is for the Admin side only "
             "and only admins can view or edit it. "
             "HOWEVER, if they ask how student/teacher preferences work, whether the scheduler takes their preferences into account, or how schedules are solved, "
@@ -796,7 +805,7 @@ def chat_helper(
         "1. Use simple, everyday, human language—focus ONLY on what users see on the screen. NEVER mention technical jargon like C++, Python, pybind, FFI, GraphQL, FastAPI, SQLite, API, database, JSON, UUID, or algorithm internals.\n"
         "2. Be natural and conversational, not robotic.\n"
         f"3. {role_rules}\n"
-        "4. When mentioning a page or screen in Kairos, write its exact name cleanly (for example: Academic Terms, Rooms & Spaces, Curriculum & Subjects, Instructors, Modalities, Timeslots & Schedule, Creation Instances, Cohorts & Students, Room Blocked Slots, Instructor Availability, Subject Adjustments, Preference Analytics, Timetable Canvas, Solver Telemetry, Dashboard, Preferences, or My Schedule) so the app can make it clickable.\n"
+        "4. When mentioning a page or screen in Kairos, write its exact name cleanly (for example: Academic Terms, Rooms & Spaces, Curriculum & Subjects, Instructors, Students, Modalities, Timeslots & Schedule, Creation Instances, Cohorts & Sections, Room Blocked Slots, Instructor Availability, Subject Adjustments, Preference Analytics, Timetable Canvas, Solver Telemetry, Dashboard, Preferences, or My Schedule) so the app can make it clickable.\n"
         "5. Do NOT include any 'Sources:' section at the bottom of your reply.\n"
         '6. If the user asks something completely unrelated to Kairos or scheduling (for example personal advice, jokes, homework, or crush questions), politely and playfully explain you can only help with Kairos and scheduling, and end with this exact sentence: "If you have any questions about KAIROS or how to use the scheduler, just let me know!"\n'
         "7. Base factual answers on the Kairos Guide and Live Context below."

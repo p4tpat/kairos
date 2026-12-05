@@ -89,7 +89,7 @@ export function StudentDashboard() {
           id: currentUser.id || "current_student",
           name: currentUser.full_name || "Student User",
           email: currentUser.email || "student@kairos.edu",
-          sectionId: sections[0]?.id || "",
+          sectionId: "",
           preferencesFilled: false,
         } as Student)
       : students[0]);
@@ -857,10 +857,14 @@ export function StudentDashboard() {
             <Card className="rounded-2xl shadow-sm">
               <CardHeader>
                 <CardTitle>
-                  Section {currentSection?.name || "Roster"}
+                  {currentSection
+                    ? `Section ${currentSection.name}`
+                    : "No Section Assigned"}
                 </CardTitle>
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {currentSection?.course} · {currentSection?.yearLevel}
+                  {currentSection
+                    ? `${currentSection.course} · ${currentSection.yearLevel}`
+                    : "You have not been placed into a cohort section for this term yet. Contact an administrator."}
                 </p>
               </CardHeader>
               <CardContent>
@@ -918,7 +922,7 @@ export function StudentDashboard() {
                 <SchedulePreview
                   stage="3"
                   isModal={false}
-                  filterSectionId={currentSection?.id}
+                  filterSectionId={currentStudent?.sectionId ?? ""}
                 />
               </CardContent>
             </Card>

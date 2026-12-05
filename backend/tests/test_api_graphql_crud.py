@@ -1050,3 +1050,277 @@ class TestConflictDetectorMutations:
         assert "MODALITY_MISMATCH" in diag_types
         assert all(c["reason"] and c["locationSummary"] for c in diags)
 
+
+class TestStudentDirectoryAndPlacementSeparation:
+    def test_stage1_unassigned_student_bulk_assign_unassign_and_irregular_cleanup(
+        self, client, db_session, seeded_db
+    ):
+        """
+        Verify Stage 1 archival students can be created unassigned, placed into cohorts via
+        bulkAssignCohortStudents, unassigned without losing their User account, and converted
+        from irregular to regular with IRR-* cohort cleanup.
+        """
+        from kairos.models import (
+            Cohort,
+            CohortAssignment,
+            CohortSubjectEnrollment,
+            Student,
+            StudentSubjectAdjustment,
+            User,
+        )
+
+        seed = seeded_db
+        cohort_id = str(seed.cohorts_by_code["BSCS-1A"])
+        subj_id = str(seed.subjects_by_code["CS101"])
+
+        # 1. Create unassigned Stage 1 regular student (no cohortId)
+        c1 = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation {
+                    createStudent(
+                        id: "2026-9101",
+                        firstName: "Mia",
+                        lastName: "Santos",
+                        email: "mia.santos@student.kairos.edu",
+                        provisionAccount: true,
+                        isIrregular: false
+                    ) {
+                        id
+                        email
+                        accountStatus
+                        isIrregular
+                    }
+                }
+                """
+            },
+        ).json()
+        assert "errors" not in c1
+        assert c1["data"]["createStudent"]["id"] == "2026-9101"
+        assert c1["data"]["createStudent"]["accountStatus"] == "pending"
+        assert c1["data"]["createStudent"]["isIrregular"] is False
+
+        # Duplicate ID rejected cleanly
+        dup = client.post(
+            "/api/graphql",
+            json={
+                "query": """
+                mutation {
+                    createStudent(
+                        id: "2026-9101",
+                        firstName: "Dup",
+                        lastName: "Person",
+                        email: "dup.person@student.kairos.edu"
+                    ) { id }
+                }
+                """
+            },
+        ).json()
+        assert "errors" in dup
+        assert "already exists" in dup["errors"][0]["message"].lower()
+
+        # Verify no CohortAssignment row was fabricated
+        assert (
+            db_session.query(CohortAssignment)
+            .filter_by(student_id="2026-9101", term_id=seed.term_id)
+            .first()
+            is None
+        )
+
+        # 2. Bulk assign Stage 1 regular student into BSCS-1A
+        bulk_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    bulkAssignCohortStudents(
+                        termId: "{seed.term_id}",
+                        cohortId: "{cohort_id}",
+                        studentIds: ["2026-9101"]
+                    ) {{
+                        studentId
+                        cohortId
+                        termId
+                    }}
+                }}
+                """
+            },
+        ).json()
+        assert "errors" not in bulk_res
+        assert len(bulk_res["data"]["bulkAssignCohortStudents"]) == 1
+        assert (
+            bulk_res["data"]["bulkAssignCohortStudents"][0]["cohortId"]
+            == cohort_id
+        )
+
+        # 3. Unassign from section -> removes placement but preserves Student & User
+        unassign_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    unassignCohortStudent(
+                        termId: "{seed.term_id}",
+                        studentId: "2026-9101"
+                    )
+                }}
+                """
+            },
+        ).json()
+        assert "errors" not in unassign_res
+        assert unassign_res["data"]["unassignCohortStudent"] is True
+
+        db_session.expire_all()
+        assert (
+            db_session.query(CohortAssignment)
+            .filter_by(student_id="2026-9101", term_id=seed.term_id)
+            .first()
+            is None
+        )
+        assert db_session.get(Student, "2026-9101") is not None
+        assert (
+            db_session.query(User)
+            .filter_by(email="mia.santos@student.kairos.edu")
+            .first()
+            is not None
+        )
+
+        # 4. Create Irregular student & enroll subject, verify blocked from regular section
+        irreg_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createStudent(
+                        id: "2026-9102",
+                        firstName: "Leo",
+                        lastName: "Cruz",
+                        email: "leo.cruz@student.kairos.edu",
+                        termId: "{seed.term_id}",
+                        isIrregular: true
+                    ) {{
+                        id
+                        isIrregular
+                    }}
+                }}
+                """
+            },
+        ).json()
+        assert "errors" not in irreg_res
+        assert irreg_res["data"]["createStudent"]["isIrregular"] is True
+
+        enr_irreg = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    enrollIrregularSubject(
+                        termId: "{seed.term_id}",
+                        studentId: "2026-9102",
+                        subjectId: "{subj_id}",
+                        enroll: true
+                    )
+                }}
+                """
+            },
+        ).json()
+        assert "errors" not in enr_irreg
+
+        # Cannot enroll an irregular student into a regular classroom section
+        blk_err = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    bulkAssignCohortStudents(
+                        termId: "{seed.term_id}",
+                        cohortId: "{cohort_id}",
+                        studentIds: ["2026-9102"]
+                    ) {{ studentId }}
+                }}
+                """
+            },
+        ).json()
+        assert "errors" in blk_err
+        assert "irregular student" in blk_err["errors"][0]["message"].lower()
+
+        # Converting irregular -> regular without cohortId cleans up IRR-2026-9102 cleanly
+        conv_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    updateStudent(
+                        id: "2026-9102",
+                        termId: "{seed.term_id}",
+                        isIrregular: false
+                    ) {{
+                        id
+                        isIrregular
+                    }}
+                }}
+                """
+            },
+        ).json()
+        assert "errors" not in conv_res
+        assert conv_res["data"]["updateStudent"]["isIrregular"] is False
+
+        db_session.expire_all()
+        assert db_session.query(Cohort).filter_by(code="IRR-2026-9102").first() is None
+        assert (
+            db_session.query(StudentSubjectAdjustment)
+            .filter_by(student_id="2026-9102", term_id=seed.term_id)
+            .first()
+            is None
+        )
+        assert (
+            db_session.query(CohortAssignment)
+            .filter_by(student_id="2026-9102", term_id=seed.term_id)
+            .first()
+            is None
+        )
+        # Existing BSCS-1A enrollments untouched; IRR-2026-9102 enrollments cleaned up
+        assert (
+            db_session.query(CohortSubjectEnrollment)
+            .filter_by(cohort_id=seed.cohorts_by_code["BSCS-1A"])
+            .count()
+            == 3
+        )
+        assert (
+            db_session.query(CohortSubjectEnrollment)
+            .filter_by(term_id=seed.term_id)
+            .count()
+            == 10
+        )
+
+        # 5. Deleting an irregular student cleans up their IRR-* cohort
+        irreg2_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    createStudent(
+                        id: "2026-9103",
+                        firstName: "Nora",
+                        lastName: "Diaz",
+                        email: "nora.diaz@student.kairos.edu",
+                        termId: "{seed.term_id}",
+                        isIrregular: true
+                    ) {{ id }}
+                }}
+                """
+            },
+        ).json()
+        assert "errors" not in irreg2_res
+        assert db_session.query(Cohort).filter_by(code="IRR-2026-9103").first() is not None
+
+        del_irreg = client.post(
+            "/api/graphql",
+            json={"query": 'mutation { deleteStudent(id: "2026-9103") }'},
+        ).json()
+        assert del_irreg["data"]["deleteStudent"] is True
+        db_session.expire_all()
+        assert db_session.query(Cohort).filter_by(code="IRR-2026-9103").first() is None
+
+

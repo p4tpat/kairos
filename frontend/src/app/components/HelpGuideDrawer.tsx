@@ -123,13 +123,22 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
       {
         title: "5. Instructors & Qualifications",
         description:
-          "Add faculty, set max teaching units, and assign eligible subjects.",
+          "Add faculty, provision onboarding links, set max units, and assign eligible subjects.",
         tab: "instructors",
         countLabel: `${instructors.length} instructor${instructors.length === 1 ? "" : "s"}`,
         isReady:
           instructors.length > 0 &&
           instructors.some((inst) => inst.subjectIds.length > 0),
         icon: Users,
+      },
+      {
+        title: "6. Students & Portal Accounts",
+        description:
+          "Manage master student profiles, Regular vs. Irregular status, and Brevo portal invitations.",
+        tab: "students",
+        countLabel: `${students.length} student${students.length === 1 ? "" : "s"}`,
+        isReady: students.length > 0,
+        icon: GraduationCap,
       },
     ],
     [
@@ -140,22 +149,23 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
       rooms.length,
       subjects.length,
       instructors,
+      students.length,
     ],
   );
 
   const stage2Steps = useMemo<ChecklistStep[]>(
     () => [
       {
-        title: "6. Cohorts & Student Rosters",
+        title: "7. Cohorts & Section Placement",
         description:
-          "Manage regular class sections and individual irregular student enrollments (max 8 subjects).",
+          "Create classroom sections, enroll regular Stage 1 students, and manage irregular loads (max 8 subjects).",
         tab: "sections",
-        countLabel: `${sections.filter((s) => !s.name.startsWith("IRR-")).length} section${sections.filter((s) => !s.name.startsWith("IRR-")).length === 1 ? "" : "s"} · ${students.length} students`,
+        countLabel: `${sections.filter((s) => !s.name.startsWith("IRR-")).length} section${sections.filter((s) => !s.name.startsWith("IRR-")).length === 1 ? "" : "s"} · ${students.filter((s) => s.sectionId || s.isIrregular).length} placed`,
         isReady: sections.length > 0,
         icon: GraduationCap,
       },
       {
-        title: "7. Availability & Blocks (Optional)",
+        title: "8. Availability & Blocks (Optional)",
         description:
           "Block unavailable room or faculty timeslots and review preference submissions.",
         tab: "room-blocked",
@@ -164,13 +174,13 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
         icon: Sliders,
       },
     ],
-    [sections.length, students.length, activeTerm],
+    [sections.length, students, activeTerm],
   );
 
   const stage3Steps = useMemo<ChecklistStep[]>(
     () => [
       {
-        title: "8. Run AI Solver & Telemetry",
+        title: "9. Run AI Solver & Telemetry",
         description:
           "Tune preference weights and run the C++23 optimizer until Hard Violations reach 0.",
         tab: "telemetry",
@@ -179,7 +189,7 @@ export const HelpGuideDrawer = memo(function HelpGuideDrawer({
         icon: Activity,
       },
       {
-        title: "9. Inspect Canvas & Publish",
+        title: "10. Inspect Canvas & Publish",
         description:
           "Review classes, drag-and-drop tweaks, pin fixed classes, then Publish Schedule.",
         tab: "canvas",

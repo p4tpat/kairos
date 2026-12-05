@@ -389,7 +389,7 @@ export function Subjects() {
                 <EmptyState
                   icon={<BookOpen size={20} />}
                   title="No Cohorts Yet"
-                  description="Add student sections under Cohorts & Students to enroll term subjects."
+                  description="Add student sections under Cohorts & Sections to enroll term subjects."
                 />
               ) : (
                 regularSections.map((section) => {

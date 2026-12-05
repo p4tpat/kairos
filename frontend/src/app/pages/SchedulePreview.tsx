@@ -141,14 +141,14 @@ export function SchedulePreview({
 
   // Determine filtering bounds for student or instructor
   const targetSectionId = useMemo(() => {
-    if (filterSectionId) return filterSectionId;
+    if (filterSectionId !== undefined) return filterSectionId;
     if (userRole === "student" && currentUser) {
       const currentEmail = currentUser.email?.toLowerCase();
       const studentObj = students.find(
         (s) =>
           s.email?.toLowerCase() === currentEmail || s.id === currentUser.id,
       );
-      return studentObj?.sectionId;
+      return studentObj ? studentObj.sectionId : "";
     }
     return undefined;
   }, [filterSectionId, userRole, currentUser, students]);
@@ -168,10 +168,13 @@ export function SchedulePreview({
   }, [filterInstructorId, userRole, currentUser, instructors]);
 
   const displaySections: Section[] = useMemo(() => {
-    if (targetSectionId) {
+    if (targetSectionId !== undefined) {
+      if (!targetSectionId) return [];
       const matched = sections.filter((sec) => sec.id === targetSectionId);
+      if (matched.length > 0) return matched;
+      if (userRole === "student") return [];
       const fallbackSec = sections[0];
-      return matched.length > 0 ? matched : fallbackSec ? [fallbackSec] : [];
+      return fallbackSec ? [fallbackSec] : [];
     }
     if (targetInstructorId) {
       const instructorObj = instructorById.get(targetInstructorId);
@@ -604,8 +607,16 @@ export function SchedulePreview({
       {displaySections.length === 0 && (
         <EmptyState
           icon={<Calendar size={22} />}
-          title="No Sections to Preview"
-          description="No cohort schedule assignments are currently available for this term."
+          title={
+            userRole === "student"
+              ? "No Schedule Assigned Yet"
+              : "No Sections to Preview"
+          }
+          description={
+            userRole === "student"
+              ? "You have not been placed into a cohort section or enrolled in scheduled subjects for this term yet."
+              : "No cohort schedule assignments are currently available for this term."
+          }
         />
       )}
     </div>

@@ -1565,6 +1565,47 @@ export const api = {
     return data.assignCohortStudent;
   },
 
+  async bulkAssignCohortStudents(
+    termId: string,
+    cohortId: string,
+    studentIds: string[],
+  ): Promise<{ studentId: string; cohortId: string; termId: string }[]> {
+    const data = await fetchGraphQL<{
+      bulkAssignCohortStudents: {
+        studentId: string;
+        cohortId: string;
+        termId: string;
+      }[];
+    }>(
+      `
+      mutation($termId: ID!, $cohortId: ID!, $studentIds: [ID!]!) {
+        bulkAssignCohortStudents(termId: $termId, cohortId: $cohortId, studentIds: $studentIds) {
+          studentId
+          cohortId
+          termId
+        }
+      }
+    `,
+      { termId, cohortId, studentIds },
+    );
+    return data.bulkAssignCohortStudents;
+  },
+
+  async unassignCohortStudent(
+    termId: string,
+    studentId: string,
+  ): Promise<boolean> {
+    const data = await fetchGraphQL<{ unassignCohortStudent: boolean }>(
+      `
+      mutation($termId: ID!, $studentId: ID!) {
+        unassignCohortStudent(termId: $termId, studentId: $studentId)
+      }
+    `,
+      { termId, studentId },
+    );
+    return data.unassignCohortStudent;
+  },
+
   async enrollCohortSubject(
     termId: string,
     cohortId: string,

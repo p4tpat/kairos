@@ -29,8 +29,18 @@ const PAGE_LINK_RULES: PageLinkRule[] = [
   },
   { labelPattern: /Creation Instances/i, tab: "instances", adminOnly: true },
   {
+    labelPattern: /Cohorts\s*(?:&|and)\s*Sections/i,
+    tab: "sections",
+    adminOnly: true,
+  },
+  {
     labelPattern: /Cohorts\s*(?:&|and)\s*Students/i,
     tab: "sections",
+    adminOnly: true,
+  },
+  {
+    labelPattern: /Students\s+Directory/i,
+    tab: "students",
     adminOnly: true,
   },
   {
@@ -85,6 +95,7 @@ const PAGE_LINK_RULES: PageLinkRule[] = [
   },
   // Single-word exact capitalized UI nav labels (case-sensitive so normal lowercase nouns don't trigger)
   { labelPattern: /\bInstructors\b/, tab: "instructors", adminOnly: true },
+  { labelPattern: /\bStudents\b/, tab: "students", adminOnly: true },
   { labelPattern: /\bModalities\b/, tab: "modalities", adminOnly: true },
   {
     labelPattern: /\bPreferences\b/,
@@ -137,11 +148,29 @@ export function AiMessageText({
     params.set("tab", targetTab);
 
     if (userRole === "admin") {
-      if (!params.get("termId") && activeTerm?.id && targetTab !== "terms") {
+      params.delete("rosterTab");
+      params.delete("studentId");
+      params.delete("sectionId");
+      const isStage1 = [
+        "terms",
+        "rooms",
+        "subjects",
+        "instructors",
+        "students",
+        "modalities",
+        "timeslots",
+      ].includes(targetTab);
+      if (isStage1) {
+        params.delete("termId");
+        params.delete("term");
+        params.delete("instanceId");
+      } else if (!params.get("termId") && activeTerm?.id) {
         params.set("termId", activeTerm.id);
         params.set("term", activeTerm.name);
       }
-      if (
+      if (!["canvas", "telemetry", "weights", "rerun"].includes(targetTab)) {
+        params.delete("instanceId");
+      } else if (
         (targetTab === "canvas" || targetTab === "telemetry") &&
         !params.get("instanceId") &&
         timetables.length > 0

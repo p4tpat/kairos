@@ -1,34 +1,45 @@
-import React, { useDeferredValue, useMemo, useState } from "react";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
+  ArrowRight,
+  ChevronRight,
+  Edit2,
+  Filter,
+  GraduationCap,
+  Mail,
+  MoreVertical,
+  Plus,
+  Search,
+  Trash2,
+  UserCheck,
+  UserMinus,
+  UserX,
+  Users,
+} from "lucide-react";
+import {
+  Button,
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-  Button,
   Dialog,
   DialogContent,
   Input,
   Label,
+  SearchableSelect,
+  type SearchableSelectOption,
 } from "../components/ui";
-import { PageHeader, EmptyState } from "../components/PagePatterns";
-import { useAppContext, Section, Student } from "../context/AppContext";
-import { AccountStatusBadge } from "../components/AccountStatusBadge";
 import {
-  Plus,
-  Users,
-  Search,
-  Filter,
-  Edit2,
-  Trash2,
-  ChevronRight,
-  MoreVertical,
-  UserCheck,
-  UserX,
-  Mail,
-} from "lucide-react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+  ConfirmDialog,
+  DismissibleTip,
+  EmptyState,
+  PageHeader,
+} from "../components/PagePatterns";
+import { AccountStatusBadge } from "../components/AccountStatusBadge";
+import { Section, Student, useAppContext } from "../context/AppContext";
 
-import { useSearchParams } from "react-router";
+const MAX_IRREGULAR_SUBJECTS = 8;
 
 export function Sections() {
   const {
@@ -42,31 +53,45 @@ export function Sections() {
     addSection,
     updateSection,
     deleteSection,
-    addStudent,
-    updateStudent,
-    deleteStudent,
+    assignStudentsToSection,
+    unassignStudentFromSection,
     sendAccountInvite,
     enrollIrregularSubject,
     addCourse,
   } = useAppContext();
 
-  const [rosterTab, setRosterTab] = useState<"classrooms" | "irregular">(
-    "classrooms",
-  );
-  const [selectedIrregularId, setSelectedIrregularId] = useState<string | null>(
-    null,
-  );
-  const [irregularSearch, setIrregularSearch] = useState("");
-  const [addIrregularSubjectId, setAddIrregularSubjectId] = useState("");
-  const [busyIrregularSubj, setBusyIrregularSubj] = useState(false);
-
-  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const termName =
     activeTerm?.name || searchParams.get("term") || "No Term Selected";
 
-  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(
-    null,
+  const paramRosterTab = searchParams.get("rosterTab");
+  const paramSectionId = searchParams.get("sectionId");
+  const paramStudentId = searchParams.get("studentId");
+
+  const [rosterTab, setRosterTab] = useState<"classrooms" | "irregular">(() =>
+    paramRosterTab === "irregular" ? "irregular" : "classrooms",
   );
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(
+    () => paramSectionId,
+  );
+  const [selectedIrregularId, setSelectedIrregularId] = useState<string | null>(
+    () => paramStudentId,
+  );
+
+  useEffect(() => {
+    if (paramRosterTab === "irregular") {
+      setRosterTab("irregular");
+    } else if (paramRosterTab === "classrooms") {
+      setRosterTab("classrooms");
+    }
+    if (paramSectionId) {
+      setSelectedSectionId(paramSectionId);
+    }
+    if (paramStudentId) {
+      setSelectedIrregularId(paramStudentId);
+    }
+  }, [paramRosterTab, paramSectionId, paramStudentId]);
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,7 +99,20 @@ export function Sections() {
   const [yearLevelFilter, setYearLevelFilter] = useState("All");
   const [courseFilter, setCourseFilter] = useState("All");
 
-  // Section Modal
+  // Searchable Enroll Student Bar state (mirrors Subject Adjustments UX)
+  const [enrollStudentId, setEnrollStudentId] = useState("");
+  const [isEnrollingStudent, setIsEnrollingStudent] = useState(false);
+  const [studentToUnassign, setStudentToUnassign] = useState<Student | null>(
+    null,
+  );
+  const [isUnassigningStudent, setIsUnassigningStudent] = useState(false);
+
+  // Irregular Students state
+  const [irregularSearch, setIrregularSearch] = useState("");
+  const [addIrregularSubjectId, setAddIrregularSubjectId] = useState("");
+  const [busyIrregularSubj, setBusyIrregularSubj] = useState(false);
+
+  // Section Modal state
   const [isSectionDialogOpen, setIsSectionDialogOpen] = useState(false);
   const [sectionModalMode, setSectionModalMode] = useState<"add" | "edit">(
     "add",
@@ -87,28 +125,37 @@ export function Sections() {
   });
   const [isAddingNewCourse, setIsAddingNewCourse] = useState(false);
   const [newCourseName, setNewCourseName] = useState("");
+  const [isSavingSection, setIsSavingSection] = useState(false);
 
-  // Student Modal
-  const [isStudentDialogOpen, setIsStudentDialogOpen] = useState(false);
-  const [studentModalMode, setStudentModalMode] = useState<"add" | "edit">(
-    "add",
-  );
-  const [studentForm, setStudentForm] = useState({
-    id: "",
-    name: "",
-    email: "",
-    sectionId: "",
-    provisionAccount: true,
-    isIrregular: false,
-  });
-  const [isSubmittingStudent, setIsSubmittingStudent] = useState(false);
-
-  // Delete Modals
+  // Delete Section Modal
   const [isDeleteSectionOpen, setIsDeleteSectionOpen] = useState(false);
   const [sectionToDelete, setSectionToDelete] = useState<Section | null>(null);
+  const [isDeletingSection, setIsDeletingSection] = useState(false);
 
-  const [isDeleteStudentOpen, setIsDeleteStudentOpen] = useState(false);
-  const [studentToDelete, setStudentToDelete] = useState<Student | null>(null);
+  const buildStudentsDirectoryLink = () => {
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", "students");
+    next.delete("rosterTab");
+    next.delete("sectionId");
+    next.delete("studentId");
+    return `/dashboard?${next.toString()}`;
+  };
+
+  const switchRosterTab = (nextTab: "classrooms" | "irregular") => {
+    setRosterTab(nextTab);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (nextTab === "irregular") {
+          next.set("rosterTab", "irregular");
+        } else {
+          next.delete("rosterTab");
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  };
 
   const openAddSection = () => {
     setSectionModalMode("add");
@@ -138,7 +185,7 @@ export function Sections() {
     setIsDeleteSectionOpen(true);
   };
 
-  const handleSectionSubmit = (e: React.FormEvent) => {
+  const handleSectionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     let finalCourse = sectionForm.course;
     if (isAddingNewCourse && newCourseName.trim()) {
@@ -146,119 +193,63 @@ export function Sections() {
       addCourse(finalCourse);
     }
 
-    if (sectionForm.name) {
+    if (!sectionForm.name.trim()) return;
+    setIsSavingSection(true);
+    try {
       if (sectionModalMode === "add") {
-        addSection({
-          name: sectionForm.name,
+        await addSection({
+          name: sectionForm.name.trim(),
           yearLevel: sectionForm.yearLevel,
           course: finalCourse,
         });
       } else {
-        updateSection(sectionForm.id, {
-          name: sectionForm.name,
+        await updateSection(sectionForm.id, {
+          name: sectionForm.name.trim(),
           yearLevel: sectionForm.yearLevel,
           course: finalCourse,
         });
       }
       setIsSectionDialogOpen(false);
       setNewCourseName("");
+    } catch {
+      // Toast handled in AppContext
+    } finally {
+      setIsSavingSection(false);
     }
   };
 
-  const handleDeleteSectionConfirm = () => {
-    if (sectionToDelete) {
-      deleteSection(sectionToDelete.id);
+  const handleDeleteSectionConfirm = async () => {
+    if (!sectionToDelete) return;
+    setIsDeletingSection(true);
+    try {
+      await deleteSection(sectionToDelete.id);
       if (selectedSectionId === sectionToDelete.id) {
         setSelectedSectionId(null);
       }
       setIsDeleteSectionOpen(false);
-    }
-  };
-
-  const openAddStudent = (asIrregular = false) => {
-    setStudentModalMode("add");
-    setStudentForm({
-      id: "",
-      name: "",
-      email: "",
-      sectionId: asIrregular ? "" : activeSection?.id || "",
-      provisionAccount: true,
-      isIrregular: asIrregular,
-    });
-    setIsStudentDialogOpen(true);
-  };
-
-  const openEditStudent = (student: Student) => {
-    setStudentModalMode("edit");
-    setStudentForm({
-      id: student.id,
-      name: student.name,
-      email: student.email,
-      sectionId: student.sectionId,
-      provisionAccount: true,
-      isIrregular: Boolean(student.isIrregular),
-    });
-    setIsStudentDialogOpen(true);
-  };
-
-  const openDeleteStudent = (student: Student) => {
-    setStudentToDelete(student);
-    setIsDeleteStudentOpen(true);
-  };
-
-  const handleStudentSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!studentForm.name || !studentForm.email) return;
-    if (!studentForm.isIrregular && !activeSection && !studentForm.sectionId) {
-      return;
-    }
-    setIsSubmittingStudent(true);
-    try {
-      if (studentModalMode === "add") {
-        await addStudent({
-          name: studentForm.name,
-          email: studentForm.email,
-          sectionId: studentForm.isIrregular
-            ? ""
-            : studentForm.sectionId || activeSection?.id || "",
-          isIrregular: studentForm.isIrregular,
-          preferencesFilled: false,
-          provisionAccount: studentForm.provisionAccount,
-        });
-      } else {
-        await updateStudent(studentForm.id, {
-          name: studentForm.name,
-          email: studentForm.email,
-          isIrregular: studentForm.isIrregular,
-          ...(studentForm.isIrregular
-            ? {}
-            : { sectionId: studentForm.sectionId || activeSection?.id || "" }),
-        });
-      }
-      setIsStudentDialogOpen(false);
-    } catch {
-      // Toast feedback handled in AppContext
+      setSectionToDelete(null);
     } finally {
-      setIsSubmittingStudent(false);
-    }
-  };
-
-  const handleDeleteStudentConfirm = () => {
-    if (studentToDelete) {
-      deleteStudent(studentToDelete.id);
-      setIsDeleteStudentOpen(false);
+      setIsDeletingSection(false);
     }
   };
 
   const classroomSections = useMemo(
-    () => sections.filter((s) => !s.name.startsWith("IRR-")),
+    () =>
+      sections
+        .filter((s) => !s.name.startsWith("IRR-"))
+        .sort((a, b) => a.name.localeCompare(b.name)),
     [sections],
+  );
+
+  const sectionNameMap = useMemo(
+    () => new Map(classroomSections.map((s) => [s.id, s.name])),
+    [classroomSections],
   );
 
   const memberCountBySection = useMemo(() => {
     const counts = new Map<string, number>();
     for (const s of students) {
-      if (s.isIrregular) continue;
+      if (s.isIrregular || !s.sectionId) continue;
       counts.set(s.sectionId, (counts.get(s.sectionId) ?? 0) + 1);
     }
     return counts;
@@ -267,9 +258,17 @@ export function Sections() {
   const filteredSections = useMemo(() => {
     const q = deferredSearchQuery.trim().toLowerCase();
     return classroomSections.filter((s) => {
-      if (q && !s.name.toLowerCase().includes(q)) return false;
-      if (yearLevelFilter !== "All" && s.yearLevel !== yearLevelFilter)
+      if (
+        q &&
+        !s.name.toLowerCase().includes(q) &&
+        !s.course.toLowerCase().includes(q) &&
+        !s.yearLevel.toLowerCase().includes(q)
+      ) {
         return false;
+      }
+      if (yearLevelFilter !== "All" && s.yearLevel !== yearLevelFilter) {
+        return false;
+      }
       if (courseFilter !== "All" && s.course !== courseFilter) return false;
       return true;
     });
@@ -286,14 +285,68 @@ export function Sections() {
   const sectionStudents = useMemo(
     () =>
       activeSection
-        ? students.filter(
-            (s) => s.sectionId === activeSection.id && !s.isIrregular,
-          )
+        ? students
+            .filter((s) => s.sectionId === activeSection.id && !s.isIrregular)
+            .sort((a, b) => a.name.localeCompare(b.name))
         : [],
     [students, activeSection],
   );
 
-  const MAX_IRREGULAR_SUBJECTS = 8;
+  // Regular Stage 1 students available to enroll into the active section (Unassigned listed first)
+  const enrollableStudentOptions = useMemo<SearchableSelectOption[]>(() => {
+    if (!activeSection) return [];
+    const eligible = students
+      .filter((s) => !s.isIrregular && s.sectionId !== activeSection.id)
+      .sort((a, b) => {
+        const aUnassigned = a.sectionId ? 1 : 0;
+        const bUnassigned = b.sectionId ? 1 : 0;
+        if (aUnassigned !== bUnassigned) return aUnassigned - bUnassigned;
+        return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+      });
+
+    return eligible.map((stu) => {
+      const currentSectionName = stu.sectionId
+        ? sectionNameMap.get(stu.sectionId)
+        : undefined;
+      return {
+        value: stu.id,
+        code: stu.id,
+        label: stu.name,
+        meta: currentSectionName ? `In ${currentSectionName}` : "Unassigned",
+        keywords: `${stu.email} ${currentSectionName || "unassigned"}`,
+      };
+    });
+  }, [students, activeSection, sectionNameMap]);
+
+  const effectiveEnrollStudentId = enrollableStudentOptions.some(
+    (opt) => opt.value === enrollStudentId,
+  )
+    ? enrollStudentId
+    : enrollableStudentOptions[0]?.value || "";
+
+  const handleEnrollStudentIntoSection = async () => {
+    if (!activeSection || !effectiveEnrollStudentId) return;
+    setIsEnrollingStudent(true);
+    try {
+      await assignStudentsToSection(activeSection.id, [
+        effectiveEnrollStudentId,
+      ]);
+      setEnrollStudentId("");
+    } finally {
+      setIsEnrollingStudent(false);
+    }
+  };
+
+  const handleUnassignConfirm = async () => {
+    if (!studentToUnassign) return;
+    setIsUnassigningStudent(true);
+    try {
+      await unassignStudentFromSection(studentToUnassign.id);
+      setStudentToUnassign(null);
+    } finally {
+      setIsUnassigningStudent(false);
+    }
+  };
 
   const irregularStudents = useMemo(
     () =>
@@ -369,6 +422,18 @@ export function Sections() {
     qualifiedSubjectIds,
   ]);
 
+  const irregularSubjectOptions = useMemo<SearchableSelectOption[]>(
+    () =>
+      availableSubjectsForIrregular.map((sub) => ({
+        value: sub.id,
+        code: sub.code,
+        label: sub.name,
+        meta: `${sub.units}u${qualifiedSubjectIds.has(sub.id) ? "" : " · No Instructor"}`,
+        keywords: `${sub.category} ${sub.modalityLabel || ""}`,
+      })),
+    [availableSubjectsForIrregular, qualifiedSubjectIds],
+  );
+
   const effectiveAddIrregularSubjectId = availableSubjectsForIrregular.some(
     (s) => s.id === addIrregularSubjectId,
   )
@@ -384,6 +449,9 @@ export function Sections() {
     setBusyIrregularSubj(true);
     try {
       await enrollIrregularSubject(studentId, subjectId, enroll);
+      if (enroll) {
+        setAddIrregularSubjectId("");
+      }
     } finally {
       setBusyIrregularSubj(false);
     }
@@ -392,35 +460,44 @@ export function Sections() {
   return (
     <div className="space-y-6 h-full flex flex-col">
       <PageHeader
-        title="Cohorts & Student Roster"
+        title="Cohorts & Section Placement"
         stageLabel={`Stage 2: ${termName}`}
-        description={`Manage regular classroom sections and individual irregular students for active term ${termName}.`}
+        description={`Organize classroom block sections, enroll existing Stage 1 students for ${termName}, and manage irregular student loads.`}
         actions={
-          <div className="flex items-center gap-2">
-            {rosterTab === "classrooms" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate(buildStudentsDirectoryLink())}
+              className="text-xs gap-1.5"
+            >
+              <GraduationCap size={15} />
+              Students Directory
+            </Button>
+            {rosterTab === "classrooms" && (
               <Button
+                type="button"
                 onClick={openAddSection}
                 className="text-sm gap-2 shadow-sm"
               >
                 <Plus size={16} /> Add Section
-              </Button>
-            ) : (
-              <Button
-                onClick={() => openAddStudent(true)}
-                className="text-sm gap-2 shadow-sm"
-              >
-                <Plus size={16} /> Add Irregular Student
               </Button>
             )}
           </div>
         }
       />
 
+      <DismissibleTip storageKey="stage2_cohorts_sections">
+        Student profiles and login accounts are managed in Stage 1{" "}
+        <strong>Students</strong>. Use the searchable <strong>Enroll Student</strong> bar below to place or transfer regular students into sections for{" "}
+        <strong>{termName}</strong>.
+      </DismissibleTip>
+
       {/* Sub-navigation separating Classrooms and Irregular Students */}
       <div className="flex border-b border-slate-200 dark:border-[#1E2E4A] gap-2 shrink-0">
         <button
           type="button"
-          onClick={() => setRosterTab("classrooms")}
+          onClick={() => switchRosterTab("classrooms")}
           className={`cursor-pointer px-4 py-2.5 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
             rosterTab === "classrooms"
               ? "border-[#155DFC] text-[#155DFC] dark:border-[#38BDF8] dark:text-[#38BDF8]"
@@ -434,7 +511,7 @@ export function Sections() {
         </button>
         <button
           type="button"
-          onClick={() => setRosterTab("irregular")}
+          onClick={() => switchRosterTab("irregular")}
           className={`cursor-pointer px-4 py-2.5 text-xs font-bold border-b-2 transition-colors flex items-center gap-2 ${
             rosterTab === "irregular"
               ? "border-[#155DFC] text-[#155DFC] dark:border-[#38BDF8] dark:text-[#38BDF8]"
@@ -453,11 +530,19 @@ export function Sections() {
           {/* Irregular Students Registry */}
           <div className="w-full lg:w-1/3 min-w-0 flex flex-col gap-3">
             <div className="relative">
+              <label htmlFor="irregular-student-search" className="sr-only">
+                Search irregular students
+              </label>
               <Search
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
                 size={15}
               />
               <Input
+                id="irregular-student-search"
+                type="search"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder="Search irregular students..."
                 className="pl-9"
                 value={irregularSearch}
@@ -514,7 +599,19 @@ export function Sections() {
                 <EmptyState
                   icon={<Users size={20} />}
                   title="No Irregular Students"
-                  description="Add an irregular student or convert an existing student record."
+                  description="Create an irregular student or toggle Regular ↔ Irregular in the Stage 1 Students Directory."
+                  action={
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => navigate(buildStudentsDirectoryLink())}
+                      className="text-xs gap-1.5"
+                    >
+                      <span>Open Students Directory</span>
+                      <ArrowRight size={13} />
+                    </Button>
+                  }
                 />
               )}
             </div>
@@ -549,7 +646,7 @@ export function Sections() {
                       {activeIrregularStudent.id}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
                     <AccountStatusBadge
                       status={activeIrregularStudent.accountStatus}
                       compact
@@ -557,6 +654,7 @@ export function Sections() {
                     {activeIrregularStudent.email &&
                       activeIrregularStudent.accountStatus !== "active" && (
                         <Button
+                          type="button"
                           variant="outline"
                           size="sm"
                           onClick={() =>
@@ -576,32 +674,25 @@ export function Sections() {
                         </Button>
                       )}
                     <Button
+                      type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => openEditStudent(activeIrregularStudent)}
+                      onClick={() => navigate(buildStudentsDirectoryLink())}
                       className="text-xs gap-1"
                     >
-                      <Edit2 size={13} /> Edit
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openDeleteStudent(activeIrregularStudent)}
-                      className="text-xs gap-1 text-red-600 hover:text-red-700 border-red-200 dark:border-red-900/40"
-                    >
-                      <Trash2 size={13} /> Remove
+                      <Edit2 size={13} /> Manage Profile
                     </Button>
                   </div>
                 </CardHeader>
 
                 <CardContent className="flex-1 overflow-y-auto p-6 space-y-5">
-                  {/* Add Subject Control */}
+                  {/* Searchable Add Subject Control */}
                   <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A] space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Add Subject to Student Load (Max{" "}
                         {MAX_IRREGULAR_SUBJECTS} per term)
-                      </Label>
+                      </span>
                       {activeIrregularSubjects.length >=
                         MAX_IRREGULAR_SUBJECTS && (
                         <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
@@ -610,28 +701,23 @@ export function Sections() {
                       )}
                     </div>
                     <div className="flex flex-col sm:flex-row gap-2">
-                      <select
-                        className="flex-1 h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#111A2E] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                      <SearchableSelect
+                        options={irregularSubjectOptions}
                         value={effectiveAddIrregularSubjectId}
-                        onChange={(e) =>
-                          setAddIrregularSubjectId(e.target.value)
-                        }
+                        onValueChange={setAddIrregularSubjectId}
+                        placeholder="Search catalog subject to add..."
+                        searchPlaceholder="Search by subject code or name..."
+                        emptyText="No remaining subjects available to enroll."
                         disabled={
-                          availableSubjectsForIrregular.length === 0 ||
+                          irregularSubjectOptions.length === 0 ||
                           activeIrregularSubjects.length >=
                             MAX_IRREGULAR_SUBJECTS
                         }
-                      >
-                        {availableSubjectsForIrregular.map((sub) => (
-                          <option key={sub.id} value={sub.id}>
-                            {sub.code} — {sub.name} ({sub.units}u)
-                            {qualifiedSubjectIds.has(sub.id)
-                              ? ""
-                              : " [No Instructor]"}
-                          </option>
-                        ))}
-                      </select>
+                        ariaLabel="Select subject to enroll for irregular student"
+                        className="flex-1 min-w-0"
+                      />
                       <Button
+                        type="button"
                         size="sm"
                         disabled={
                           busyIrregularSubj ||
@@ -646,14 +732,14 @@ export function Sections() {
                             true,
                           )
                         }
-                        className="gap-1.5 shrink-0"
+                        className="h-9 gap-1.5 shrink-0"
                       >
                         <Plus size={14} /> Add Subject
                       </Button>
                     </div>
                   </div>
 
-                  {/* Enrolled Subjects Table */}
+                  {/* Enrolled Subjects List */}
                   <div className="space-y-2.5">
                     {activeIrregularSubjects.map((sub) => (
                       <div
@@ -677,6 +763,7 @@ export function Sections() {
                           </p>
                         </div>
                         <Button
+                          type="button"
                           size="sm"
                           variant="outline"
                           disabled={busyIrregularSubj}
@@ -689,7 +776,7 @@ export function Sections() {
                           }
                           className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 border-red-200 dark:border-red-900/40 gap-1 shrink-0"
                         >
-                          <Trash2 size={13} /> Delete
+                          <Trash2 size={13} /> Drop
                         </Button>
                       </div>
                     ))}
@@ -711,8 +798,7 @@ export function Sections() {
                   Select an Irregular Student
                 </p>
                 <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-xs">
-                  Choose an irregular student from the left list to view, add,
-                  or remove their enrolled subjects.
+                  Choose an irregular student from the left list to view, add, or drop their enrolled subjects.
                 </p>
               </div>
             )}
@@ -720,48 +806,66 @@ export function Sections() {
         </div>
       ) : (
         <>
-          <div className="flex flex-col md:flex-row gap-4 items-center">
-            <div className="relative flex-1 w-full">
-              <Search
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                size={16}
-              />
-              <Input
-                placeholder="Search sections..."
-                className="pl-9 w-full max-w-sm"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
+          <search>
+            <div className="flex flex-col md:flex-row gap-4 items-center">
+              <div className="relative flex-1 w-full">
+                <label htmlFor="cohort-sections-search" className="sr-only">
+                  Search sections by code, course, or year level
+                </label>
+                <Search
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  size={16}
+                />
+                <Input
+                  id="cohort-sections-search"
+                  type="search"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="Search sections..."
+                  className="pl-9 w-full max-w-sm"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
 
-            <div className="flex flex-wrap items-center gap-3 self-end md:self-auto w-full md:w-auto">
-              <Filter className="text-slate-400 shrink-0" size={16} />
-              <select
-                className="h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
-                value={yearLevelFilter}
-                onChange={(e) => setYearLevelFilter(e.target.value)}
-              >
-                <option value="All">All Year Levels</option>
-                <option value="1st Year">1st Year</option>
-                <option value="2nd Year">2nd Year</option>
-                <option value="3rd Year">3rd Year</option>
-                <option value="4th Year">4th Year</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-3 self-end md:self-auto w-full md:w-auto">
+                <Filter className="text-slate-400 shrink-0" size={16} />
+                <label htmlFor="sections-year-filter" className="sr-only">
+                  Filter sections by year level
+                </label>
+                <select
+                  id="sections-year-filter"
+                  className="h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                  value={yearLevelFilter}
+                  onChange={(e) => setYearLevelFilter(e.target.value)}
+                >
+                  <option value="All">All Year Levels</option>
+                  <option value="1st Year">1st Year</option>
+                  <option value="2nd Year">2nd Year</option>
+                  <option value="3rd Year">3rd Year</option>
+                  <option value="4th Year">4th Year</option>
+                </select>
 
-              <select
-                className="h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
-                value={courseFilter}
-                onChange={(e) => setCourseFilter(e.target.value)}
-              >
-                <option value="All">All Courses</option>
-                {courses.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                <label htmlFor="sections-course-filter" className="sr-only">
+                  Filter sections by course
+                </label>
+                <select
+                  id="sections-course-filter"
+                  className="h-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#155DFC]"
+                  value={courseFilter}
+                  onChange={(e) => setCourseFilter(e.target.value)}
+                >
+                  <option value="All">All Courses</option>
+                  {courses.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-          </div>
+          </search>
 
           <div className="flex flex-col lg:flex-row gap-6 flex-1 min-h-0">
             {/* Sections List */}
@@ -860,41 +964,96 @@ export function Sections() {
               )}
             </div>
 
-            {/* Enrolled Students List */}
+            {/* Enrolled Students List + Searchable Enroll Student Picker */}
             <div className="w-full lg:w-2/3 min-w-0 flex flex-col">
               {activeSection ? (
                 <Card className="flex-1 flex flex-col bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A] shadow-xl rounded-2xl overflow-hidden">
-                  <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
-                    <div className="min-w-0 flex-1">
-                      <CardTitle className="text-slate-900 dark:text-slate-100 text-lg truncate">
-                        {activeSection.name} Enrolled Students
-                      </CardTitle>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                        {sectionStudents.length} Students Enrolled in this
-                        Cohort Section
-                      </p>
+                  <CardHeader className="flex flex-col gap-4 border-b border-slate-200 dark:border-[#1E2E4A] p-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                          <CardTitle className="text-slate-900 dark:text-slate-100 text-lg truncate">
+                            {activeSection.name} Enrolled Students
+                          </CardTitle>
+                          <span className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8] border border-blue-200/80 dark:border-blue-800/40">
+                            {termName}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                          {sectionStudents.length} Regular Student
+                          {sectionStudents.length === 1 ? "" : "s"} Placed in{" "}
+                          {activeSection.name}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        onClick={() => navigate(buildStudentsDirectoryLink())}
+                        className="text-xs gap-1 px-0 self-start sm:self-auto shrink-0"
+                      >
+                        <span>Add Student Accounts</span>
+                        <ArrowRight size={13} />
+                      </Button>
                     </div>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => openAddStudent(false)}
-                      className="bg-[#155DFC] hover:bg-blue-600 text-white font-medium text-xs gap-1.5 shrink-0 self-start sm:self-auto"
-                    >
-                      <Plus size={15} /> Add Student
-                    </Button>
+
+                    {/* Searchable Student Selector Bar (matches Subject Adjustments UX) */}
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200/80 dark:border-[#1E2E4A]">
+                      <SearchableSelect
+                        options={enrollableStudentOptions}
+                        value={effectiveEnrollStudentId}
+                        onValueChange={setEnrollStudentId}
+                        placeholder={
+                          enrollableStudentOptions.length > 0
+                            ? "Search a Stage 1 student to enroll into this section..."
+                            : "No unassigned or transferable regular students available"
+                        }
+                        searchPlaceholder="Search student by ID, name, email, or current section..."
+                        emptyText="No matching regular students found."
+                        disabled={
+                          enrollableStudentOptions.length === 0 ||
+                          isEnrollingStudent
+                        }
+                        ariaLabel="Select student to enroll"
+                        className="flex-1 min-w-0"
+                      />
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={
+                          isEnrollingStudent || !effectiveEnrollStudentId
+                        }
+                        onClick={handleEnrollStudentIntoSection}
+                        className="h-9 text-xs gap-1.5 shrink-0"
+                      >
+                        <Plus size={15} />
+                        {isEnrollingStudent ? "Enrolling..." : "Enroll Student"}
+                      </Button>
+                    </div>
                   </CardHeader>
+
                   <CardContent className="flex-1 overflow-y-auto p-6 space-y-3">
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs text-slate-700 dark:text-slate-300">
                         <thead className="bg-slate-50 dark:bg-[#0B1220] text-slate-500 dark:text-slate-400 uppercase font-semibold">
                           <tr>
-                            <th className="px-4 py-3 rounded-l-lg">
+                            <th scope="col" className="px-4 py-3 rounded-l-lg">
                               Student Name
                             </th>
-                            <th className="px-4 py-3">Email Address</th>
-                            <th className="px-4 py-3">Account</th>
-                            <th className="px-4 py-3">Preferences</th>
-                            <th className="px-4 py-3 text-right rounded-r-lg">
+                            <th scope="col" className="px-4 py-3">
+                              Email Address
+                            </th>
+                            <th scope="col" className="px-4 py-3">
+                              Account
+                            </th>
+                            <th scope="col" className="px-4 py-3">
+                              Preferences
+                            </th>
+                            <th
+                              scope="col"
+                              className="px-4 py-3 text-right rounded-r-lg"
+                            >
                               Actions
                             </th>
                           </tr>
@@ -905,11 +1064,16 @@ export function Sections() {
                               key={student.id}
                               className="kairos-offscreen-row hover:bg-slate-50 dark:hover:bg-[#0B1220]/50 transition-colors"
                             >
-                              <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
-                                {student.name}
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                  {student.name}
+                                </div>
+                                <div className="font-mono text-[10px] text-slate-400">
+                                  {student.id}
+                                </div>
                               </td>
                               <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
-                                {student.email}
+                                {student.email || "No email"}
                               </td>
                               <td className="px-4 py-3">
                                 <AccountStatusBadge
@@ -957,19 +1121,12 @@ export function Sections() {
                                     )}
                                   <button
                                     type="button"
-                                    onClick={() => openEditStudent(student)}
-                                    className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-lg"
-                                    title="Edit Student"
+                                    onClick={() => setStudentToUnassign(student)}
+                                    className="cursor-pointer p-1.5 text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 rounded-lg"
+                                    title="Remove from Section (keeps Stage 1 account)"
+                                    aria-label={`Remove ${student.name} from ${activeSection.name}`}
                                   >
-                                    <Edit2 size={14} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => openDeleteStudent(student)}
-                                    className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg"
-                                    title="Delete Student"
-                                  >
-                                    <Trash2 size={14} />
+                                    <UserMinus size={14} />
                                   </button>
                                 </div>
                               </td>
@@ -983,8 +1140,13 @@ export function Sections() {
                             className="mx-auto mb-3 opacity-30"
                             size={36}
                           />
-                          <p className="text-sm font-medium">
-                            No students enrolled in this section.
+                          <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                            No students enrolled in {activeSection.name}.
+                          </p>
+                          <p className="text-xs mt-1">
+                            Search a student in the bar above and click{" "}
+                            <strong>Enroll Student</strong>, or add new accounts in Stage 1{" "}
+                            <strong>Students</strong>.
                           </p>
                         </div>
                       )}
@@ -998,8 +1160,7 @@ export function Sections() {
                     Select a Cohort Section
                   </p>
                   <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-xs">
-                    Choose a section from the left registry to view and manage
-                    its enrolled students.
+                    Choose a section from the left registry or click Add Section to begin enrolling Stage 1 students.
                   </p>
                 </div>
               )}
@@ -1018,10 +1179,14 @@ export function Sections() {
         >
           <form onSubmit={handleSectionSubmit} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <Label
+                htmlFor="section-form-name"
+                className="text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
                 Section Name
               </Label>
               <Input
+                id="section-form-name"
                 required
                 placeholder="e.g. BSCS 1A"
                 value={sectionForm.name}
@@ -1032,10 +1197,14 @@ export function Sections() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                <Label
+                  htmlFor="section-form-year"
+                  className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
                   Year Level
                 </Label>
                 <select
+                  id="section-form-year"
                   className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
                   value={sectionForm.yearLevel}
                   onChange={(e) =>
@@ -1052,10 +1221,14 @@ export function Sections() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                <Label
+                  htmlFor="section-form-course"
+                  className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
                   Course / Degree
                 </Label>
                 <select
+                  id="section-form-course"
                   className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
                   value={isAddingNewCourse ? "NEW" : sectionForm.course}
                   onChange={(e) => {
@@ -1082,10 +1255,14 @@ export function Sections() {
 
             {isAddingNewCourse && (
               <div className="space-y-1.5 animate-in fade-in">
-                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                <Label
+                  htmlFor="section-form-new-course"
+                  className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
                   New Degree Name
                 </Label>
                 <Input
+                  id="section-form-new-course"
                   required
                   placeholder="e.g. BS Data Science"
                   value={newCourseName}
@@ -1102,8 +1279,12 @@ export function Sections() {
               >
                 Cancel
               </Button>
-              <Button type="submit">
-                {sectionModalMode === "add" ? "Save Section" : "Update Section"}
+              <Button type="submit" disabled={isSavingSection}>
+                {isSavingSection
+                  ? "Saving..."
+                  : sectionModalMode === "add"
+                    ? "Save Section"
+                    : "Update Section"}
               </Button>
             </div>
           </form>
@@ -1111,180 +1292,31 @@ export function Sections() {
       </Dialog>
 
       {/* Delete Section Confirmation Modal */}
-      <Dialog open={isDeleteSectionOpen} onOpenChange={setIsDeleteSectionOpen}>
-        <DialogContent
-          title="Delete Section"
-          description={`Are you sure you want to delete ${sectionToDelete?.name}? All enrolled students in this section will also be unassigned.`}
-          className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
-        >
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
-            <Button
-              variant="outline"
-              onClick={() => setIsDeleteSectionOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              className="bg-red-600 hover:bg-red-700 text-white"
-              onClick={handleDeleteSectionConfirm}
-            >
-              Delete Section
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={isDeleteSectionOpen}
+        onOpenChange={(open) => {
+          setIsDeleteSectionOpen(open);
+          if (!open) setSectionToDelete(null);
+        }}
+        title="Delete Section"
+        description={`Delete section ${sectionToDelete?.name}? Enrolled students in this section will simply become unassigned for ${termName} — their Stage 1 student profiles and login accounts remain safe.`}
+        confirmLabel="Delete Section"
+        isLoading={isDeletingSection}
+        onConfirm={handleDeleteSectionConfirm}
+      />
 
-      {/* Add / Edit Student Modal */}
-      <Dialog open={isStudentDialogOpen} onOpenChange={setIsStudentDialogOpen}>
-        <DialogContent
-          title={
-            studentModalMode === "add" ? "Enroll Student" : "Edit Student Info"
-          }
-          className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
-        >
-          <form onSubmit={handleStudentSubmit} className="space-y-4 pt-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Full Name
-              </Label>
-              <Input
-                required
-                placeholder="e.g. John Doe"
-                value={studentForm.name}
-                onChange={(e) =>
-                  setStudentForm({ ...studentForm, name: e.target.value })
-                }
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Email Address
-              </Label>
-              <Input
-                type="email"
-                required
-                placeholder="student@iacademy.edu.ph"
-                value={studentForm.email}
-                onChange={(e) =>
-                  setStudentForm({ ...studentForm, email: e.target.value })
-                }
-              />
-            </div>
-            <div className="flex items-center gap-2 pt-1">
-              <input
-                id="student-irregular-toggle"
-                type="checkbox"
-                checked={studentForm.isIrregular}
-                onChange={(e) =>
-                  setStudentForm({
-                    ...studentForm,
-                    isIrregular: e.target.checked,
-                  })
-                }
-                className="h-4 w-4 rounded border-slate-300 text-[#155DFC] focus:ring-[#155DFC]"
-              />
-              <Label
-                htmlFor="student-irregular-toggle"
-                className="text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer"
-              >
-                Irregular Student (self-enrolls up to 8 subjects per term)
-              </Label>
-            </div>
-            {!studentForm.isIrregular && classroomSections.length > 0 && (
-              <div className="space-y-1.5">
-                <Label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Assigned Cohort / Section
-                </Label>
-                <select
-                  className="w-full h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 dark:border-[#1E2E4A] dark:bg-[#0B1220] dark:text-slate-200 focus:outline-none"
-                  value={studentForm.sectionId || activeSection?.id || ""}
-                  onChange={(e) =>
-                    setStudentForm({
-                      ...studentForm,
-                      sectionId: e.target.value,
-                    })
-                  }
-                >
-                  {classroomSections.map((sec) => (
-                    <option key={sec.id} value={sec.id}>
-                      {sec.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {studentModalMode === "add" && (
-              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-[#0B1220] border border-slate-200 dark:border-[#1E2E4A]">
-                <input
-                  id="student-provision-account"
-                  type="checkbox"
-                  checked={studentForm.provisionAccount}
-                  onChange={(e) =>
-                    setStudentForm({
-                      ...studentForm,
-                      provisionAccount: e.target.checked,
-                    })
-                  }
-                  className="mt-0.5 h-4 w-4 accent-[#155DFC] rounded cursor-pointer"
-                />
-                <label
-                  htmlFor="student-provision-account"
-                  className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed cursor-pointer"
-                >
-                  <span className="font-semibold block text-slate-900 dark:text-slate-100">
-                    Provision portal account &amp; email activation link
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Sends a one-time link so this student must set their own
-                    password before accessing Kairos.
-                  </span>
-                </label>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsStudentDialogOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isSubmittingStudent}>
-                {isSubmittingStudent
-                  ? "Saving..."
-                  : studentModalMode === "add"
-                    ? "Enroll Student"
-                    : "Save Changes"}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Student Confirmation Modal */}
-      <Dialog open={isDeleteStudentOpen} onOpenChange={setIsDeleteStudentOpen}>
-        <DialogContent
-          title="Remove Student"
-          description={`Are you sure you want to remove ${studentToDelete?.name} from this section?`}
-          className="bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
-        >
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#1E2E4A]">
-            <Button
-              variant="outline"
-              onClick={() => setIsDeleteStudentOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              className="bg-red-600 hover:bg-red-700 text-white"
-              onClick={handleDeleteStudentConfirm}
-            >
-              Remove Student
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      {/* Unassign Student Confirmation Modal */}
+      <ConfirmDialog
+        open={Boolean(studentToUnassign)}
+        onOpenChange={(open) => {
+          if (!open) setStudentToUnassign(null);
+        }}
+        title="Remove Student from Section"
+        description={`Remove ${studentToUnassign?.name} from ${activeSection?.name || "this section"} for ${termName}? Their archival profile and portal login account remain intact under Stage 1 Students.`}
+        confirmLabel="Remove from Section"
+        isLoading={isUnassigningStudent}
+        onConfirm={handleUnassignConfirm}
+      />
     </div>
   );
 }

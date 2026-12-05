@@ -22,6 +22,7 @@ import {
   Activity,
   Clock,
   Sliders,
+  GraduationCap,
   HelpCircle,
   Sun,
   Moon,
@@ -101,10 +102,40 @@ export function Layout() {
 
   const currentTab = searchParams.get("tab") || "terms";
 
-  // Helper to switch tab while preserving all active search params (termId, term, instanceId, etc.)
+  const STAGE2_TABS = new Set([
+    "instances",
+    "sections",
+    "room-blocked",
+    "instructor-availability",
+    "subject-adjustments",
+    "preferences-analytics",
+  ]);
+  const STAGE3_TABS = new Set(["canvas", "telemetry", "weights", "rerun"]);
+
+  // Build stage-consistent dashboard tab URLs while stripping stale sub-view parameters.
   const buildTabPath = (tabName: string) => {
     const params = new URLSearchParams(searchParams);
     params.set("tab", tabName);
+    params.delete("rosterTab");
+    params.delete("studentId");
+    params.delete("sectionId");
+
+    if (STAGE3_TABS.has(tabName)) {
+      if (!params.get("termId") && activeTerm?.id) {
+        params.set("termId", activeTerm.id);
+        params.set("term", activeTerm.name);
+      }
+    } else if (STAGE2_TABS.has(tabName)) {
+      params.delete("instanceId");
+      if (!params.get("termId") && activeTerm?.id) {
+        params.set("termId", activeTerm.id);
+        params.set("term", activeTerm.name);
+      }
+    } else if (tabName !== "settings") {
+      params.delete("instanceId");
+      params.delete("termId");
+      params.delete("term");
+    }
     return `/dashboard?${params.toString()}`;
   };
 
@@ -158,6 +189,12 @@ export function Layout() {
       label: "Instructors",
     },
     {
+      tab: "students",
+      path: buildTabPath("students"),
+      icon: GraduationCap,
+      label: "Students",
+    },
+    {
       tab: "modalities",
       path: buildTabPath("modalities"),
       icon: Layers,
@@ -183,7 +220,7 @@ export function Layout() {
       tab: "sections",
       path: buildTabPath("sections"),
       icon: Users,
-      label: "Cohorts & Students",
+      label: "Cohorts & Sections",
     },
     {
       tab: "room-blocked",
@@ -301,6 +338,55 @@ export function Layout() {
           <nav className="p-4 space-y-4">
             {userRole === "admin" ? (
               <>
+                {/* Mobile Compact Workflow Stage Switcher */}
+                <div className="md:hidden grid grid-cols-3 gap-1 rounded-xl bg-slate-100 dark:bg-[#0B1220] p-1 border border-slate-200 dark:border-[#1E2E4A]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileOpen(false);
+                      navigate(buildTabPath("terms"));
+                    }}
+                    className={cn(
+                      "cursor-pointer py-1.5 rounded-lg text-[11px] font-semibold transition-colors",
+                      currentStage === "screen1"
+                        ? "bg-white text-[#155DFC] shadow-xs dark:bg-[#111A2E] dark:text-[#38BDF8]"
+                        : "text-slate-600 dark:text-slate-400",
+                    )}
+                  >
+                    1. Master
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileOpen(false);
+                      navigate(buildTabPath("instances"));
+                    }}
+                    className={cn(
+                      "cursor-pointer py-1.5 rounded-lg text-[11px] font-semibold transition-colors",
+                      currentStage === "screen2"
+                        ? "bg-white text-[#155DFC] shadow-xs dark:bg-[#111A2E] dark:text-[#38BDF8]"
+                        : "text-slate-600 dark:text-slate-400",
+                    )}
+                  >
+                    2. Term
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileOpen(false);
+                      navigate(buildTabPath("canvas"));
+                    }}
+                    className={cn(
+                      "cursor-pointer py-1.5 rounded-lg text-[11px] font-semibold transition-colors",
+                      currentStage === "screen3"
+                        ? "bg-white text-[#155DFC] shadow-xs dark:bg-[#111A2E] dark:text-[#38BDF8]"
+                        : "text-slate-600 dark:text-slate-400",
+                    )}
+                  >
+                    3. Solver
+                  </button>
+                </div>
+
                 {/* SCREEN 1: INSTITUTIONAL LEVEL SIDEBAR */}
                 {currentStage === "screen1" && (
                   <div>
@@ -337,8 +423,12 @@ export function Layout() {
                 {currentStage === "screen2" && (
                   <div>
                     <button
-                      onClick={() => navigate("/dashboard?tab=terms")}
-                      className="w-full flex items-center gap-1.5 px-3 py-1.5 mb-2 text-xs font-bold text-[#155DFC] dark:text-[#38BDF8] hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
+                      type="button"
+                      onClick={() => {
+                        setIsMobileOpen(false);
+                        navigate(buildTabPath("terms"));
+                      }}
+                      className="cursor-pointer w-full flex items-center gap-1.5 px-3 py-1.5 mb-2 text-xs font-bold text-[#155DFC] dark:text-[#38BDF8] hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
                     >
                       <span>← Back to Terms</span>
                     </button>
@@ -375,10 +465,14 @@ export function Layout() {
                 {currentStage === "screen3" && (
                   <div>
                     <button
-                      onClick={() => navigate("/dashboard?tab=instances")}
+                      type="button"
+                      onClick={() => {
+                        setIsMobileOpen(false);
+                        navigate(buildTabPath("instances"));
+                      }}
                       onMouseEnter={() => prefetchTabModule("instances")}
                       onFocus={() => prefetchTabModule("instances")}
-                      className="w-full flex items-center gap-1.5 px-3 py-1.5 mb-2 text-xs font-bold text-[#155DFC] dark:text-[#38BDF8] hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
+                      className="cursor-pointer w-full flex items-center gap-1.5 px-3 py-1.5 mb-2 text-xs font-bold text-[#155DFC] dark:text-[#38BDF8] hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg transition-colors"
                     >
                       <span>← Back to Term Instances</span>
                     </button>

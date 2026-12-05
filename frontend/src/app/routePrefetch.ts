@@ -21,6 +21,7 @@ export const loadInstructorDashboard = () =>
 export const loadRooms = () => import("./pages/Rooms");
 export const loadSubjects = () => import("./pages/Subjects");
 export const loadInstructors = () => import("./pages/Instructors");
+export const loadStudents = () => import("./pages/Students");
 export const loadModalities = () => import("./pages/Modalities");
 export const loadTimeslots = () => import("./pages/Timeslots");
 export const loadSections = () => import("./pages/Sections");
@@ -38,6 +39,7 @@ const TAB_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   "subject-adjustments": loadSubjects,
   instructors: loadInstructors,
   "instructor-availability": loadInstructors,
+  students: loadStudents,
   modalities: loadModalities,
   timeslots: loadTimeslots,
   sections: loadSections,

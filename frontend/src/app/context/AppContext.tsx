@@ -366,6 +366,11 @@ interface AppState {
   ) => Promise<void>;
   updateStudent: (id: string, updates: Partial<Student>) => Promise<void>;
   deleteStudent: (id: string) => Promise<void>;
+  assignStudentsToSection: (
+    sectionId: string,
+    studentIds: string[],
+  ) => Promise<void>;
+  unassignStudentFromSection: (studentId: string) => Promise<void>;
   sendAccountInvite: (
     role: "instructor" | "student",
     entityId: string,
@@ -476,6 +481,8 @@ const defaultState: AppState = {
   addStudent: async () => {},
   updateStudent: async () => {},
   deleteStudent: async () => {},
+  assignStudentsToSection: async () => {},
+  unassignStudentFromSection: async () => {},
   sendAccountInvite: async () => {},
   adjustStudentEnrollment: async () => {},
   deleteStudentSubjectAdjustment: async () => {},
@@ -755,9 +762,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             name: `${s.firstName} ${s.lastName}`,
             email: s.email || "",
             isIrregular: irregular,
-            sectionId:
-              assignmentMap.get(s.id) ||
-              (irregular ? "" : loadedSections[0]?.id || ""),
+            sectionId: assignmentMap.get(s.id) || "",
             accountStatus: s.accountStatus || "none",
             preferencesFilled: Boolean(prefRecord),
             preferences: parsePreferenceRecord(prefRecord),
@@ -879,6 +884,102 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             fetchedRooms,
             fetchedSubjects,
             fetchedInstructors,
+          );
+        } else {
+          // Even before Term 1 is created, hydrate Stage 1 institutional master lists cleanly
+          const [fetchedCohorts, fetchedStudents] = await Promise.all([
+            api.getCohorts().catch(() => []),
+            api.getStudents().catch(() => []),
+          ]);
+          const modalityDisplayMap = new Map(
+            mappedModalities.map((m) => [m.id, m.name]),
+          );
+          const modalityLabelMap = new Map(
+            mappedModalities.map((m) => [m.id, m.name.toLowerCase()]),
+          );
+          setSections(
+            fetchedCohorts.map((c) => {
+              const meta = parseCohortMeta(c.code);
+              return {
+                id: c.id,
+                name: c.code,
+                yearLevel: meta.yearLevel,
+                course: meta.course,
+              };
+            }),
+          );
+          setRooms(
+            fetchedRooms.map((r) => {
+              const rawModLabel = modalityDisplayMap.get(r.modalityId) || "";
+              const modLabel = modalityLabelMap.get(r.modalityId) || "";
+              const isLab =
+                modLabel.includes("lab") || r.code.toLowerCase().includes("lab");
+              const displayType =
+                modLabel === "lecture"
+                  ? "Classroom"
+                  : rawModLabel || (isLab ? "Laboratory" : "Classroom");
+              return {
+                id: r.id,
+                name: r.code,
+                type: displayType,
+                modalityId: r.modalityId,
+                modalityLabel: rawModLabel || displayType,
+                availability: {},
+              };
+            }),
+          );
+          setSubjects(
+            fetchedSubjects.map((s) => {
+              const rawModLabel = modalityDisplayMap.get(s.modalityId) || "";
+              const modLabel = modalityLabelMap.get(s.modalityId) || "";
+              const isLab =
+                modLabel.includes("lab") ||
+                modLabel.includes("studio") ||
+                s.code.toLowerCase().includes("lab") ||
+                s.code.endsWith("L");
+              return {
+                id: s.id,
+                name: s.description || s.code,
+                code: s.code,
+                sectionId: "",
+                isLab,
+                units: s.units,
+                modalityId: s.modalityId,
+                modalityLabel: rawModLabel || (isLab ? "Laboratory" : "Lecture"),
+                category: isGeneralEducationSubject(s.code)
+                  ? "General Education"
+                  : "Specialized Education",
+                cohortIds: [],
+              };
+            }),
+          );
+          setInstructors(
+            fetchedInstructors.map((f) => {
+              const normalizedEmp = f.employmentType.toLowerCase();
+              return {
+                id: f.id,
+                name: `${f.firstName} ${f.lastName}`,
+                email: f.email || "",
+                type: normalizedEmp.includes("part") ? "Part-time" : "Full-time",
+                maxUnits: f.maxUnits,
+                category: "Specialized Education",
+                subjectIds: f.subjectIds || [],
+                availability: {},
+                accountStatus: f.accountStatus || "none",
+                preferencesFilled: false,
+              };
+            }),
+          );
+          setStudents(
+            fetchedStudents.map((s) => ({
+              id: s.id,
+              name: `${s.firstName} ${s.lastName}`,
+              email: s.email || "",
+              isIrregular: Boolean(s.isIrregular),
+              sectionId: "",
+              accountStatus: s.accountStatus || "none",
+              preferencesFilled: false,
+            })),
           );
         }
       } catch (e) {
@@ -1031,7 +1132,9 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     try {
       await api.deleteCohort(id);
       setSections((prev) => prev.filter((s) => s.id !== id));
-      setStudents((prev) => prev.filter((s) => s.sectionId !== id));
+      setStudents((prev) =>
+        prev.map((s) => (s.sectionId === id ? { ...s, sectionId: "" } : s)),
+      );
       setSubjects((prev) =>
         prev.map((sub) => ({
           ...sub,
@@ -1400,9 +1503,16 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
     student: Omit<Student, "id"> & { id?: string; provisionAccount?: boolean },
   ) => {
     try {
-      const generatedId =
-        student.id?.trim() ||
-        `${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`;
+      const usedIds = new Set(students.map((s) => s.id));
+      let generatedId = student.id?.trim() || "";
+      if (!generatedId) {
+        const yearPrefix = new Date().getFullYear();
+        let candidate = "";
+        do {
+          candidate = `${yearPrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+        } while (usedIds.has(candidate));
+        generatedId = candidate;
+      }
       const { firstName, lastName } = splitFullName(student.name);
       const isIrregular = Boolean(student.isIrregular);
       const created = await api.createStudent({
@@ -1426,6 +1536,7 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
             ...student,
             id: created.id,
             email: created.email || student.email,
+            sectionId: student.sectionId || "",
             accountStatus: created.accountStatus || "none",
             isIrregular: false,
           },
@@ -1446,6 +1557,11 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
   const updateStudent = async (id: string, updates: Partial<Student>) => {
     try {
+      const existingStudent = students.find((s) => s.id === id);
+      const nextIsIrregular =
+        updates.isIrregular !== undefined
+          ? updates.isIrregular
+          : Boolean(existingStudent?.isIrregular);
       const payload: {
         id: string;
         firstName?: string;
@@ -1480,10 +1596,14 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
 
       if (
         updates.sectionId !== undefined &&
-        updates.isIrregular !== true &&
+        !nextIsIrregular &&
         activeTerm?.id
       ) {
-        await api.assignCohortStudent(activeTerm.id, id, updates.sectionId);
+        if (updates.sectionId === "") {
+          await api.unassignCohortStudent(activeTerm.id, id);
+        } else if (updates.isIrregular === undefined) {
+          await api.assignCohortStudent(activeTerm.id, id, updates.sectionId);
+        }
       }
 
       if (updates.isIrregular !== undefined) {
@@ -1508,6 +1628,57 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       }
     } catch (err: any) {
       toast.error(err?.message || "Failed to update student.");
+      throw err;
+    }
+  };
+
+  const assignStudentsToSection = async (
+    sectionId: string,
+    studentIds: string[],
+  ) => {
+    if (!activeTerm?.id) {
+      toast.error("Please select or create an active term first.");
+      return;
+    }
+    const cleanIds = Array.from(
+      new Set(studentIds.map((sid) => sid.trim()).filter(Boolean)),
+    );
+    if (cleanIds.length === 0) return;
+
+    try {
+      await api.bulkAssignCohortStudents(activeTerm.id, sectionId, cleanIds);
+      const idSet = new Set(cleanIds);
+      setStudents((prev) =>
+        prev.map((s) => (idSet.has(s.id) ? { ...s, sectionId } : s)),
+      );
+      const secName =
+        sections.find((sec) => sec.id === sectionId)?.name || "section";
+      toast.success(
+        cleanIds.length === 1
+          ? `Student enrolled in ${secName}.`
+          : `${cleanIds.length} students enrolled in ${secName}.`,
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to enroll student(s) in section.");
+      throw err;
+    }
+  };
+
+  const unassignStudentFromSection = async (studentId: string) => {
+    if (!activeTerm?.id) {
+      toast.error("Please select an active term first.");
+      return;
+    }
+    try {
+      await api.unassignCohortStudent(activeTerm.id, studentId);
+      setStudents((prev) =>
+        prev.map((s) => (s.id === studentId ? { ...s, sectionId: "" } : s)),
+      );
+      toast.success(
+        "Removed student from section (profile and login account preserved in Students).",
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to unassign student from section.");
       throw err;
     }
   };
@@ -1923,6 +2094,8 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
       addStudent,
       updateStudent,
       deleteStudent,
+      assignStudentsToSection,
+      unassignStudentFromSection,
       sendAccountInvite,
       adjustStudentEnrollment,
       deleteStudentSubjectAdjustment,

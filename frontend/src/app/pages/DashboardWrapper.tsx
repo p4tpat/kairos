@@ -8,6 +8,7 @@ import {
   loadRooms,
   loadSubjects,
   loadInstructors,
+  loadStudents,
   loadModalities,
   loadTimeslots,
   loadSections,
@@ -35,6 +36,9 @@ const Subjects = lazy(() =>
 );
 const InstructorsList = lazy(() =>
   loadInstructors().then((m) => ({ default: m.InstructorsList })),
+);
+const StudentsList = lazy(() =>
+  loadStudents().then((m) => ({ default: m.StudentsList })),
 );
 const Modalities = lazy(() =>
   loadModalities().then((m) => ({ default: m.Modalities })),
@@ -72,6 +76,8 @@ function renderActiveTab(tab: string) {
     case "instructors":
     case "instructor-availability":
       return <InstructorsList />;
+    case "students":
+      return <StudentsList />;
     case "modalities":
       return <Modalities />;
     case "timeslots":
