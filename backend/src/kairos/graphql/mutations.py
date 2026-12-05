@@ -52,6 +52,12 @@ from kairos.onboarding import (
     provision_roster_user,
     sync_roster_user_update,
 )
+from kairos.conflict_detector import (
+    diagnose_assignment_swap,
+    diagnose_candidate_placement,
+    format_conflict_exception,
+    full_slot_label,
+)
 
 
 def _dispatch_and_record_invite(
@@ -366,21 +372,51 @@ class Mutation:
         slot_index: int,
     ) -> bool:
         db = info.context.db
-        try:
-            asg = _find_assignment_by_id(db, str(id))
-            if asg:
-                ts = (
-                    db.query(Timeslot)
-                    .filter_by(day_of_week=day_of_week, slot_index=slot_index)
-                    .first()
+        asg = _find_assignment_by_id(db, str(id))
+        if not asg:
+            raise Exception("Schedule assignment not found.")
+
+        ts = (
+            db.query(Timeslot)
+            .filter_by(day_of_week=day_of_week, slot_index=slot_index)
+            .first()
+        )
+        if not ts:
+            raise Exception(
+                f"Timeslot not found for day={day_of_week}, slot={slot_index}."
+            )
+
+        tt = db.get(Timetable, asg.timetable_id)
+        if tt is not None:
+            conflicts = diagnose_candidate_placement(
+                db,
+                timetable=tt,
+                target_ts=ts,
+                cohort_id=asg.cohort_id,
+                subject_id=asg.subject_id,
+                instructor_id=asg.instructor_id,
+                room_id=asg.room_id,
+                exclude_ids={asg.id},
+                check_capability_rules=False,
+                candidate_id=asg.id,
+            )
+            if conflicts:
+                subj_code = asg.subject.code if asg.subject else str(asg.subject_id)
+                coh_code = asg.cohort.code if asg.cohort else str(asg.cohort_id)
+                raise Exception(
+                    format_conflict_exception(
+                        f"Cannot move {subj_code} ({coh_code}) to {full_slot_label(ts)}",
+                        conflicts,
+                    )
                 )
-                if ts:
-                    asg.timeslot_id = ts.id
-                    db.commit()
-                    return True
-        except Exception:
+
+        try:
+            asg.timeslot_id = ts.id
+            db.commit()
+            return True
+        except Exception as e:
             db.rollback()
-        return False
+            raise Exception(f"Failed to move assignment: {e}")
 
     @strawberry.mutation
     def update_assignment_details(
@@ -394,28 +430,76 @@ class Mutation:
         is_pinned: Optional[bool] = None,
     ) -> bool:
         db = info.context.db
-        try:
-            asg = _find_assignment_by_id(db, str(id))
-            if asg:
-                if day_of_week is not None and slot_index is not None:
-                    ts = (
-                        db.query(Timeslot)
-                        .filter_by(day_of_week=day_of_week, slot_index=slot_index)
-                        .first()
+        asg = _find_assignment_by_id(db, str(id))
+        if not asg:
+            raise Exception("Schedule assignment not found.")
+
+        target_ts = asg.timeslot
+        if day_of_week is not None and slot_index is not None:
+            target_ts = (
+                db.query(Timeslot)
+                .filter_by(day_of_week=day_of_week, slot_index=slot_index)
+                .first()
+            )
+            if target_ts is None:
+                raise Exception(
+                    f"Timeslot not found for day={day_of_week}, slot={slot_index}."
+                )
+
+        next_room_id = uuid.UUID(str(room_id)) if room_id is not None else asg.room_id
+        next_inst_id = (
+            uuid.UUID(str(instructor_id))
+            if instructor_id is not None
+            else asg.instructor_id
+        )
+
+        # Only enforce placement & capability rules when changing time, room, or instructor
+        changing_placement = (
+            day_of_week is not None
+            or slot_index is not None
+            or room_id is not None
+            or instructor_id is not None
+        )
+        tt = db.get(Timetable, asg.timetable_id)
+        if changing_placement and tt is not None and target_ts is not None:
+            conflicts = diagnose_candidate_placement(
+                db,
+                timetable=tt,
+                target_ts=target_ts,
+                cohort_id=asg.cohort_id,
+                subject_id=asg.subject_id,
+                instructor_id=next_inst_id,
+                room_id=next_room_id,
+                exclude_ids={asg.id},
+                check_capability_rules=True,
+                candidate_id=asg.id,
+            )
+            if conflicts:
+                subj_code = asg.subject.code if asg.subject else str(asg.subject_id)
+                coh_code = asg.cohort.code if asg.cohort else str(asg.cohort_id)
+                raise Exception(
+                    format_conflict_exception(
+                        f"Cannot update {subj_code} ({coh_code}) at {full_slot_label(target_ts)}",
+                        conflicts,
                     )
-                    if ts:
-                        asg.timeslot_id = ts.id
-                if room_id is not None:
-                    asg.room_id = uuid.UUID(str(room_id))
-                if instructor_id is not None:
-                    asg.instructor_id = uuid.UUID(str(instructor_id))
-                if is_pinned is not None:
-                    asg.is_pinned = is_pinned
-                db.commit()
-                return True
-        except Exception:
+                )
+
+        try:
+            if target_ts is not None and (
+                day_of_week is not None and slot_index is not None
+            ):
+                asg.timeslot_id = target_ts.id
+            if room_id is not None:
+                asg.room_id = next_room_id
+            if instructor_id is not None:
+                asg.instructor_id = next_inst_id
+            if is_pinned is not None:
+                asg.is_pinned = is_pinned
+            db.commit()
+            return True
+        except Exception as e:
             db.rollback()
-        return False
+            raise Exception(f"Failed to update assignment details: {e}")
 
     @strawberry.mutation
     def create_timetable_assignment(
@@ -451,6 +535,30 @@ class Mutation:
             .filter_by(timetable_id=tt_uuid, cohort_id=coh_uuid, subject_id=sub_uuid)
             .first()
         )
+        exclude_ids = {existing.id} if existing is not None else set()
+
+        tt = db.get(Timetable, tt_uuid)
+        if tt is not None:
+            conflicts = diagnose_candidate_placement(
+                db,
+                timetable=tt,
+                target_ts=ts,
+                cohort_id=coh_uuid,
+                subject_id=sub_uuid,
+                instructor_id=inst_uuid,
+                room_id=rm_uuid,
+                exclude_ids=exclude_ids,
+                check_capability_rules=True,
+                candidate_id=existing.id if existing is not None else None,
+            )
+            if conflicts:
+                raise Exception(
+                    format_conflict_exception(
+                        f"Cannot assign slot at {full_slot_label(ts)}",
+                        conflicts,
+                    )
+                )
+
         if existing:
             existing.instructor_id = inst_uuid
             existing.room_id = rm_uuid
@@ -489,9 +597,15 @@ class Mutation:
         asg_a = _find_assignment_by_id(db, str(id_a))
         asg_b = _find_assignment_by_id(db, str(id_b))
         if not asg_a or not asg_b:
-            return False
+            raise Exception("One or both schedule assignments were not found.")
         if asg_a.id == asg_b.id:
             return True
+
+        swap_conflicts = diagnose_assignment_swap(db, asg_a=asg_a, asg_b=asg_b)
+        if swap_conflicts:
+            raise Exception(
+                format_conflict_exception("Cannot swap classes", swap_conflicts)
+            )
 
         snap_a = {
             "id": asg_a.id,

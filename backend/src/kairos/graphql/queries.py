@@ -17,7 +17,9 @@ from .types import (
     StudentSubjectAdjustmentType,
     TimetablePreferenceType,
     TimetableType,
+    ScheduleConflictType,
 )
+from kairos.conflict_detector import diagnose_entire_timetable
 from kairos.models import (
     Timeslot,
     Modality,
@@ -253,3 +255,27 @@ class Query:
         db = info.context.db
         row = db.get(Timetable, uuid.UUID(str(id)))
         return row
+
+    @strawberry.field
+    def diagnose_timetable_conflicts(
+        self, info: strawberry.Info, timetable_id: strawberry.ID
+    ) -> List[ScheduleConflictType]:
+        db = info.context.db
+        tt_uuid = uuid.UUID(str(timetable_id))
+        diagnostics = diagnose_entire_timetable(db, tt_uuid)
+        return [
+            ScheduleConflictType(
+                conflict_type=d.conflict_type,
+                title=d.title,
+                leg_label=d.leg_label,
+                reason=d.reason,
+                location_summary=d.location_summary,
+                view_perspective=d.view_perspective,
+                target_filter=d.target_filter,
+                day_of_week=d.day_of_week,
+                slot_index=d.slot_index,
+                conflicting_assignment_id=d.conflicting_assignment_id,
+                affected_assignment_ids=d.affected_assignment_ids,
+            )
+            for d in diagnostics
+        ]

@@ -813,3 +813,240 @@ class TestSelfServicePreferencesAndRBAC:
         )
         assert row is not None
         assert row.preferences["dead_days_minimization"] == 7
+
+
+class TestConflictDetectorMutations:
+    def test_manual_mutations_and_diagnose_report_detailed_conflicts(
+        self, client, db_session, seeded_db
+    ):
+        """
+        Manual move, swap, add, edit, and diagnose query report exact conflict
+        types, human explanations, and precise conflicting locations.
+        """
+        seed = seeded_db
+        from kairos.models import (
+            InstructorBlockedTimeslot,
+            RoomBlockedTimeslot,
+            TimetableAssignment,
+        )
+
+        # Create timetable draft
+        tt_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ createTimetable(termId: "{seed.term_id}") {{ id }} }}'
+            },
+        )
+        tt_id = tt_res.json()["data"]["createTimetable"]["id"]
+
+        r101 = seed.rooms_by_code["R101"]
+        r102 = seed.rooms_by_code["R102"]
+        lab1 = seed.rooms_by_code["LAB1"]
+        gym1 = seed.rooms_by_code["GYM1"]
+
+        cs101 = seed.subjects_by_code["CS101"]
+        math201 = seed.subjects_by_code["MATH201"]
+        cs101l = seed.subjects_by_code["CS101L"]
+        pe101 = seed.subjects_by_code["PE101"]
+
+        jane = seed.instructors_by_name["Jane Smith"]
+        john = seed.instructors_by_name["John Doe"]
+        alice = seed.instructors_by_name["Alice Brown"]
+
+        c1a = seed.cohorts_by_code["BSCS-1A"]
+        c1b = seed.cohorts_by_code["BSCS-1B"]
+        c2a = seed.cohorts_by_code["BSCS-2A"]
+        c2b = seed.cohorts_by_code["BSCS-2B"]
+
+        # Create valid assignments:
+        # A1: BSCS-1A, CS101, Jane, R101, Mon(0) slot 0
+        # A2: BSCS-1B, MATH201, John, R102, Tue(1) slot 0
+        # A3: BSCS-2A, MATH201, Alice, R101, Wed(2) slot 0
+        def create_asg(cohort_id, subject_id, instructor_id, room_id, day, slot):
+            return client.post(
+                "/api/graphql",
+                json={
+                    "query": f"""
+                    mutation {{
+                        createTimetableAssignment(
+                            timetableId: "{tt_id}",
+                            cohortId: "{cohort_id}",
+                            subjectId: "{subject_id}",
+                            instructorId: "{instructor_id}",
+                            roomId: "{room_id}",
+                            dayOfWeek: {day},
+                            slotIndex: {slot}
+                        ) {{ id }}
+                    }}
+                    """
+                },
+            ).json()
+
+        r_a1 = create_asg(c1a, cs101, jane, r101, 0, 0)
+        id_a1 = r_a1["data"]["createTimetableAssignment"]["id"]
+        r_a2 = create_asg(c1b, math201, john, r102, 1, 0)
+        id_a2 = r_a2["data"]["createTimetableAssignment"]["id"]
+        r_a3 = create_asg(c2a, math201, alice, r101, 2, 0)
+        id_a3 = r_a3["data"]["createTimetableAssignment"]["id"]
+
+        # 1. Moving A3 (R101) to Mon slot 0 -> DOUBLE_ROOM with A1 (BSCS-1A, CS101, R101)
+        move_room_err = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ updateAssignmentTimeslot(id: "{id_a3}", dayOfWeek: 0, slotIndex: 0) }}'
+            },
+        ).json()
+        assert "errors" in move_room_err
+        msg_room = move_room_err["errors"][0]["message"]
+        assert "Double-Booked Room" in msg_room
+        assert "R101" in msg_room
+        assert "BSCS-1A" in msg_room
+        assert "CS101" in msg_room
+
+        # 2. Moving A2 (John Doe) vs DOUBLE_INSTRUCTOR check:
+        # Create A4 for BSCS-2B PE101 (John Doe, GYM1) on Fri(4) slot 0 -> then move A4 to Tue(1) slot 0
+        r_a4 = create_asg(c2b, pe101, john, gym1, 4, 0)
+        id_a4 = r_a4["data"]["createTimetableAssignment"]["id"]
+        move_inst_err = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ updateAssignmentTimeslot(id: "{id_a4}", dayOfWeek: 1, slotIndex: 0) }}'
+            },
+        ).json()
+        assert "errors" in move_inst_err
+        msg_inst = move_inst_err["errors"][0]["message"]
+        assert "Double-Booked Instructor" in msg_inst
+        assert "John Doe" in msg_inst
+        assert "BSCS-1B" in msg_inst
+        assert "MATH201" in msg_inst
+
+        # 3. Swap conflict attribution (Leg 1 / Leg 2) + Valid swap
+        # Swap A1 (Jane, R101, Mon 0) <-> A4 (John, GYM1, Fri 0):
+        # Put A5 for BSCS-2A CS101 with Jane in R102 on Fri 0 -> swapping A1 <-> A4 fails on Leg 1 (Jane already busy on Fri 0)!
+        create_asg(c2a, cs101, jane, r102, 4, 0)
+        swap_err = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ swapAssignmentTimeslots(idA: "{id_a1}", idB: "{id_a4}") }}'
+            },
+        ).json()
+        assert "errors" in swap_err
+        msg_swap = swap_err["errors"][0]["message"]
+        assert "Double-Booked Instructor" in msg_swap
+        assert "Jane Smith" in msg_swap
+        assert "BSCS-2A" in msg_swap
+
+        # Valid same-resource swap: A1 (Mon 0) <-> A3 (Wed 0, same room R101, diff cohort/prof)
+        swap_ok = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ swapAssignmentTimeslots(idA: "{id_a1}", idB: "{id_a3}") }}'
+            },
+        ).json()
+        assert swap_ok["data"]["swapAssignmentTimeslots"] is True
+
+        # 4. Stage 2 RoomBlockedTimeslot & InstructorBlockedTimeslot enforcement
+        thu_slot0 = seed.timeslots_by_day_slot[(3, 0)]
+        thu_slot1 = seed.timeslots_by_day_slot[(3, 1)]
+        db_session.add(
+            RoomBlockedTimeslot(term_id=seed.term_id, room_id=r101, timeslot_id=thu_slot0)
+        )
+        db_session.add(
+            InstructorBlockedTimeslot(
+                term_id=seed.term_id, instructor_id=alice, timeslot_id=thu_slot1
+            )
+        )
+        db_session.commit()
+
+        blocked_room_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ updateAssignmentTimeslot(id: "{id_a1}", dayOfWeek: 3, slotIndex: 0) }}'
+            },
+        ).json()
+        assert "errors" in blocked_room_res
+        assert "Room Blocked / Unavailable" in blocked_room_res["errors"][0]["message"]
+        assert "R101" in blocked_room_res["errors"][0]["message"]
+
+        blocked_inst_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f'mutation {{ updateAssignmentTimeslot(id: "{id_a3}", dayOfWeek: 3, slotIndex: 1) }}'
+            },
+        ).json()
+        assert "errors" in blocked_inst_res
+        assert (
+            "Instructor Blocked / Unavailable"
+            in blocked_inst_res["errors"][0]["message"]
+        )
+        assert "Alice Brown" in blocked_inst_res["errors"][0]["message"]
+
+        # 5. Option 1 Strict Capability Checks on create and updateAssignmentDetails
+        mod_err = create_asg(c1a, cs101l, jane, r102, 3, 2)
+        assert "errors" in mod_err
+        assert "Wrong Room Type (Modality Mismatch)" in mod_err["errors"][0]["message"]
+
+        qual_err = create_asg(c1a, cs101, john, r102, 3, 2)
+        assert "errors" in qual_err
+        assert "Unqualified Instructor" in qual_err["errors"][0]["message"]
+
+        edit_mod_err = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                mutation {{
+                    updateAssignmentDetails(
+                        id: "{id_a1}",
+                        roomId: "{lab1}",
+                        instructorId: "{jane}",
+                        isPinned: true
+                    )
+                }}
+                """
+            },
+        ).json()
+        assert "errors" in edit_mod_err
+        assert (
+            "Wrong Room Type (Modality Mismatch)"
+            in edit_mod_err["errors"][0]["message"]
+        )
+
+        # 6. diagnoseTimetableConflicts catches pre-existing blocked/capability rows
+        import uuid as _uuid
+
+        db_session.add(
+            TimetableAssignment(
+                timetable_id=_uuid.UUID(tt_id),
+                cohort_id=c1b,
+                subject_id=cs101l,
+                instructor_id=jane,
+                room_id=r101,  # wrong modality for CS101L AND blocked at thu_slot0!
+                timeslot_id=thu_slot0,
+                is_pinned=True,
+            )
+        )
+        db_session.commit()
+
+        diag_res = client.post(
+            "/api/graphql",
+            json={
+                "query": f"""
+                query {{
+                    diagnoseTimetableConflicts(timetableId: "{tt_id}") {{
+                        conflictType
+                        title
+                        reason
+                        locationSummary
+                        viewPerspective
+                        targetFilter
+                    }}
+                }}
+                """
+            },
+        ).json()
+        diags = diag_res["data"]["diagnoseTimetableConflicts"]
+        diag_types = {c["conflictType"] for c in diags}
+        assert "ROOM_BLOCKED" in diag_types
+        assert "MODALITY_MISMATCH" in diag_types
+        assert all(c["reason"] and c["locationSummary"] for c in diags)
+

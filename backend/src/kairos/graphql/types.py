@@ -308,3 +308,20 @@ class TimetableAssignmentType:
     room_id: strawberry.ID
     timeslot_id: strawberry.ID
     is_pinned: bool
+
+
+@strawberry.type
+class ScheduleConflictType:
+    conflict_type: str
+    title: str
+    leg_label: str
+    reason: str
+    location_summary: str
+    view_perspective: str
+    target_filter: str
+    day_of_week: int
+    slot_index: int
+    conflicting_assignment_id: Optional[strawberry.ID] = None
+    affected_assignment_ids: List[strawberry.ID] = strawberry.field(
+        default_factory=list
+    )
