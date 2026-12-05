@@ -1504,7 +1504,11 @@ export const api = {
     cohortId: string,
   ): Promise<{ studentId: string; cohortId: string; termId: string }> {
     const data = await fetchGraphQL<{
-      assignCohortStudent: { studentId: string; cohortId: string; termId: string };
+      assignCohortStudent: {
+        studentId: string;
+        cohortId: string;
+        termId: string;
+      };
     }>(
       `
       mutation($termId: ID!, $studentId: ID!, $cohortId: ID!) {
@@ -1526,7 +1530,11 @@ export const api = {
     subjectId: string,
   ): Promise<{ cohortId: string; subjectId: string; termId: string }> {
     const data = await fetchGraphQL<{
-      enrollCohortSubject: { cohortId: string; subjectId: string; termId: string };
+      enrollCohortSubject: {
+        cohortId: string;
+        subjectId: string;
+        termId: string;
+      };
     }>(
       `
       mutation($termId: ID!, $cohortId: ID!, $subjectId: ID!) {
@@ -1725,6 +1733,44 @@ export const api = {
     });
     if (!response.ok) {
       throw new Error("Invalid or expired session token");
+    }
+    return response.json();
+  },
+
+  async aiDiagnose(payload: {
+    term_id?: string | undefined;
+    error_message?: string | undefined;
+    generation?: number | undefined;
+    best_energy?: number | undefined;
+    hard_violations?: number | undefined;
+    stagnation?: number | undefined;
+    weights?: Record<string, number> | undefined;
+  }): Promise<{ analysis: string }> {
+    const response = await fetch("/api/ai/diagnose", {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.detail || "AI diagnosis failed");
+    }
+    return response.json();
+  },
+
+  async aiChat(payload: {
+    message: string;
+    term_id?: string | undefined;
+    history?: Array<{ role: string; text: string }>;
+  }): Promise<{ reply: string; sources?: string[] }> {
+    const response = await fetch("/api/ai/chat", {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData?.detail || "Kairos AI helper is unavailable");
     }
     return response.json();
   },

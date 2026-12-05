@@ -39,6 +39,7 @@ import {
 } from "recharts";
 import { api } from "../services/api";
 import { useAppContext } from "../context/AppContext";
+import { AiMessageText } from "../components/AiMessageText";
 
 interface TelemetryPoint {
   generation: number;
@@ -71,6 +72,8 @@ export function SolverTelemetry() {
   const [telemetryHistory, setTelemetryHistory] = useState<TelemetryPoint[]>(
     [],
   );
+  const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
+  const [isAiDiagnosing, setIsAiDiagnosing] = useState(false);
 
   const maxGenerations = 500;
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -180,6 +183,7 @@ export function SolverTelemetry() {
     setErrorMessage(null);
     setPersistenceWarning(null);
     setSolvedTimetableId(null);
+    setAiAnalysis(null);
     setTelemetryHistory([]);
     setGeneration(0);
     setBestEnergy(null);
@@ -278,6 +282,7 @@ export function SolverTelemetry() {
     setErrorMessage(null);
     setPersistenceWarning(null);
     setSolvedTimetableId(null);
+    setAiAnalysis(null);
 
     if (activeSolverId) {
       try {
@@ -301,6 +306,33 @@ export function SolverTelemetry() {
     if (activeTerm?.name) params.set("term", activeTerm.name);
     if (instanceId) params.set("instanceId", instanceId);
     navigate(`/dashboard?${params.toString()}`);
+  };
+
+  const handleAiDiagnose = async () => {
+    setIsAiDiagnosing(true);
+    try {
+      const termId = searchParams.get("termId") || activeTerm?.id || undefined;
+      const res = await api.aiDiagnose({
+        term_id: termId,
+        error_message: errorMessage || undefined,
+        generation,
+        best_energy: bestEnergy ?? undefined,
+        hard_violations: hardViolations,
+        stagnation: stagnationCount,
+        weights: {
+          instructor_preference_weight: weights.instructorPreference,
+          cohort_preference_weight: weights.cohortPreference,
+          cohort_gap_weight: weights.cohortGap,
+          room_stability_weight: weights.roomStability,
+          instructor_workload_balance_weight: weights.instructorWorkloadBalance,
+        },
+      });
+      setAiAnalysis(res.analysis);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to generate AI diagnosis.");
+    } finally {
+      setIsAiDiagnosing(false);
+    }
   };
 
   const selectedTimetable = timetables.find((t) => t.id === targetInstanceId);
@@ -422,9 +454,10 @@ export function SolverTelemetry() {
       />
 
       <DismissibleTip storageKey="stage3_solver_telemetry">
-        A schedule saves to the selected target timetable automatically only when{" "}
-        <strong>Hard Violations = 0</strong>. Lower <strong>Best Energy</strong>{" "}
-        reflects better adherence to your preference sliders.
+        A schedule saves to the selected target timetable automatically only
+        when <strong>Hard Violations = 0</strong>. Lower{" "}
+        <strong>Best Energy</strong> reflects better adherence to your
+        preference sliders.
       </DismissibleTip>
 
       {/* Explicit Target Instance Bar */}
@@ -439,7 +472,8 @@ export function SolverTelemetry() {
                 Target Timetable Instance
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                Choose which timetable draft receives generated assignments when solving completes.
+                Choose which timetable draft receives generated assignments when
+                solving completes.
               </p>
             </div>
           </div>
@@ -493,8 +527,17 @@ export function SolverTelemetry() {
       </Card>
 
       {errorMessage && (
-        <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-semibold whitespace-pre-line leading-relaxed">
-          {errorMessage}
+        <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs font-semibold whitespace-pre-line leading-relaxed flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={handleAiDiagnose}
+            disabled={isAiDiagnosing}
+            className="shrink-0 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#155DFC] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+          >
+            <Sparkles size={12} />
+            {isAiDiagnosing ? "Analyzing..." : "Diagnose with AI"}
+          </button>
         </div>
       )}
 
@@ -519,7 +562,8 @@ export function SolverTelemetry() {
               </CardTitle>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Choose a quick preset or fine-tune optimization sliders before starting.
+              Choose a quick preset or fine-tune optimization sliders before
+              starting.
             </p>
             <div className="flex flex-wrap gap-1.5 pt-2">
               {weightPresets.map((preset) => (
@@ -561,7 +605,8 @@ export function SolverTelemetry() {
                 className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-[#155DFC]"
               />
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Penalizes assigning instructors to non-preferred days/timeslots or idle gaps.
+                Penalizes assigning instructors to non-preferred days/timeslots
+                or idle gaps.
               </p>
             </div>
 
@@ -702,7 +747,8 @@ export function SolverTelemetry() {
                     </button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    Current evolutionary cycle out of {maxGenerations} maximum generations.
+                    Current evolutionary cycle out of {maxGenerations} maximum
+                    generations.
                   </TooltipContent>
                 </Tooltip>
               </div>
@@ -728,7 +774,8 @@ export function SolverTelemetry() {
                     </button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    Weighted penalty score of the top timetable candidate. Lower is better.
+                    Weighted penalty score of the top timetable candidate. Lower
+                    is better.
                   </TooltipContent>
                 </Tooltip>
               </div>
@@ -752,7 +799,8 @@ export function SolverTelemetry() {
                     </button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    Room/faculty/cohort conflicts or exceeded max units. Must reach 0 to save cleanly.
+                    Room/faculty/cohort conflicts or exceeded max units. Must
+                    reach 0 to save cleanly.
                   </TooltipContent>
                 </Tooltip>
               </div>
@@ -806,29 +854,43 @@ export function SolverTelemetry() {
                   Live Energy Convergence Curve
                 </h3>
               </div>
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                  solverStatus === "completed" && hardViolations === 0
-                    ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400"
-                    : solverStatus === "running"
-                      ? "bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8]"
-                      : solverStatus === "paused"
-                        ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"
-                        : "bg-slate-100 dark:bg-[#0B1220] text-slate-600 dark:text-slate-400"
-                }`}
-              >
-                {solverStatus === "idle"
-                  ? "Ready to run"
-                  : solverStatus === "paused"
-                    ? "Paused"
-                    : solverStatus === "completed"
-                      ? hardViolations === 0
-                        ? "Converged ✓ (0 Conflicts)"
-                        : "Completed with Conflicts"
-                      : solverStatus === "failed"
-                        ? "Execution Stopped"
-                        : "Optimizing (250ms stream)"}
-              </span>
+              <div className="flex items-center gap-2">
+                {(solverStatus === "completed" ||
+                  solverStatus === "failed") && (
+                  <button
+                    type="button"
+                    onClick={handleAiDiagnose}
+                    disabled={isAiDiagnosing}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#155DFC]/30 bg-[#155DFC]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#155DFC] dark:text-[#38BDF8] hover:bg-[#155DFC]/20 disabled:opacity-50 transition-colors"
+                  >
+                    <Sparkles size={11} />
+                    {isAiDiagnosing ? "Analyzing..." : "Review with AI"}
+                  </button>
+                )}
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                    solverStatus === "completed" && hardViolations === 0
+                      ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400"
+                      : solverStatus === "running"
+                        ? "bg-blue-100 dark:bg-blue-950/60 text-[#155DFC] dark:text-[#38BDF8]"
+                        : solverStatus === "paused"
+                          ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400"
+                          : "bg-slate-100 dark:bg-[#0B1220] text-slate-600 dark:text-slate-400"
+                  }`}
+                >
+                  {solverStatus === "idle"
+                    ? "Ready to run"
+                    : solverStatus === "paused"
+                      ? "Paused"
+                      : solverStatus === "completed"
+                        ? hardViolations === 0
+                          ? "Converged ✓ (0 Conflicts)"
+                          : "Completed with Conflicts"
+                        : solverStatus === "failed"
+                          ? "Execution Stopped"
+                          : "Optimizing (250ms stream)"}
+                </span>
+              </div>
             </div>
 
             <div className="h-64 mt-4 p-3 bg-slate-50/70 dark:bg-[#0B1220]/60 rounded-xl border border-slate-200 dark:border-[#1E2E4A]">
@@ -912,6 +974,27 @@ export function SolverTelemetry() {
               )}
             </div>
           </Card>
+
+          {aiAnalysis && (
+            <Card className="shadow-sm rounded-2xl p-5 border-[#155DFC]/30 bg-blue-50/40 dark:bg-[#111A2E]">
+              <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-200 dark:border-[#1E2E4A]">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#155DFC] dark:text-[#38BDF8]">
+                  <Sparkles size={14} />
+                  <span>Kairos AI Scheduling Diagnosis</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAiAnalysis(null)}
+                  className="cursor-pointer text-[11px] text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <div className="text-xs text-slate-700 dark:text-slate-300">
+                <AiMessageText text={aiAnalysis} userRole="admin" />
+              </div>
+            </Card>
+          )}
         </div>
       </div>
     </div>

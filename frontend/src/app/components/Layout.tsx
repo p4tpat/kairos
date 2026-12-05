@@ -35,6 +35,7 @@ import {
   prefetchHelpGuideDrawer,
   prefetchTabModule,
 } from "../routePrefetch";
+import { AiAssistantDrawer } from "./AiAssistantDrawer";
 
 const HelpGuideDrawer = lazy(() =>
   loadHelpGuideDrawerModule().then((m) => ({ default: m.HelpGuideDrawer })),
@@ -55,13 +56,8 @@ export function Layout() {
       return false;
     }
   });
-  const {
-    userRole,
-    currentUser,
-    activeTerm,
-    timetables,
-    isSchedulePublished,
-  } = useAppShellState();
+  const { userRole, currentUser, activeTerm, timetables, isSchedulePublished } =
+    useAppShellState();
   const { theme, setTheme } = useAppTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -645,6 +641,8 @@ export function Layout() {
           />
         </Suspense>
       )}
+
+      <AiAssistantDrawer userRole={userRole} activeTermId={activeTerm?.id} />
     </div>
   );
 }

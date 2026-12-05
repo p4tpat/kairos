@@ -17,12 +17,14 @@ function figmaAssetResolver() {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "");
-  const backendPort = env.BACKEND_PORT || process.env.BACKEND_PORT || "8000";
+  const rootEnv = loadEnv(mode, path.resolve(__dirname, ".."), "");
+  const localEnv = loadEnv(mode, process.cwd(), "");
+  const env = { ...rootEnv, ...localEnv };
+  const backendPort = env.BACKEND_PORT || process.env.BACKEND_PORT || "5174";
   const backendTarget =
     env.BACKEND_URL ||
     process.env.BACKEND_URL ||
-    `http://localhost:${backendPort}`;
+    `http://127.0.0.1:${backendPort}`;
   const frontendPort = Number(
     env.FRONTEND_PORT || process.env.FRONTEND_PORT || 5173,
   );
@@ -35,8 +37,10 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      host: true,
       allowedHosts: true,
       port: frontendPort,
+      strictPort: true,
       proxy: {
         "/api": {
           target: backendTarget,

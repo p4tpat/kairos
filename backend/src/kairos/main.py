@@ -155,10 +155,12 @@ from .auth_router import (
     require_authenticated_user,
     require_admin_user,
 )
+from .ai_router import router as ai_router
 from .models.people.user import User
 
 app.include_router(auth_router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
+app.include_router(ai_router, prefix="/api/ai", tags=["AI Assistant"])
 
 
 # ---------------------------------------------------------
@@ -595,9 +597,7 @@ def find_db_solvability_conflicts(
 
         subj_obj = subjects_by_id.get(subj_uuid_map.get(ev.subject_id))
         coh_obj = cohorts_by_id.get(coh_uuid_map.get(ev.cohort_id))
-        mod_obj = (
-            modalities_by_id.get(subj_obj.modality_id) if subj_obj else None
-        )
+        mod_obj = modalities_by_id.get(subj_obj.modality_id) if subj_obj else None
         subj_code = subj_obj.code if subj_obj else f"Subject {ev.subject_id}"
         subj_name = subj_obj.description if subj_obj else ""
         cohort_code = coh_obj.code if coh_obj else f"Cohort {ev.cohort_id}"
@@ -605,9 +605,7 @@ def find_db_solvability_conflicts(
 
         mod_int = req_schema.subject_modalities.get(ev.subject_id)
         qual_insts = insts_by_subject.get(ev.subject_id, [])
-        compat_rooms = (
-            rooms_by_modality.get(mod_int, []) if mod_int is not None else []
-        )
+        compat_rooms = rooms_by_modality.get(mod_int, []) if mod_int is not None else []
 
         has_viable_combo = any(
             tid in room_avail_sets[r.id]
