@@ -45,6 +45,7 @@ export function StudentDashboard() {
 
   const {
     subjects,
+    instructors,
     isSchedulePublished,
     sections,
     students,
@@ -121,21 +122,33 @@ export function StudentDashboard() {
   const enrolledSubjectIdSet = new Set(studentSubjects.map((s) => s.id));
   const atIrregularLimit = studentSubjects.length >= MAX_IRREGULAR_SUBJECTS;
 
+  const qualifiedSubjectIds = useMemo(
+    () => new Set(instructors.flatMap((inst) => inst.subjectIds || [])),
+    [instructors],
+  );
+
   const catalogSubjects = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
-    return subjects.filter((s) => {
-      if (
-        catalogCategoryFilter !== "All" &&
-        s.category !== catalogCategoryFilter
-      ) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
-      );
-    });
-  }, [subjects, catalogSearch, catalogCategoryFilter]);
+    return subjects
+      .filter((s) => {
+        if (
+          catalogCategoryFilter !== "All" &&
+          s.category !== catalogCategoryFilter
+        ) {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          s.code.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const aQual = qualifiedSubjectIds.has(a.id) ? 0 : 1;
+        const bQual = qualifiedSubjectIds.has(b.id) ? 0 : 1;
+        if (aQual !== bQual) return aQual - bQual;
+        return a.code.localeCompare(b.code);
+      });
+  }, [subjects, catalogSearch, catalogCategoryFilter, qualifiedSubjectIds]);
 
   const handleToggleIrregularSubject = async (
     subjectId: string,
@@ -772,13 +785,14 @@ export function StudentDashboard() {
                   <div className="grid gap-2.5 max-h-[420px] overflow-y-auto pr-1">
                     {catalogSubjects.map((sub) => {
                       const alreadyEnrolled = enrolledSubjectIdSet.has(sub.id);
+                      const hasInstructor = qualifiedSubjectIds.has(sub.id);
                       return (
                         <div
                           key={sub.id}
                           className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-white dark:bg-[#111A2E] border border-slate-200 dark:border-[#1E2E4A]"
                         >
                           <div className="flex-1 min-w-0">
-                            <div className="font-semibold flex items-center gap-2 min-w-0 text-slate-900 dark:text-slate-100">
+                            <div className="font-semibold flex items-center gap-2 min-w-0 text-slate-900 dark:text-slate-100 flex-wrap">
                               <span className="shrink-0">{sub.code}</span>
                               <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-[#1E2E4A] text-slate-600 dark:text-slate-300 shrink-0">
                                 {sub.category}
@@ -786,6 +800,11 @@ export function StudentDashboard() {
                               <span className="text-[11px] font-medium text-slate-400">
                                 · {sub.units} Units
                               </span>
+                              {!hasInstructor && (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 shrink-0">
+                                  No Instructor Assigned
+                                </span>
+                              )}
                             </div>
                             <div
                               className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate"
@@ -802,9 +821,15 @@ export function StudentDashboard() {
                             <Button
                               size="sm"
                               disabled={
+                                !hasInstructor ||
                                 atIrregularLimit ||
                                 isSchedulePublished ||
                                 busySubjectId === sub.id
+                              }
+                              title={
+                                !hasInstructor
+                                  ? "No qualified instructor is assigned to teach this subject yet."
+                                  : undefined
                               }
                               onClick={() =>
                                 handleToggleIrregularSubject(sub.id, true)

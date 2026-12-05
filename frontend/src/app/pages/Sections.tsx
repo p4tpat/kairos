@@ -36,6 +36,7 @@ export function Sections() {
     sections,
     students,
     subjects,
+    instructors,
     courses,
     studentAdjustments,
     addSection,
@@ -344,14 +345,29 @@ export function Sections() {
       .sort((a, b) => a.code.localeCompare(b.code));
   }, [activeIrregularStudent, irregularEnrolledMap, subjects]);
 
+  const qualifiedSubjectIds = useMemo(
+    () => new Set(instructors.flatMap((inst) => inst.subjectIds || [])),
+    [instructors],
+  );
+
   const availableSubjectsForIrregular = useMemo(() => {
     if (!activeIrregularStudent) return [];
     const subSet =
       irregularEnrolledMap.get(activeIrregularStudent.id) || new Set<string>();
     return subjects
       .filter((sub) => !subSet.has(sub.id))
-      .sort((a, b) => a.code.localeCompare(b.code));
-  }, [activeIrregularStudent, irregularEnrolledMap, subjects]);
+      .sort((a, b) => {
+        const aQual = qualifiedSubjectIds.has(a.id) ? 0 : 1;
+        const bQual = qualifiedSubjectIds.has(b.id) ? 0 : 1;
+        if (aQual !== bQual) return aQual - bQual;
+        return a.code.localeCompare(b.code);
+      });
+  }, [
+    activeIrregularStudent,
+    irregularEnrolledMap,
+    subjects,
+    qualifiedSubjectIds,
+  ]);
 
   const effectiveAddIrregularSubjectId = availableSubjectsForIrregular.some(
     (s) => s.id === addIrregularSubjectId,
@@ -609,6 +625,9 @@ export function Sections() {
                         {availableSubjectsForIrregular.map((sub) => (
                           <option key={sub.id} value={sub.id}>
                             {sub.code} — {sub.name} ({sub.units}u)
+                            {qualifiedSubjectIds.has(sub.id)
+                              ? ""
+                              : " [No Instructor]"}
                           </option>
                         ))}
                       </select>
